@@ -1,0 +1,23 @@
+{
+  "name": "bang-motion-remotion",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Template Remotion: memutar halaman Bang Motion lewat iframe, digerakkan OPENER.seek(frame/fps)",
+  "scripts": {
+    "prep": "node prep.mjs",
+    "studio": "remotion studio src/index.ts",
+    "still": "remotion still src/index.ts BangMotion out.png --frame=0",
+    "render": "remotion render src/index.ts BangMotion out.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.1",
+    "typescript": "5.6.3"
+  }
+}

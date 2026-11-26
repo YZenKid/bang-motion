@@ -9,7 +9,7 @@
    bila user minta MP4).
 
    Prasyarat (opsional — tanpa Node, verifikasi manual lewat ?debug=1):
-     npm i puppeteer            (sekali, di folder mana pun; jalankan dari sana)
+     npm i puppeteer            (sekali, di folder proyek atau folder induknya; skrip mencarinya dari folder kerja)
 
    Pakai (dari folder proyek, tanpa server; berkas dibuka lewat file://):
      node <path>/snap.mjs shots 1 3.5 8 12 20
@@ -21,9 +21,24 @@
    Halaman harus mengekspos window.OPENER = { W, H, ready, seek(t) } — semua
    starter di skill ini sudah begitu. ?clean=1 menahan autoplay & panel.
    ========================================================= */
-import puppeteer from 'puppeteer';
 import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
+
+/* ESM mencari paket dari lokasi SKRIP, bukan folder kerja — jadi `npm i puppeteer` di folder
+   proyek tidak terbaca oleh `import puppeteer from 'puppeteer'`. Cari dari folder kerja dulu
+   (naik ke folder induk), baru dari folder skrip ini. */
+async function loadPuppeteer(){
+  for (const base of [pathToFileURL(process.cwd() + '/'), import.meta.url]) {
+    try {
+      const m = await import(pathToFileURL(createRequire(base).resolve('puppeteer')).href);
+      return m.default?.launch ? m.default : (m.default?.default ?? m);
+    } catch {}
+  }
+  console.error('puppeteer tidak ditemukan. Jalankan di folder proyek: npm i puppeteer');
+  process.exit(1);
+}
+const puppeteer = await loadPuppeteer();
 
 const [outDir, ...times] = process.argv.slice(2);
 if (!outDir || !times.length) { console.log('pakai: node snap.mjs <folder-output> <detik> [<detik> ...]'); process.exit(1); }

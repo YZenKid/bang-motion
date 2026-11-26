@@ -78,8 +78,17 @@ dan berikan `starter-opener.html` sebagai titik awal kode.
 
 ## Sudah dikerjakan
 
-- Explainer: dua gaya (kartun+VO, foto jurnalistik tanpa VO) di 9:16 —
-  `references/explainer.md`. Belum ada starter khusus explainer; kandidat
-  berikutnya: `assets/starter-explainer.html` (stage 9:16, helper
-  say/unsay/photo/draw/cut/tint, syncAudio) supaya tidak menulis ulang.
+- Explainer: enam gaya (aksi kontinu, kartun kolase, jurnalisme visual, katalog putih,
+  sketsa vintage, kartun panggung), masing-masing dengan starter di `assets/`
+  (`starter-explainer*.html`) — `references/explainer.md`, `references/kartun-panggung.md`.
+- Video sebagai layer footage (`clip()` di semua starter, `techniques.md` §9b).
+- Alat kerja: `scripts/snap.mjs` (potret detik kunci), `scripts/export-frames.mjs`
+  (frame → MP4, ukuran dari `OPENER.W/H`), `scripts/vo-pauses.html` (jeda VO tanpa ffmpeg).
+  Lembar kontak dari hasil `snap.mjs` masih disusun manual.
+- Build kartun panggung langsung di After Effects lewat bridge Higgsfield
+  (`references/ae-bridge-higgsfield.md`, `scripts/ae/bridge/`).
+- Handoff ke HyperFrames, Remotion, dan paket siap-impor ArtCraft (`scripts/handoff/`,
+  `references/handoff.md`): `index.html` tetap sumber tunggal, satu adapter per tujuan.
+  Belum: build native di tujuan, sinkron balik, `hyperframes render` MP4 penuh, uji
+  produk ArtCraft sungguhan, pemecahan per adegan di HyperFrames, layer `clip()`.
 - Deliverable satu berkas tanpa server; `seek()` sinkron; angka tabular.

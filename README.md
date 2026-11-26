@@ -37,6 +37,7 @@ It also stops every project from looking the same. The look is **derived from yo
 | 🧭 **Explainers** | six explainer styles, optional voice-over sync, 16:9 or 9:16 | 30–120 s |
 | 🎥 **Video layers** | your own or generated clips placed like footage — inside devices, frames, and masks, locked to the timeline | — |
 | 🎞️ **After Effects builds** | cartoon explainers built directly inside AE through the Higgsfield MCP bridge | — |
+| 🔀 **Handoff** | carry the finished `index.html` into HyperFrames, Remotion, or an ArtCraft-ready folder (MP4 + manifest) | — |
 
 Every deliverable is one `index.html`: double-click to play, autoplay + loop, `?debug=1` for a scrub bar, and an optional frame-by-frame export to MP4.
 
@@ -195,7 +196,7 @@ Bang Motion follows the open **Agent Skills** layout: a folder with `SKILL.md` (
 ### As a plugin (Claude Code)
 
 ```
-/plugin marketplace add bangtutorial/bang-motion
+/plugin marketplace add YZenKid/bang-motion
 ```
 ```
 /plugin install bang-motion@bang-motion
@@ -206,7 +207,7 @@ Update later with `/plugin marketplace update bang-motion`.
 ### Manual (any agent)
 
 ```bash
-git clone https://github.com/bangtutorial/bang-motion
+git clone https://github.com/YZenKid/bang-motion
 ```
 
 | Agent | Where it goes |
@@ -231,6 +232,7 @@ The skill triggers on requests like "make an opener…", "promo video…", "expl
 | Use video clips | MP4 (H.264) or WebM files in `assets/` — optional |
 | Generate images | any image MCP the agent can call — optional |
 | Build in After Effects | After Effects + the Higgsfield MCP bridge — optional |
+| Hand off to HyperFrames / Remotion / ArtCraft | Node + puppeteer (+ ffmpeg for the ArtCraft pack, Remotion or HyperFrames in the destination) — optional, see `references/handoff.md` |
 
 A deliverable never needs `npm install` to be watched.
 
@@ -261,6 +263,7 @@ references/
   kartun-panggung.md             cartoon stage explainers
   architecture.md                stage, camera rig, determinism, export
   ae-bridge-higgsfield.md        building inside After Effects via the MCP bridge
+  handoff.md                     carrying index.html into HyperFrames, Remotion, ArtCraft
   roadmap.md                     where the skill is heading
 assets/
   starter-opener.html            opener / promo architecture (GSAP + Three.js)
@@ -271,6 +274,7 @@ scripts/
   vo-pauses.html                 voice-over pause detection, no ffmpeg needed
   serve.py                       no-cache dev server (optional)
   ae/bridge/                     After Effects bridge helpers
+  handoff/                       adapters: to-hyperframes.mjs, remotion/ template, pack-artcraft.mjs
 docs/gallery/                    README preview images
 ```
 
@@ -312,9 +316,15 @@ Yes. Clips become footage layers: trimmed, masked, graded, and animated with the
 Yes, for cartoon explainers: with After Effects open and the Higgsfield MCP bridge connected, the agent builds compositions, characters, and keyframes directly in AE.
 </details>
 
+<details>
+<summary><b>Can I continue in Remotion, HyperFrames, or ArtCraft?</b></summary>
+
+Yes, as a handoff: `index.html` stays the single source of truth and one optional adapter per destination carries it over (`scripts/handoff/`, guide in `references/handoff.md`). It is not a native rebuild — edits in the destination do not flow back. The HyperFrames and Remotion adapters are tested; the per-product ArtCraft recipes are not yet verified, and the guide says so.
+</details>
+
 ## Contributing
 
-Issues and pull requests are welcome. When you add a rule, describe which failure it prevents and offer it as a menu option rather than a single "right answer". Bump `version` in `SKILL.md` and the plugin manifests, and add a line to `CHANGELOG.md`.
+Issues and pull requests are welcome. When you add a rule, describe which failure it prevents and offer it as a menu option rather than a single "right answer". Bump `version` in `SKILL.md`, the plugin manifests, the README badge, and the "Made with the Bang Motion skill" version comment in each `assets/starter-*.html`, and add a line to `CHANGELOG.md`.
 
 ## License
 

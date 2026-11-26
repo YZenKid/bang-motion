@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id">
-<!-- Made with the Bang Motion skill v1.0.0 by Bang Tutorial (https://youtube.com/bangtutorial) - MIT - https://github.com/bangtutorial/bang-motion -->
+<!-- Made with the Bang Motion skill v1.19.0 by Bang Tutorial (https://youtube.com/bangtutorial) - MIT - https://github.com/YZenKid/bang-motion -->
 <head>
 <meta charset="utf-8">
 <title>Bang Motion — Starter Opener</title>
@@ -414,7 +414,7 @@ tl.eventCallback('onComplete',()=>{tl.play(0);});           // default: loop
 /* split diukur SETELAH font termuat — fallback memberi lebar salah */
 /* seek sinkron: paksa GSAP menulis gaya + gambar kanvas sekarang (rAF bisa dithrottle) */
 const seek=t=>{tl.pause();tl.time(t,false);if(gsap.ticker.tick)gsap.ticker.tick();render(t);};
-window.OPENER={tl,DURATION,seek,ready:false};   // dipakai konsol & skrip export
+window.OPENER={W,H,tl,DURATION,seek,ready:false};   // dipakai konsol & skrip export
 /* ================= FOOTAGE — layer video yang terikat timeline (seperti footage di After Effects) =================
    Markup : <div class="clipbox"><video class="clip" src="assets/klip.mp4" muted playsinline preload="auto"></video></div>
    Pasang : const k = clip($('#v1'), {at:4, in:1.5, out:6, rate:1, hold:false});

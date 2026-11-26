@@ -7,7 +7,7 @@ metadata:
   author_url: https://youtube.com/bangtutorial
   version: "1.19.0"
   updated: "2026-09-14"
-  homepage: https://github.com/bangtutorial/bang-motion
+  homepage: https://github.com/YZenKid/bang-motion
 ---
 
 # Bang Motion — motion graphic web yang bukan PPT
@@ -131,7 +131,7 @@ VO, yang berbeda hanya cara produksinya.
 | Intro / outro kanal | 5–12 dtk | nama kanal + tanda tangan gerak yang sama tiap episode | alur kerja di bawah |
 | Kinetic typography / lirik | 15–60 dtk | teks adalah subjek; split per kata/huruf; ritme mengikuti audio | `techniques.md` (split + blur berarah, pan 3D per kata) |
 | Title / lower third / bumper segmen | 2–6 dtk | elemen kecil di atas footage, masuk-keluar bersih, latar transparan | `techniques.md` |
-| Explainer / video penjelasan | 30–90 dtk | fakta bersumber, entitas tampil, sudut pandang berganti, lima gaya | `references/explainer.md` + starter per gaya |
+| Explainer / video penjelasan | 30–90 dtk | fakta bersumber, entitas tampil, sudut pandang berganti, enam gaya | `references/explainer.md` + starter per gaya |
 
 ## Explainer dan karakter: baca sebelum menentukan shot
 
@@ -328,7 +328,7 @@ bagian 1 dan 1b. Ringkasnya:
 
 0. **Kenali jenisnya** (tabel "Jenis pekerjaan"). Explainer → buka
    `references/explainer.md` dan ikuti "Langkah nol" di sana: SATU
-   pertanyaan berisi gaya (lima pilihan + rekomendasi), rasio, durasi,
+   pertanyaan berisi gaya (enam pilihan + rekomendasi), rasio, durasi,
    suara, plus pagar durasi. Jenis lain → lanjut; tanya hanya hal yang
    benar-benar tidak bisa diturunkan dari brief (rasio, durasi, ada
    musik/VO atau tidak), dalam satu pertanyaan.
@@ -435,9 +435,9 @@ bagian 1 dan 1b. Ringkasnya:
       aliran dan belum dipakai di proyek sebelumnya
 - [ ] Latar bergerak di setiap adegan (tidak ada latar diam); pergantian warna
       latar boleh kapan dibutuhkan asal punya pemicu terlihat
-- [ ] Lolos 6 poin "Larangan struktural" (bukan section yang di-fade, ada
+- [ ] Lolos 8 poin "Larangan struktural" (bukan section yang di-fade, ada
       benang merah visual, ≤ 2 tingkat teks, gerak tiap detik, transisi
-      bervariasi, starter yang benar)
+      bervariasi, starter yang benar, bukan miniatur, bukan kerangka template)
 - [ ] Tanpa player di layar; autoplay; loop; `?debug=1` untuk scrub
 - [ ] Opener: satu gagasan utama tanpa tumpukan badge; explainer: satu
       peristiwa dapat memuat beberapa beat dan objek yang saling berhubungan.
@@ -524,6 +524,16 @@ bila r2.dev diblokir). Hukum kartun panggung tetap berlaku penuh. Bridge tidak
 bisa menyimpan/merender dan tidak bisa menyusun ulang urutan layer — sebutkan itu
 dan buat layer dari belakang ke depan. Build 10 panggung ≈ 1 jam, 0 kredit.
 
+## Lanjut di tool lain — handoff
+
+Bila user ingin hasilnya dilanjutkan di HyperFrames, Remotion, atau produk ArtCraft
+(FilmCraft/SoundCraft/EffectCraft/VectorCraft), `index.html` tetap sumber tunggal dan
+satu adapter membawanya: `scripts/handoff/to-hyperframes.mjs`, template
+`scripts/handoff/remotion/`, `scripts/handoff/pack-artcraft.mjs` (MP4 + manifest).
+Baca `references/handoff.md` untuk pilihan tujuan, perintah, dan batas. Katakan terus
+terang apa yang teruji: resep per produk ArtCraft BELUM terverifikasi, dan handoff
+bukan build native di tujuan (tidak ada sinkron balik ke `index.html`).
+
 ## Isi paket
 
 | Berkas | Kapan dibaca |
@@ -532,6 +542,8 @@ dan buat layer dari belakang ke depan. Build 10 panggung ≈ 1 jam, 0 kredit.
 | `assets/starter-explainer-panggung.html` | EXPLAINER kartun panggung: sistem panggung + kamera per panggung, `J()` sendi, `character()` (kepala vektor atau raster), whoosh 96 px, contoh dua panggung |
 | `scripts/kepala-ekspresi.py` | kepala hasil generate → varian senang/cemas/kaget + kedip, dibuat lokal (deteksi pupil & mulut) |
 | `references/ae-bridge-higgsfield.md` | BRIDGE: membangun kartun panggung langsung di AE lewat MCP Higgsfield — batas bridge, jebakan (null 960,540; parent ke CAM berkeyframe; reorder rusak), arsitektur CAM per panggung, rig native, relay contact sheet, penyerahan |
+| `references/handoff.md` | HANDOFF: membawa `index.html` ke HyperFrames, Remotion, atau paket ArtCraft — pilih tujuan, perintah, tabel teruji/belum teruji, batas |
+| `scripts/handoff/` (`to-hyperframes.mjs`, `remotion/`, `pack-artcraft.mjs`, `lib.mjs`, `test/`) | HANDOFF: adapter opsional per tujuan; tes `node --test scripts/handoff/test/` |
 | `scripts/ae/bridge/aset-svg.py`, `svg2png.cjs`, `rig-tokoh.py` | BRIDGE: aset ilustrasi dari kode → SVG + manifest → PNG 2× (puppeteer); generator ±90 op `ae_batch` untuk satu karakter bersendi |
 | `references/anti-ppt.md` | sebelum mendesain adegan |
 | `references/opener-konsep.md` | OPENER/PROMO sebelum rundown: tiga kandidat konsep, menu 19 konsep (termasuk estafet benda, pamer sistem brand, klaim → cara → hasil, ekosistem UI hidup, pop flat berfoto, menembus bentuk bergradien, dan tur produk berselang klaim, semuanya diturunkan dari layanan/aset/produk brand), panduan layout-warna-ritme, panduan animasi UI untuk app/SaaS, panduan foto dalam opener (input user / generate via MCP), menu fitur, pembuka, penutup, transisi tanpa cut yang dibawa objek, sidik jari struktur — mencegah kerangka template |
