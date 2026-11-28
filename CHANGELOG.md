@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.20.0 — 2026-11-28
+
+**Handoff ke HyperFrames, Remotion, dan ArtCraft**
+- `index.html` tetap sumber tunggal; satu adapter opsional per tujuan di `scripts/handoff/`:
+  `to-hyperframes.mjs` (proyek HyperFrames, root composition), `remotion/` (template Remotion yang
+  memutar halaman lewat iframe), `pack-artcraft.mjs` (MP4 + manifest). Panduan, pilihan tujuan, dan
+  tabel teruji/belum teruji di `references/handoff.md`.
+- HyperFrames dan Remotion diuji penuh pada ketujuh starter (render penuh, PSNR terhadap
+  `export-frames.mjs`, 9:16, Remotion 60 fps); HyperFrames juga pada kualitas, jumlah worker, format,
+  GPU, dan `--docker`.
+- Layer footage `clip()`: di HyperFrames belum otomatis (adapter mencetak peringatan; langkah manual
+  di panduan); di Remotion render dengan `--gl=swangle` (`prep.mjs` mengingatkan).
+- Sisi ArtCraft ditandai **on going**: paket MP4 + manifest sudah jalan dan teruji, resep per produk
+  belum diverifikasi.
+
+**Perbaikan alat**
+- `scripts/export-frames.mjs` dan `scripts/snap.mjs` memakai `--disable-accelerated-video-decode`:
+  halaman ber-`<video>` tidak lagi gagal membuat konteks WebGL atau menampilkan klip hitam.
+- `starter-opener` mengisi `W,H` di `window.OPENER`, sehingga 9:16 terbaca benar.
+
 ## 1.19.0 — 2026-09-15
 
 **Ukuran shot — kamera ke elemen**
