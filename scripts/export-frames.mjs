@@ -48,7 +48,9 @@ await mkdir(OUT, { recursive: true });
 
 const browser = await puppeteer.launch({
   headless: 'new',
-  args: ['--enable-gpu', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist'],
+  // --disable-accelerated-video-decode: tanpa ini halaman ber-<video> (layer footage) di mesin uji sering gagal
+  // "Error creating WebGL context" dan klip tampil hitam; decode software untuk klip pendek cukup cepat.
+  args: ['--enable-gpu', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist', '--disable-accelerated-video-decode'],
 });
 const page = await browser.newPage();
 page.on('pageerror', e => console.log('PAGEERROR', e.message));

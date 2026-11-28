@@ -531,7 +531,7 @@ Bila user ingin hasilnya dilanjutkan di HyperFrames, Remotion, atau produk ArtCr
 satu adapter membawanya: `scripts/handoff/to-hyperframes.mjs`, template
 `scripts/handoff/remotion/`, `scripts/handoff/pack-artcraft.mjs` (MP4 + manifest).
 Baca `references/handoff.md` untuk pilihan tujuan, perintah, dan batas. Katakan terus
-terang apa yang teruji: resep per produk ArtCraft BELUM terverifikasi, dan handoff
+terang apa yang teruji: sisi ArtCraft masih ON GOING (paket MP4 + manifest jalan, resep per produk belum), dan handoff
 bukan build native di tujuan (tidak ada sinkron balik ke `index.html`).
 
 ## Isi paket

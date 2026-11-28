@@ -90,7 +90,21 @@ test('CLI tanpa argumen: keluar non-nol dengan petunjuk pakai', () => {
   assert.match(r.stdout + r.stderr, /pakai: node to-hyperframes\.mjs/);
 });
 
-test('HF_CHECK: hasil konversi opener lolos hyperframes check', { skip: !process.env.HF_CHECK }, async () => {
+test('starter polos: tanpa peringatan footage', async () => {
+  const r = await convert(copyStarter('opener', 'opener-w'), join(base, 'out-opener-w'));
+  assert.deepEqual(r.warnings, []);
+});
+
+test('halaman dengan <video> aktif: peringatan menyebut clip() dan jalur MP4', async () => {
+  const src = copyStarter('opener', 'opener-vid');
+  writeFileSync(src, readFileSync(src, 'utf8').replace('<div class="leak"', '<video id="v1" class="clip" src="assets/klip.mp4" muted></video>\n  <div class="leak"'));
+  const r = await convert(src, join(base, 'out-opener-vid'));
+  assert.equal(r.warnings.length, 1);
+  assert.match(r.warnings[0], /clip\(\)/);
+  assert.match(r.warnings[0], /pack-artcraft/);
+});
+
+test('HF_CHECK: hasil konversi opener lolos hyperframes check',{ skip: !process.env.HF_CHECK }, async () => {
   const out = join(base, 'out-opener-check');
   await convert(copyStarter('opener', 'opener-d'), out);
   const cli = (process.env.HYPERFRAMES_CLI || 'npx hyperframes').split(' ');

@@ -47,7 +47,26 @@ test('prep.mjs: menyalin halaman ke public/bang dan menulis bang-meta.json', { s
   assert.deepEqual(JSON.parse(readFileSync(join(proj, 'public', 'bang-meta.json'), 'utf8')), { W: 1920, H: 1080, DURATION: 8 });
 });
 
-test('still 16:9 menghasilkan PNG 1920x1080 untuk starter Three.js', { skip }, () => {
+test('prep.mjs: starter polos tidak mencetak petunjuk footage', { skip }, () => {
+  const r = prep(makeProject('prep-plain'), starter('opener', 'opener-plain'));
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout + r.stderr, /swangle/);
+});
+
+test('prep.mjs: halaman ber-<video> mencetak petunjuk --gl=swangle', { skip }, () => {
+  const page = starter('opener', 'opener-vid', s => s
+    .replace('<div class="leak"', '<video id="v1" class="clip" src="assets/klip.mp4" muted playsinline preload="auto"></video>\n  <div class="leak"')
+    .replace('document.fonts.ready.then(', "clip(document.getElementById('v1'),{at:1,in:0,out:2,hold:false});\ndocument.fonts.ready.then("));
+  mkdirSync(join(dirname(page), 'assets'), { recursive: true });
+  const ff = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=30', '-t', '3',
+    '-pix_fmt', 'yuv420p', '-movflags', '+faststart', join(dirname(page), 'assets', 'klip.mp4')], { encoding: 'utf8' });
+  assert.equal(ff.status, 0, ff.stderr);
+  const r = prep(makeProject('prep-vid'), page);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout + r.stderr, /--gl=swangle/);
+});
+
+test('still 16:9 menghasilkan PNG 1920x1080 untuk starter Three.js',{ skip }, () => {
   const proj = makeProject('still169');
   assert.equal(prep(proj, starter('opener', 'opener-169')).status, 0);
   const r = still(proj, join(proj, 'out.png'), 100);

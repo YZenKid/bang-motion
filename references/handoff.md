@@ -15,7 +15,7 @@ petunjuk dan berhenti.
 |---|---|---|
 | Menyunting/merender sebagai proyek **HyperFrames** (Studio, preview, render) | `scripts/handoff/to-hyperframes.mjs` | folder proyek HyperFrames: satu root composition |
 | Menyusun di **Remotion** (overlay, audio, komposisi React di sekitarnya) | `scripts/handoff/remotion/` | proyek Remotion yang memutar halaman lewat iframe |
-| Melanjutkan di **FilmCraft/SoundCraft/EffectCraft/VectorCraft** (timeline, VO, titel) | `scripts/handoff/pack-artcraft.mjs` | `video.mp4` + `manifest.json` (+ PNG) |
+| Melanjutkan di **FilmCraft/SoundCraft/EffectCraft/VectorCraft** (timeline, VO, titel) — *on going* | `scripts/handoff/pack-artcraft.mjs` | `video.mp4` + `manifest.json` (+ PNG) |
 | Hanya MP4 | `scripts/export-frames.mjs` + ffmpeg | MP4 |
 
 ## HyperFrames — `to-hyperframes.mjs`
@@ -42,8 +42,16 @@ Aturan penulisan ulang yang diterapkan (semuanya ditemukan lewat `hyperframes ch
   dengan memuat halaman asli.
 - event `hf-seek` memanggil `OPENER.seek(t)` dengan penjaga re-entrancy.
 
-Batas: satu scene utuh (tidak dipecah per adegan); layer footage `clip()` tidak ikut (pakai jalur MP4);
-suara tidak ikut (tambahkan `<audio>` di HyperFrames); render pertama butuh jaringan untuk font.
+Batas: satu scene utuh (tidak dipecah per adegan); suara tidak ikut (tambahkan `<audio>` di HyperFrames);
+render pertama butuh jaringan untuk font.
+
+**Layer footage `clip()` tidak ikut otomatis.** Adapter tidak menyalin aset lokal dan `<video>` tidak punya
+`data-start`, jadi `hyperframes check` melapor `media_missing_data_start` dan `missing_local_asset`; adapter
+mencetak satu baris `peringatan:` bila halaman memuat `<video>` aktif. Jalan manual yang sudah dicoba dan
+berhasil (klip 4 dtk mulai detik 1, `in:0`): salin file klip ke `assets/` proyek, tambahkan
+`data-start="1" data-duration="4" data-track-index="1"` pada `<video>`, hapus pemanggilan `clip(...)`.
+Klip tampil di tempat dan waktu yang sama dengan referensi (PSNR 29,5 dB; selisihnya selisih warna dekode video
+di dalam kotak klip). Otomatisasi langkah ini belum dibuat; alternatifnya jalur MP4.
 
 ## Remotion — `scripts/handoff/remotion/`
 
@@ -60,8 +68,12 @@ sampai `OPENER.ready`, lalu tiap frame memanggil `OPENER.seekFrame/seek(frame/fp
 (urutan yang sama dengan `export-frames.mjs`). `remotion.config.ts` memasang GL `angle` (tanpanya render
 Three.js sangat lambat dan browser crash). Versi Remotion dipin ke 4.0.547 (yang diuji).
 Batas: Remotion melihat satu layer utuh; elemen di dalam halaman tidak bisa dianimasikan dari React.
+Halaman dengan layer footage `clip()`: render dengan `--gl=swangle` (GL `angle` gagal membuat WebGL pada halaman ber-`<video>`); `prep.mjs` mengingatkan.
 
-## ArtCraft — `pack-artcraft.mjs`
+## ArtCraft — `pack-artcraft.mjs` (ON GOING)
+
+> **Status: on going.** Paket MP4 + manifest sudah jalan dan teruji, tetapi sambungan ke produk
+> ArtCraft sendiri belum dikerjakan. Anggap bagian ini draf sampai selesai.
 
 ```bash
 node <path>/scripts/handoff/pack-artcraft.mjs index.html paket [--fps 30] [--frames] [--seg 0,2.2,4.3] [--force]
@@ -71,7 +83,7 @@ Menulis `paket/video.mp4` (H.264, yuv420p), `paket/manifest.json` = `{ W, H, fps
 dan, dengan `--frames`, `paket/frames/f00000.png …`. `--seg` menyimpan titik potong VO (isi
 `const SEG=[…]` dari `scripts/vo-pauses.html`). Frame dirender oleh `scripts/export-frames.mjs`.
 
-**Resep per produk — BELUM TERVERIFIKASI.** Saat adapter ini dibangun hanya `artcraft-router` yang
+**Resep per produk — ON GOING, belum terverifikasi.** Saat adapter ini dibangun hanya `artcraft-router` yang
 terpasang; skill FilmCraft, SoundCraft, EffectCraft, dan VectorCraft tidak ada, jadi nama perintah
 ArtCraft sengaja tidak ditulis. Baca skill produknya saat dipakai (`artcraft-router` memilihkan).
 Yang diketahui hanya berkas dan niatnya:
@@ -91,22 +103,56 @@ Mesin uji: Chromium sistem, Remotion 4.0.547, `node --test`. Perbandingan frame 
 | Bagian | Hasil |
 |---|---|
 | `lib.mjs` | 10 tes lulus |
-| HyperFrames | 7 tes lulus + 1 tes `HF_CHECK`; `hyperframes check` ok untuk `starter-opener` dan `starter-explainer-panggung` |
-| HyperFrames, PSNR frame t = 3,5 dtk | opener 56,4 dB; panggung 51,4 dB; kartun 39,0 dB |
-| HyperFrames, `hyperframes render` (v0.9.98) cuplikan 0–3 dtk `starter-opener`, 30 fps, kualitas draft | MP4 1920×1080, 90 frame, 8,6 dtk render; PSNR frame 30 dan 60 vs `export-frames.mjs`: 46,2 dan 45,5 dB |
-| Remotion | 6 tes lulus (still 16:9 dan 9:16, render 30 frame, pesan jelas tanpa `prep.mjs`) |
-| Remotion, PSNR frame 100 @ 30 fps | opener 51,3 dB; kartun 45,0 dB |
-| Remotion, render penuh `starter-opener` | MP4 1920×1080, 8,0 dtk, 240 frame, 44 dtk |
+| HyperFrames | 9 tes lulus + 1 tes `HF_CHECK` (opsional, lulus); termasuk peringatan footage |
+| HyperFrames, ketujuh starter: `hyperframes check` + `hyperframes render` penuh (v0.9.98, 30 fps, draft, 1 worker) | semua `check` exit 0; semua MP4 1920×1080 dengan jumlah frame penuh (opener 240; explainer 660; kartun/jurnalisme/katalog/sketsa 540; panggung 360); render 16–56 dtk |
+| HyperFrames, PSNR frame di 25/50/75 % durasi vs `export-frames.mjs` | opener 45,5–46,1; explainer 37,7–43,7; panggung 38,6–40,6; kartun 32,2–40,1; jurnalisme 29,9–38,8; katalog 28,2–39,4; sketsa 31,7–36,8 dB |
+| HyperFrames, 9:16 (kartun dengan W/H dibalik) | `check` jalan, render 0–3 dtk = MP4 1080×1920, 90 frame |
+| HyperFrames, kualitas `draft`/`looks`/`delivery` × worker 1/4 (v0.9.99; opener, panggung, katalog) | semua exit 0 dengan jumlah frame penuh (240/360/540). PSNR vs `export-frames.mjs`: opener draft 45,5–46,1 → looks 50,2–50,8 → delivery 50,5–51,0; panggung looks 40,8–43,7; katalog looks dan delivery 28,3–39,6 (frame padat teks tetap ~28 dB). Berkas: opener 2,6 → 2,9 → 3,3 MB; katalog 5,2 → 5,8 MB (looks → delivery) |
+| HyperFrames, `looks` + `--workers auto` (20 inti → 6 worker), ketujuh starter | semua exit 0 dengan jumlah frame penuh. PSNR: opener 50,2–50,8; explainer 39,7–44,2; panggung 40,8–43,7; kartun 32,5–39,2; jurnalisme 30,5–37,3; katalog 28,3–39,6; sketsa 32,4–37,8 dB. Render 14–84 dtk; katalog (84) dan sketsa (80) lebih lambat dari 1 worker karena penentuan worker dan peluncuran browser memakan puluhan detik |
+| HyperFrames, `delivery` + 4 worker | panggung 40,9–43,8 dB (16 dtk); katalog 28,2–39,1 dB (sekali 199 dtk karena peluncuran browser worker macet >2 menit; diulang 17 dtk, hasil sama) |
+| HyperFrames, opsi pada opener (looks, 2 worker) | `--crf 28`: 0,8 MB (CRF 16: 2,9 MB); `--chroma-subsampling 444`: H.264 yuv444p, 2,8 MB; `--format webm`: VP9, 240 frame, 2,7 MB; `--format mov`: ProRes 4444 dengan alfa, 240 frame, 96 MB; `--format gif --fps 15 --start 0 --end 2`: 30 frame, 3,0 MB; `--format png-sequence --start 0 --end 1`: 30 PNG 1920×1080; `--format hls --start 0 --end 4`: satu segmen 4 dtk + playlist. Semua exit 0 |
+| HyperFrames, `delivery` + 4 worker, starter sisa | explainer 39,7–44,2 dB (55 dtk); kartun 33,3–40,5 (53 dtk; 14,7 MB vs looks 10,6); jurnalisme 30,4–37,5 (46 dtk; 8,9 MB vs 7,4); sketsa 31,8–37,5 (457 dtk, 59 MB: 0 frame selama >240 dtk karena peluncuran browser worker, lalu cepat). PSNR setara `looks`; delivery hanya menambah ukuran berkas |
+| HyperFrames, PSNR format non-MP4 (opener vs `export-frames.mjs`) | WebM 51,0 dB; MOV ProRes 56,7–57,6; PNG-sequence 54,9–55,6; GIF 55,3–56,9 (frame ke-k pada 15 fps = frame 2k rujukan) |
+| HyperFrames, opsi GPU/HDR pada opener (looks, 2 worker) | default sudah memakai GPU Intel Iris Xe (probe `hardware`): 15 dtk, 50,2–50,8 dB; `--browser-gpu` sama persis; `--no-browser-gpu` (software): 120 dtk, 47,8 dB; `--gpu` (encode GPU): 16 dtk, 4,1 MB, 50,6–51,1 dB; `--sdr` sama persis dengan default; `--hdr`: log menyatakan HLG BT.2020 10-bit H.265, tetapi berkas keluaran H.264 8-bit bt709 dan byte-identik dengan SDR (opsi diakui, tidak berefek pada starter SDR) |
+| HyperFrames, `--docker` pada opener (looks, 2 worker; v0.9.104) | exit 0, 207 dtk termasuk membangun image `hyperframes-renderer:0.9.104` (3,37 GB; base `node:22-bookworm-slim` + apt + chrome-headless-shell). MP4 H.264 1920×1080, 240 frame, 3,0 MB; PSNR 47,8 dB vs rujukan (sama dengan `--no-browser-gpu`: render software deterministik) dan 52,5 dB vs render lokal. Peringatan tak fatal: `recordRenderSuccess` gagal "read-only file system" di `/project/.hyperframes` (render sudah berhasil) |
+| HyperFrames, 4 worker vs 1 worker (seluruh video, PSNR) | opener 62,0 (looks) dan 62,8 (delivery); panggung 68,0; katalog 50,3 dB. Waktu: opener 24 → 18 dtk, panggung 24 → 12, katalog 36 → 29 |
+| HyperFrames, `clip()` | tidak ikut otomatis (lihat atas); jalan manual berhasil |
+| Remotion | 8 tes lulus (prep, still 16:9 dan 9:16, render 30 frame, pesan jelas tanpa `prep.mjs`, petunjuk footage) |
+| Remotion, ketujuh starter: render penuh 30 fps, `--concurrency=1` | semua MP4 1920×1080 dengan jumlah frame penuh; 50–80 dtk per starter |
+| Remotion, PSNR frame di 25/50/75 % durasi vs `export-frames.mjs` | 38,6–54,2 dB di semua starter (opener 48,6–49,1; kartun 38,8–46,8; panggung 41,5–45,7; explainer 40,1–47,0; jurnalisme 38,6–48,0; katalog 41,8–54,2; sketsa 38,6–41,8) |
+| Remotion, 60 fps `starter-opener` | 480 frame @ 60 fps; PSNR 48,3 dB |
+| Remotion, `clip()` | berhasil dengan `--gl=swangle` (PSNR 40,1 dan 37,1 dB); GL `angle` gagal WebGL pada halaman ber-`<video>` |
 | `pack-artcraft.mjs` | 6 tes lulus (manifest, MP4 16:9 dan 9:16, `--seg`/`--frames`, ffmpeg hilang, folder berisi) |
 | Render 60 fps penuh ketujuh starter lewat `export-frames.mjs` | semua OK |
 
-**Belum diuji:** `hyperframes render` untuk durasi penuh atau starter selain opener; HyperFrames/Remotion dengan layer footage `clip()`;
-HyperFrames untuk starter selain opener, kartun, dan panggung; semua produk ArtCraft.
+**Belum diuji:** `--docker` pada starter selain opener;
+HDR dengan sumber HDR sungguhan (starter Bang Motion SDR); GPU selain Intel Iris Xe;
+otomatisasi layer footage di HyperFrames (belum dibuat, baru jalan manual); semua produk ArtCraft (on going).
 
 Catatan yang ditemukan saat menguji:
 
 - `starter-explainer-panggung` menghasilkan pose berbeda bila waktu dilompati dibanding dituju bertahap
   (bergantung riwayat seek). Rujukan yang benar adalah `export-frames.mjs`; `snap.mjs` bisa menyesatkan
   untuk starter ini; render Remotion pakai `--concurrency=1`.
+- Default `hyperframes render` adalah kualitas `looks` (CRF 16), bukan `draft`; `standard`/`high` sama dengan `delivery`.
+  Render banyak worker aman untuk starter yang bergantung riwayat seek (panggung 68 dB vs 1 worker), tetapi tidak
+  bit-identik (katalog 50 dB): jangan mengandalkan kesamaan piksel antar-jumlah worker. Uji kualitas/worker memakai
+  hyperframes v0.9.99 (`npx` mengambil rilis terbaru); uji sebelumnya v0.9.98.
+- `--workers auto` tidak selalu tercepat: di mesin uji (20 inti) ia memilih 6 worker dan, pada starter berat
+  (katalog, sketsa), menghabiskan puluhan detik menentukan worker; `--workers 4` lebih cepat dan konsisten.
+  Peluncuran browser worker sesekali macet beberapa menit (katalog 199 dtk lalu diulang 17 dtk; sketsa 457 dtk, 0 frame
+  selama >240 dtk): bila render tampak diam di "Starting frame capture" dengan `framesCompleted: 0`, tunggu atau ulangi
+  dulu sebelum menyalahkan adapter. Hasilnya tetap benar setelah macet.
+- `--hdr` pada starter SDR hanya mencetak peringatan "defaulting to HLG": berkas keluaran tetap H.264 8-bit bt709,
+  byte-identik dengan render SDR. Jangan mengandalkannya untuk menghasilkan video HDR dari Bang Motion.
+- Tanpa opsi apa pun HyperFrames memakai GPU mesin bila ada (probe `browserGpuMode`); `--no-browser-gpu` ~8× lebih
+  lambat dan sedikit berbeda (47,8 vs 50,2 dB).
+- PSNR HyperFrames di bawah 35 dB pada frame yang padat teks (katalog, jurnalisme, kartun, sketsa) BUKAN galat
+  adapter: halaman hasil konversi dan aslinya identik di Chromium yang sama (tak hingga/>100 dB pada t = 9 dtk),
+  dan render PNG lossless HyperFrames tetap 28 dB. Sumber selisih: render teks (anti-aliasing tepi huruf)
+  di Chrome milik HyperFrames. Bandingkan dengan mata, bukan hanya dB, untuk frame padat teks.
+- Halaman ber-`<video>` di Chromium mesin uji sering gagal "Error creating WebGL context" dan klip tampil
+  hitam di `export-frames.mjs`/`snap.mjs`; flag `--disable-accelerated-video-decode` (kini ada di kedua
+  skrip) membuatnya stabil (4 dari 4 ekspor bersih, sebelumnya 2 dari 3 gagal).
 - `starter-opener` dulu tidak mengisi `W,H` di `window.OPENER` (satu-satunya dari tujuh starter);
   sudah diperbaiki agar 9:16 terbaca benar.

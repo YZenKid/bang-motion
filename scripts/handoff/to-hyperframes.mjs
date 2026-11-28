@@ -115,6 +115,16 @@ export async function convert(htmlPath, outDir, { force = false } = {}) {
   html = rewrite(await vendor(html, outDir), meta);
   writeFileSync(join(outDir, 'index.html'), html);
   writeFileSync(join(outDir, 'bang-meta.json'), JSON.stringify({ W: meta.W, H: meta.H, DURATION: meta.DURATION }) + '\n');
+  return { warnings: footageWarnings(html) };
+}
+
+/* Layer footage clip(): HyperFrames mengurus <video> sendiri (data-start/-duration/-track-index) dan aset lokal tidak
+   disalin adapter, jadi klip tidak ikut. Komentar dibuang dulu — starter memuat contoh <video> di dalam komentar. */
+function footageWarnings(html) {
+  const live = html.replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
+  if (!/<video[\s>]/.test(live)) return [];
+  return ['halaman memuat <video> (layer footage clip()): klip TIDAK ikut ke proyek HyperFrames — aset tidak disalin dan <video> tanpa data-start. ' +
+    'Beri <video> data-start/data-duration/data-track-index, salin filenya, hapus pemanggilan clip(); atau pakai jalur MP4 (pack-artcraft.mjs). Lihat references/handoff.md.'];
 }
 
 function runCheck(outDir) {
@@ -136,7 +146,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const flag = f => process.argv.includes(f);
   if (args.length < 2) { console.log('pakai: node to-hyperframes.mjs <index.html> <folder-keluaran> [--force] [--check]'); process.exit(1); }
   try {
-    await convert(args[0], args[1], { force: flag('--force') });
+    const { warnings } = await convert(args[0], args[1], { force: flag('--force') });
+    for (const w of warnings) console.error(`peringatan: ${w}`);
     console.log(`selesai — proyek HyperFrames di ${resolve(args[1])}`);
     if (flag('--check')) runCheck(resolve(args[1]));
   } catch (e) { console.error(e.message); process.exit(1); }

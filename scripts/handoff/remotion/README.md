@@ -23,10 +23,11 @@ Tanpa Chrome terpasang, Remotion mengunduh Chrome Headless Shell; atau tambahkan
 
 | Uji | Hasil |
 |---|---|
-| `still` frame 100, `starter-opener` 16:9 | PNG 1920×1080 |
-| `still` frame 100, `starter-opener` diubah 9:16 | PNG 1080×1920 |
-| Frame 100 vs `export-frames.mjs` (30 fps, berurutan) | `starter-opener` 51,3 dB; `starter-explainer-kartun` 45,0 dB (PSNR) |
-| `render` penuh `starter-opener` | MP4 1920×1080, 8,0 dtk, 240 frame, 44 dtk |
+| `still` frame 100, `starter-opener` 16:9 dan 9:16 | PNG 1920×1080 dan 1080×1920 |
+| `render` penuh ketujuh starter, 30 fps, `--concurrency=1` | semua MP4 1920×1080 dengan jumlah frame penuh (opener 240; explainer 660; panggung 360; lainnya 540); 50–80 dtk per starter |
+| PSNR frame di 25/50/75 % durasi vs `export-frames.mjs` berurutan | 38,6–54,2 dB (opener 48,6–49,1; kartun 38,8–46,8; panggung 41,5–45,7; explainer 40,1–47,0; jurnalisme 38,6–48,0; katalog 41,8–54,2; sketsa 38,6–41,8) |
+| `render --props='{"fps":60}'` `starter-opener` | 480 frame @ 60 fps; frame t = 2,0 dtk vs referensi 48,3 dB |
+| Layer footage `clip()` (klip 4 dtk mulai detik 1) dengan `--gl=swangle` | klip tampil di tempat dan waktu yang benar; PSNR 40,1 dan 37,1 dB. Dengan GL `angle` bawaan template: gagal "Error creating WebGL context" (2 dari 2 percobaan) |
 | Tanpa `prep.mjs` | gagal dengan pesan yang menyebut `prep.mjs` |
 
 ## Batas dan catatan
@@ -37,5 +38,5 @@ Tanpa Chrome terpasang, Remotion mengunduh Chrome Headless Shell; atau tambahkan
 - Pakai `--concurrency=1` untuk `starter-explainer-panggung`: outputnya bergantung pada riwayat seek
   (lihat `docs/superpowers/specs/2026-11-26-bridge-handoff-spike.md`), dan konkurensi membagi frame antar tab.
 - Halaman memuat GSAP/font dari CDN, jadi render butuh jaringan kecuali aset sudah di-vendor.
-- Layer footage `clip()` belum diuji lewat Remotion.
+- Halaman dengan layer footage `clip()` (`<video>`): render dengan `--gl=swangle` (software; lebih lambat: 61 frame ≈ 164 dtk). `prep.mjs` mencetak petunjuk ini bila menemukan `<video>`.
 - Suara/VO tidak ikut; tambahkan `<Audio>` Remotion sendiri.

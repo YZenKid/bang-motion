@@ -89,6 +89,8 @@ dan berikan `starter-opener.html` sebagai titik awal kode.
   (`references/ae-bridge-higgsfield.md`, `scripts/ae/bridge/`).
 - Handoff ke HyperFrames, Remotion, dan paket siap-impor ArtCraft (`scripts/handoff/`,
   `references/handoff.md`): `index.html` tetap sumber tunggal, satu adapter per tujuan.
-  Belum: build native di tujuan, sinkron balik, `hyperframes render` MP4 penuh, uji
-  produk ArtCraft sungguhan, pemecahan per adegan di HyperFrames, layer `clip()`.
+  HyperFrames dan Remotion sudah diuji penuh pada ketujuh starter (render, PSNR, 9:16, 60 fps).
+  Belum: build native di tujuan, sinkron balik, pemecahan per adegan di HyperFrames, layer
+  `clip()` otomatis di HyperFrames (jalan manual berhasil; di Remotion pakai `--gl=swangle`),
+  dan seluruh sisi ArtCraft (on going: paket MP4 + manifest jalan, resep per produk belum).
 - Deliverable satu berkas tanpa server; `seek()` sinkron; angka tabular.

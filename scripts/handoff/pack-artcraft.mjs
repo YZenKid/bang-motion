@@ -12,7 +12,8 @@
    Frame dirender oleh scripts/export-frames.mjs (timeline di-seek per frame, bukan rekaman layar).
    Prasyarat: puppeteer (npm i puppeteer, folder proyek atau induknya), ffmpeg, jaringan bila halaman memuat CDN.
 
-   Resep per produk ArtCraft: references/handoff.md — perintah ArtCraft di sana BELUM TERVERIFIKASI
+   STATUS: ON GOING. Paket MP4 + manifest sudah teruji; sambungan ke produk ArtCraft belum dikerjakan.
+   Resep per produk ArtCraft: references/handoff.md — belum terverifikasi
    (skill ArtCraft tidak terpasang saat adapter ini dibangun).
    ========================================================= */
 import { mkdirSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';

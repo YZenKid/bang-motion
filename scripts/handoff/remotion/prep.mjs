@@ -14,7 +14,7 @@
    @remotion/renderer — tanpa puppeteer. PUPPETEER_EXECUTABLE_PATH (atau BROWSER) memilih Chrome/Chromium
    sendiri; tanpa itu Remotion mengunduh Chrome Headless Shell.
    ========================================================= */
-import {cpSync, copyFileSync, mkdirSync, writeFileSync, existsSync} from 'node:fs';
+import {cpSync, copyFileSync, mkdirSync, writeFileSync, existsSync, readFileSync} from 'node:fs';
 import {basename, dirname, join, resolve, sep} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -46,6 +46,10 @@ try {
   const meta = await tab.evaluate(() => ({W: window.OPENER.W || 1920, H: window.OPENER.H || 1080, DURATION: window.OPENER.DURATION}), []);
   writeFileSync(join(here, 'public', 'bang-meta.json'), JSON.stringify(meta) + '\n');
   console.log(`siap — ${meta.W}x${meta.H}, ${meta.DURATION} dtk → public/bang/ dan public/bang-meta.json`);
+  /* Layer footage clip(): dengan GL "angle" (remotion.config.ts) halaman ber-<video> di mesin uji gagal
+     "Error creating WebGL context"; GL "swangle" (software) berhasil. Komentar dibuang: starter memuat contoh <video> di komentar. */
+  const live = readFileSync(join(dst, 'index.html'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/<!--[\s\S]*?-->/g, '');
+  if (/<video[\s>]/.test(live)) console.log('catatan: halaman memuat <video> (layer footage) — render dengan --gl=swangle bila muncul "Error creating WebGL context"; lebih lambat tapi stabil.');
 } finally {
   await browser.close({silent: true});
 }

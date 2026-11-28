@@ -319,7 +319,7 @@ Yes, for cartoon explainers: with After Effects open and the Higgsfield MCP brid
 <details>
 <summary><b>Can I continue in Remotion, HyperFrames, or ArtCraft?</b></summary>
 
-Yes, as a handoff: `index.html` stays the single source of truth and one optional adapter per destination carries it over (`scripts/handoff/`, guide in `references/handoff.md`). It is not a native rebuild — edits in the destination do not flow back. The HyperFrames and Remotion adapters are tested; the per-product ArtCraft recipes are not yet verified, and the guide says so.
+Yes, as a handoff: `index.html` stays the single source of truth and one optional adapter per destination carries it over (`scripts/handoff/`, guide in `references/handoff.md`). It is not a native rebuild — edits in the destination do not flow back. The HyperFrames and Remotion adapters are tested; the ArtCraft side (an MP4 + manifest pack; per-product recipes) is **on going** and marked as such in the guide.
 </details>
 
 ## Contributing
