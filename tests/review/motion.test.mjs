@@ -6,7 +6,10 @@ import {
 import { ffprobeInfo, grayFrames, loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
-const cfg = loadDefaults();
+// Uji logika deteksi dengan severity 'fail' tetap; default kalibrasi Task 7 menurunkan
+// severity gerbang ini jadi 'warn' (references/review.md), yang diuji terpisah.
+const base = loadDefaults();
+const cfg = { ...base, severity: { ...base.severity, G8: 'fail' } };
 
 /** Frame bertekstur halus deterministik (bukan derau per piksel, agar SAD punya lembah jelas). */
 function texture(w, h, ox = 0, oy = 0) {

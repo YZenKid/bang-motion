@@ -7,7 +7,7 @@
     "minShiftPct": 2,
     "minLogScale": 0.03,
     "directionality": 0.6,
-    "minWindowShare": 0.2,
+    "minWindowShare": 0.113,
     "maxStillShare": 0.5
   },
   "g8": { "minEnergyCv": 0.25 },
@@ -24,13 +24,13 @@
     "G2": "fail",
     "G3": "fail",
     "G6": "fail",
-    "G8": "fail",
+    "G8": "warn",
     "A1": "fail",
     "A2": "fail",
     "A3": "fail",
     "A4": "fail",
     "A5": "fail",
-    "L1": "fail",
+    "L1": "warn",
     "L3": "warn"
   }
 }

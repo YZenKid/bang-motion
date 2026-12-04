@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { htmlGates } from '../../scripts/review/gates-html.mjs';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 
-const cfg = loadDefaults();
+// Uji logika deteksi dengan severity 'fail' tetap; default kalibrasi Task 7 menurunkan
+// severity gerbang ini jadi 'warn' (references/review.md), yang diuji terpisah.
+const base = loadDefaults();
+const cfg = { ...base, severity: { ...base.severity, L1: 'fail' } };
 const page = (js, { opener = true, css = '', body = '' } = {}) =>
   `<!doctype html><html><head><style>${css}</style></head><body>${body}<script>${opener ? 'window.OPENER={};' : ''}${js}</script></body></html>`;
 const by = (html) => Object.fromEntries(htmlGates(html, cfg).map((g) => [g.id, g]));
