@@ -7,7 +7,8 @@
     "minShiftPct": 2,
     "minLogScale": 0.03,
     "directionality": 0.6,
-    "minWindowShare": 0.2
+    "minWindowShare": 0.2,
+    "maxStillShare": 0.5
   },
   "g8": { "minEnergyCv": 0.25 },
   "a1": { "min": -16, "max": -12 },
