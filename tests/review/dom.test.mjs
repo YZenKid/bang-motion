@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import dgram from 'node:dgram';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadBrowser } from '../../scripts/review/browser.mjs';
-import { judgeTextBoxes, domGate, domVerdict, isAllowedRequest, CDN_HOSTS } from '../../scripts/review/gates-dom.mjs';
+import { judgeTextBoxes, domGate, domVerdict, isAllowedRequest, networkArgs, offline, CDN_HOSTS } from '../../scripts/review/gates-dom.mjs';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 
 // Logika deteksi diuji dengan severity 'fail'; default v1.22 = warn (diuji di defaults.test.mjs).
@@ -91,6 +93,33 @@ test('isAllowedRequest: REVIEW_NO_NETWORK=1 atau allowCdn:false → tanpa jaring
   assert.equal(isAllowedRequest(gsap, cfg, { REVIEW_NO_NETWORK: '1' }), false);
   assert.equal(isAllowedRequest(gsap, { ...cfg, l2: { ...cfg.l2, allowCdn: false } }, {}), false);
   assert.equal(isAllowedRequest('file:///tmp/a.html', cfg, { REVIEW_NO_NETWORK: '1' }), true);
+});
+
+test('networkArgs/offline: keputusan mode dan lapisan browser, murni', () => {
+  const off = { REVIEW_NO_NETWORK: '1' };
+  assert.equal(offline(cfg, {}), false);
+  assert.equal(offline(cfg, off), true);
+  assert.equal(offline({ ...cfg, l2: { ...cfg.l2, allowCdn: false } }, {}), true);
+  for (const env of [{}, off]) {
+    const a = networkArgs(cfg, env);
+    assert.ok(a.includes('--proxy-server=http://127.0.0.1:9'), 'proxy mati di kedua mode');
+    assert.ok(a.includes('--force-webrtc-ip-handling-policy=disable_non_proxied_udp'), 'WebRTC UDP non-proxy mati');
+    assert.ok(a.includes('--webrtc-ip-handling-policy=disable_non_proxied_udp'));
+    assert.ok(a.includes('--disable-background-networking'));
+  }
+  assert.ok(networkArgs(cfg, off).includes('--proxy-bypass-list=<-loopback>'), 'offline: tidak ada host dikecualikan');
+  assert.ok(networkArgs(cfg, off).includes('--host-resolver-rules=MAP * ~NOTFOUND'));
+  const on = networkArgs(cfg, {});
+  assert.ok(on.includes(`--proxy-bypass-list=<-loopback>;${CDN_HOSTS.join(';')}`), on.join(' '));
+  assert.ok(on.some((x) => x.startsWith('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE cdnjs.cloudflare.com')));
+});
+
+test('domVerdict: node teks data-review-ignore dilaporkan di nilai dan details', () => {
+  const g = domVerdict({ boxes: [], stage, samples: 2, ignored: 3 }, cfg);
+  assert.equal(g.status, 'PASS');
+  assert.equal(g.details.ignored, 3);
+  assert.match(g.value, /3 node teks diabaikan lewat data-review-ignore/);
+  assert.doesNotMatch(domVerdict({ boxes: [], stage, samples: 2 }, cfg).value, /diabaikan/);
 });
 
 test('domVerdict: terpotong sebelum terlalu kecil, ≤ 5 di nilai + "dan N lainnya", daftar lengkap di details', () => {
@@ -257,11 +286,95 @@ test('integrasi: tanpa jaringan — permintaan http(s) tidak keluar', { skip }, 
   assert.equal(g.status, 'PASS', g.value);
 });
 
-test('integrasi: REVIEW_NO_NETWORK=1 → tetap jalan offline, permintaan luar gagal cepat', { skip }, async () => {
-  const { g, left } = await run('offline', {
-    body: '<script src="https://cdnjs.cloudflare.com/ajax/libs/tidak-ada/0/x.js"></script>'
-      + '<div class="t" style="font-size:60px;left:200px;top:400px">Ok</div>',
-  }, 2, { totalTimeoutSec: 20 }, { REVIEW_NO_NETWORK: '1' });
+/**
+ * Sink lokal (127.0.0.1): HTTP menghitung setiap permintaan, UDP menghitung setiap paket. Host loopback
+ * bukan CDN_HOSTS, jadi di KEDUA mode tidak boleh ada yang sampai. Tidak ada jaringan nyata yang disentuh.
+ */
+async function sinks() {
+  const hits = { http: [], udp: 0 };
+  const srv = http.createServer((req, res) => { hits.http.push(`${req.method} ${req.url}`); res.writeHead(200, { 'Access-Control-Allow-Origin': '*' }); res.end('ok'); });
+  srv.on('upgrade', (req, sock) => { hits.http.push(`UPGRADE ${req.url}`); sock.destroy(); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const udp = dgram.createSocket('udp4');
+  udp.on('message', () => { hits.udp += 1; });
+  await new Promise((r) => udp.bind(0, '127.0.0.1', r));
+  const close = () => Promise.all([new Promise((r) => srv.close(r)), new Promise((r) => udp.close(r))]);
+  return { hits, hp: srv.address().port, up: udp.address().port, close };
+}
+
+/** Semua jalur keluar yang diperiksa: fetch, img, iframe, worker, preload, beacon, EventSource, ws, WebRTC UDP, window.open. */
+const probeScript = (hp, up) => `
+const U = 'http://127.0.0.1:${hp}';
+try { fetch(U + '/fetch').catch(()=>{}); } catch {}
+try { const i = new Image(); i.src = U + '/img'; } catch {}
+try { const f = document.createElement('iframe'); f.src = U + '/iframe'; document.body.appendChild(f); } catch {}
+try { const w = new Worker(URL.createObjectURL(new Blob(["fetch('" + U + "/worker').catch(()=>{})"], {type:'text/javascript'}))); } catch {}
+try { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = U + '/preload'; document.head.appendChild(l); } catch {}
+try { navigator.sendBeacon(U + '/beacon', 'x'); } catch {}
+try { new EventSource(U + '/sse'); } catch {}
+try { new WebSocket('ws://127.0.0.1:${hp}/ws'); } catch {}
+try { window.open(U + '/popup'); } catch {}
+try {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${up}' }] });
+  pc.createDataChannel('x');
+  pc.createOffer().then((o) => pc.setLocalDescription(o)).catch(()=>{});
+} catch {}
+setTimeout(() => { window.OPENER.ready = true; }, 2500);
+`;
+
+for (const [mode, env] of [['online (allowCdn)', {}], ['offline (REVIEW_NO_NETWORK=1)', { REVIEW_NO_NETWORK: '1' }]]) {
+  test(`integrasi: ${mode} — tidak ada paket keluar ke host non-CDN (fetch, img, iframe, worker, preload, beacon, SSE, ws, WebRTC UDP, popup)`, { skip }, async () => {
+    const s = await sinks();
+    try {
+      const { g, left } = await run('probe', {
+        body: '<div class="t" style="font-size:60px;left:200px;top:400px">Ok</div>',
+        ready: 'false', extra: probeScript(s.hp, s.up),
+      }, 2, { totalTimeoutSec: 40 }, env);
+      await new Promise((r) => setTimeout(r, 500));
+      assert.deepEqual(s.hits.http, [], 'permintaan HTTP/ws sampai ke sink');
+      assert.equal(s.hits.udp, 0, 'paket UDP (WebRTC/STUN) sampai ke sink');
+      assert.equal(g.status, 'PASS', g.value);
+      assert.equal(left, '');
+    } finally { await s.close(); }
+  });
+}
+
+test('integrasi: confirm()/alert() di seek tidak menghabiskan batas waktu', { skip }, async () => {
+  const t0 = Date.now();
+  const { g, left } = await run('dialog', {
+    body: '<div class="t" style="font-size:60px;left:200px;top:400px">Dialog</div>',
+    step: "if(t>=1){confirm('lanjut?');alert('x');}",
+  }, 3, { totalTimeoutSec: 60 });
   assert.equal(g.status, 'PASS', g.value);
+  assert.ok(Date.now() - t0 < 20000, `terlalu lama: ${Date.now() - t0} ms`);
   assert.equal(left, '');
+});
+
+test('integrasi: window.open di seek → popup tidak dibuka, vonis tetap cepat', { skip }, async () => {
+  const t0 = Date.now();
+  const { g, left } = await run('popup', {
+    body: '<div class="t" style="font-size:60px;left:200px;top:400px">Popup</div>',
+    step: "if(t>=1){window.open('about:blank');window.open('" + "data:text/html,<script>for(;;){}<\\/script>');}",
+  }, 3, { totalTimeoutSec: 60 });
+  assert.equal(g.status, 'PASS', g.value);
+  assert.ok(Date.now() - t0 < 20000, `terlalu lama: ${Date.now() - t0} ms`);
+  assert.equal(left, '');
+});
+
+test('integrasi: tidak siap tanpa permintaan gagal → "(timeout)", tidak menyebut CDN', { skip }, async () => {
+  const { g } = await run('timeout', { body: '<div class="t">x</div>', ready: 'false' }, 2, { readyTimeoutSec: 1 });
+  assert.equal(g.status, 'NA', g.value);
+  assert.match(g.value, /halaman tidak siap.*\(timeout\)/);
+  assert.doesNotMatch(g.value, /CDN/);
+});
+
+test('integrasi: data-review-ignore dihitung dan dilaporkan', { skip }, async () => {
+  const { g } = await run('ignore', {
+    body: '<div class="t" style="font-size:60px;left:200px;top:400px">Ok</div>'
+      + '<div data-review-ignore><span class="t" style="font-size:12px;left:200px;top:600px">a</span>'
+      + '<span class="t" style="font-size:12px;left:1900px;top:700px">b</span></div>',
+  }, 2);
+  assert.equal(g.status, 'PASS', g.value);
+  assert.equal(g.details.ignored, 2);
+  assert.match(g.value, /2 node teks diabaikan lewat data-review-ignore/);
 });

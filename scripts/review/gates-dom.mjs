@@ -38,16 +38,35 @@ export function isAllowedRequest(url, cfg, env = process.env, method = 'GET') {
     && u.username === '' && u.password === '' && CDN_HOSTS.includes(u.hostname.toLowerCase());
 }
 
-/** Bendera Chromium: tanpa lalu lintas latar; offline → semua http(s)/ws ke proxy mati + DNS kosong; dengan
- *  CDN → DNS hanya menjawab CDN_HOSTS (pertahanan kedua di luar filter permintaan halaman). Respons yang
- *  dipenuhi lewat request interception (shim) tidak menyentuh jaringan, jadi tetap jalan. */
-function networkArgs(cfg, env) {
-  const quiet = ['--disable-background-networking', '--disable-component-update', '--disable-sync',
-    '--disable-domain-reliability', '--no-pings', '--disable-default-apps'];
-  if (offline(cfg, env)) {
-    return [...quiet, '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND'];
+/**
+ * Bendera Chromium (lapisan seluruh browser, juga untuk worker/popup yang tidak lewat filter halaman):
+ * - semua http(s)/ws ke proxy mati 127.0.0.1:9, termasuk loopback (`<-loopback>`); dengan CDN hanya
+ *   CDN_HOSTS yang dikecualikan dari proxy, offline tidak ada pengecualian;
+ * - DNS hanya menjawab CDN_HOSTS (offline: tidak menjawab apa pun);
+ * - WebRTC: UDP non-proxy dimatikan (STUN/ICE ke IP literal tidak tunduk pada proxy maupun DNS);
+ * - lalu lintas latar Chromium dimatikan.
+ * Respons yang dipenuhi lewat request interception (shim) tidak menyentuh jaringan, jadi tetap jalan.
+ */
+export function networkArgs(cfg, env = process.env) {
+  const off = offline(cfg, env);
+  return [
+    '--disable-background-networking', '--disable-component-update', '--disable-sync',
+    '--disable-domain-reliability', '--no-pings', '--disable-default-apps',
+    '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+    '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+    '--proxy-server=http://127.0.0.1:9',
+    `--proxy-bypass-list=${off ? '<-loopback>' : ['<-loopback>', ...CDN_HOSTS].join(';')}`,
+    off ? '--host-resolver-rules=MAP * ~NOTFOUND'
+      : `--host-resolver-rules=MAP * ~NOTFOUND, ${CDN_HOSTS.map((h) => `EXCLUDE ${h}`).join(', ')}`,
+  ];
+}
+
+/** Disuntik sebelum skrip halaman, di tiap frame: tanpa WebRTC dan tanpa window.open (sabuk kedua). */
+function lockdown() {
+  for (const k of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate', 'RTCSessionDescription']) {
+    try { Object.defineProperty(window, k, { value: undefined, writable: false, configurable: false }); } catch { /* abaikan */ }
   }
-  return [...quiet, `--host-resolver-rules=MAP * ~NOTFOUND, ${CDN_HOSTS.map((h) => `EXCLUDE ${h}`).join(', ')}`];
+  try { Object.defineProperty(window, 'open', { value: () => null, writable: false, configurable: false }); } catch { /* abaikan */ }
 }
 
 /**
@@ -97,11 +116,13 @@ export function judgeTextBoxes(boxes, stage, cfg) {
   return { clipped, small };
 }
 
-/** Dijalankan di halaman: kotak teks terlihat saat ini. Shadow DOM, iframe, canvas/WebGL tidak ditelusuri. */
+/** Dijalankan di halaman: kotak teks terlihat saat ini + jumlah node teks yang dilewati karena
+ *  [data-review-ignore]. Shadow DOM, iframe, canvas/WebGL tidak ditelusuri. */
 function collectBoxes() {
   const out = [];
+  let ignored = 0;
   const body = document.body;
-  if (!body) return out;
+  if (!body) return { boxes: out, ignored };
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   const opacity = new Map();
   const effOpacity = (el) => {
@@ -116,7 +137,8 @@ function collectBoxes() {
     const text = n.nodeValue.replace(/\s+/g, ' ').trim();
     if (!text) continue;
     const el = n.parentElement;
-    if (!el || el.closest('script,style,noscript,template,#dbg,[data-review-ignore]')) continue;
+    if (!el || el.closest('script,style,noscript,template,#dbg')) continue;
+    if (el.closest('[data-review-ignore]')) { ignored += 1; continue; }
     const cs = getComputedStyle(el);
     if (cs.visibility !== 'visible') continue;
     if (effOpacity(el) < 0.05) continue;
@@ -147,7 +169,7 @@ function collectBoxes() {
       fontPx: parseFloat(cs.fontSize) * scale,
     });
   }
-  return out;
+  return { boxes: out, ignored };
 }
 
 /** Detik sampel: tiap sampleSec dalam [0, durasi); lebih dari maxSamples → maxSamples merata. */
@@ -189,6 +211,15 @@ async function measure(state, b, htmlPath, duration, cfg, env) {
     const cdp = await page.createCDPSession();
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' });
   } catch { /* versi tanpa dukungan: halaman review tidak mengunduh */ }
+  await page.evaluateOnNewDocument(lockdown);
+  // Dialog (alert/confirm/prompt/beforeunload) langsung ditutup; tab/jendela lain yang muncul langsung ditutup.
+  let dialogs = 0;
+  let popups = 0;
+  page.on('dialog', (d) => { dialogs += 1; d.dismiss().catch(() => {}); });
+  browser.on('targetcreated', (tg) => {
+    if (tg.type() !== 'page') return;
+    tg.page().then((p) => { if (p && p !== page) { popups += 1; return p.close(); } return null; }).catch(() => {});
+  });
   await page.setRequestInterception(true);
   page.on('request', (r) => {
     if (r.isInterceptResolutionHandled && r.isInterceptResolutionHandled()) return;
@@ -200,19 +231,28 @@ async function measure(state, b, htmlPath, duration, cfg, env) {
   page.on('requestfailed', (r) => failed.push(r.url()));
   page.on('pageerror', (e) => errors.push(firstLine(e)));
   const readyMs = cfg.l2.readyTimeoutSec * 1000;
-  const notReady = () => {
-    const hosts = [...new Set(failed.filter((u) => /^https?:/.test(u)).map((u) => new URL(u).host))];
-    const why = hosts.length ? ` (gagal memuat: ${hosts.slice(0, 3).join(', ')})` : errors.length ? ` (${errors[0]})` : '';
-    return `halaman tidak siap: CDN tak terjangkau?${why}; L2 tidak diukur`;
+  /** Alasan NA "tidak siap": CDN hanya disebut bila permintaan ke CDN benar-benar gagal. */
+  const notReady = (prefix = 'halaman tidak siap', cause = 'timeout') => {
+    const hosts = [...new Set(failed.filter((u) => /^(https?|wss?):/.test(u)).map((u) => new URL(u).hostname))];
+    const cdn = hosts.filter((h) => CDN_HOSTS.includes(h));
+    const other = hosts.filter((h) => !CDN_HOSTS.includes(h));
+    if (cdn.length) return `${prefix}: CDN tak terjangkau? (gagal memuat: ${cdn.slice(0, 3).join(', ')}); L2 tidak diukur`;
+    const extra = [
+      other.length ? `permintaan ke ${other.slice(0, 3).join(', ')} diblokir L2` : null,
+      dialogs ? `${dialogs} dialog ditutup` : null,
+      popups ? `${popups} popup ditutup` : null,
+      errors.length ? `galat: ${errors[0]}` : null,
+    ].filter(Boolean);
+    return `${prefix} (${[cause, ...extra].join('; ')}); L2 tidak diukur`;
   };
   try {
     await page.goto(`${pathToFileURL(path.resolve(htmlPath)).href}?clean=1`, { waitUntil: 'load', timeout: readyMs });
   } catch {
-    throw new NaError(notReady());
+    throw new NaError(notReady(`halaman tidak siap dalam ${cfg.l2.readyTimeoutSec} dtk`, 'timeout memuat'));
   }
   const kind = await page.evaluate(() => (window.OPENER ? typeof window.OPENER.seek : 'none'));
   if (kind === 'none') {
-    if (failed.length || errors.length) throw new NaError(notReady());
+    if (failed.length || errors.length) throw new NaError(notReady('halaman tidak siap', 'window.OPENER tidak terbentuk'));
     throw new NaError('halaman tanpa window.OPENER.seek; L2 tidak diukur');
   }
   if (kind !== 'function') throw new NaError('window.OPENER.seek tidak ada; L2 tidak diukur');
@@ -222,11 +262,12 @@ async function measure(state, b, htmlPath, duration, cfg, env) {
       { timeout: readyMs, polling: 100 },
     );
   } catch {
-    throw new NaError(notReady().replace('halaman tidak siap:', `halaman tidak siap dalam ${cfg.l2.readyTimeoutSec} dtk:`));
+    throw new NaError(notReady(`halaman tidak siap dalam ${cfg.l2.readyTimeoutSec} dtk`));
   }
   const { W, H } = await page.evaluate(() => ({ W: window.OPENER.W || 1920, H: window.OPENER.H || 1080 }));
   await page.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
   const boxes = [];
+  let ignored = 0;
   const times = sampleTimes(duration, cfg);
   for (const t of times) {
     try {
@@ -238,9 +279,10 @@ async function measure(state, b, htmlPath, duration, cfg, env) {
       throw new NaError(`halaman gagal di seek(t=${fmt(t)}): ${firstLine(err)}; L2 tidak diukur`);
     }
     const found = await page.evaluate(collectBoxes);
-    for (const x of found) boxes.push({ t, ...x });
+    for (const x of found.boxes) boxes.push({ t, ...x });
+    ignored = Math.max(ignored, found.ignored);
   }
-  return { boxes, stage: { W, H }, samples: times.length };
+  return { boxes, stage: { W, H }, samples: times.length, ignored };
 }
 
 const round1 = (n) => Math.round(n * 10) / 10;
@@ -269,7 +311,7 @@ export function domFindings(clipped, small) {
 }
 
 /** Rangkai vonis dari kotak terukur: ≤ 5 temuan unik pertama di nilai, daftar lengkap di details. */
-export function domVerdict({ boxes, stage, samples }, cfg) {
+export function domVerdict({ boxes, stage, samples, ignored = 0 }, cfg) {
   const { clipped, small } = judgeTextBoxes(boxes, stage, cfg);
   const minPx = minTextPx(stage, cfg);
   const uniq = domFindings(clipped, small);
@@ -280,10 +322,12 @@ export function domVerdict({ boxes, stage, samples }, cfg) {
       + `${uniq.slice(0, 5).map((x) => `t=${fmt(x.f.t)} dtk: ${x.s}`).join('; ')}`
       + `${rest > 0 ? `; … dan ${rest} lainnya (lihat review.json)` : ''}`
     : `${samples} sampel, ${boxes.length} kotak teks: tidak ada yang terpotong atau di bawah ${minPx} px`;
+  // Anti-curang: jumlah node teks yang dikecualikan selalu terlihat (maksimum per sampel).
+  const value2 = ignored > 0 ? `${value}; ${ignored} node teks diabaikan lewat data-review-ignore` : value;
   const advice = `geser atau perkecil teks supaya utuh di dalam panggung dan wadahnya, dan besarkan teks ke ≥ ${minPx} px; `
     + 'periksa detik yang disebut di snap. Teks dekoratif yang memang sengaja terpotong boleh ditandai data-review-ignore';
-  const g = gate('L2', TITLE, failing, cfg, value, advice);
-  g.details = { samples, boxes: boxes.length, minPx, findings: uniq.map((x) => x.f) };
+  const g = gate('L2', TITLE, failing, cfg, value2, advice);
+  g.details = { samples, boxes: boxes.length, minPx, ignored, findings: uniq.map((x) => x.f) };
   return g;
 }
 

@@ -21,6 +21,7 @@ const SERIES_IDS = new Set(['G7', 'S1', 'S2']);
 // Ditambahkan ke TIDAK DIUKUR bila L2 benar-benar mengukur (tidak NA): batas penelusuran DOM-nya.
 const DOM_UNMEASURED = [
   'L2: teks di shadow DOM dan iframe tidak ditelusuri; teks yang dipotong clip-path/mask, warna sama dengan latar, atau di luar detik sampel tidak dinilai',
+  'L2: ukuran teks yang diputar ditaksir dari kotak pembatas, jadi bisa terbaca lebih besar dari aslinya',
 ];
 const EYE_GATES = [
   ['G1', 'teks terbaca: ukuran, kontras, tidak terpotong, bertahan cukup lama di layar'],

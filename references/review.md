@@ -600,20 +600,35 @@ Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/rev
     tanpa wildcard — `cdnjs.cloudflare.com`, `cdn.jsdelivr.net` (GSAP/three di starter),
     `fonts.googleapis.com`, `fonts.gstatic.com` (Google Fonts di starter). Daftar dibaca dari
     `assets/*.html` dan `SKILL.md`; `unpkg.com` tidak dipakai di mana pun, jadi tidak diizinkan.
-    Semua yang lain (host lain, http, POST, ws, port lain) di-abort oleh filter permintaan halaman
-    (`isAllowedRequest`, fungsi murni yang diuji), dan DNS Chromium hanya menjawab keempat host itu
-    (pertahanan kedua). Lalu lintas latar Chromium dimatikan (`--disable-background-networking`,
-    `--disable-component-update`, …). Tidak ada yang kami simpan ke disk selain profil sementara
-    yang dihapus.
-  - `REVIEW_NO_NETWORK=1` atau `l2.allowCdn: false`: **tanpa jaringan sama sekali** (proxy mati
-    `127.0.0.1:9` termasuk loopback, DNS kosong); yang jalan hanya `file://` dan respons yang
-    dipenuhi pemuat lewat request interception (shim kalibrasi yang melayani GSAP/three lokal).
-    Halaman yang memuat GSAP dari CDN tanpa shim lalu `NA` "halaman tidak siap: CDN tak terjangkau?
-    (gagal memuat: cdnjs.cloudflare.com…)" — jujur `NA`, bukan vonis.
-  - Handler pemuat (shim) yang sudah menjawab sebuah permintaan didahulukan; filter L2 tidak
-    menimpanya.
+  - `REVIEW_NO_NETWORK=1` atau `l2.allowCdn: false`: keempat host itu pun tidak; yang jalan hanya
+    `file://`/`data:`/`blob:` dan respons yang dipenuhi pemuat lewat request interception (shim
+    kalibrasi yang melayani GSAP/three lokal). Halaman yang memuat GSAP dari CDN tanpa shim lalu `NA`
+    "halaman tidak siap…: CDN tak terjangkau? (gagal memuat: cdnjs.cloudflare.com)" — jujur `NA`.
+  - Lapisan (`networkArgs` dan `lockdown` di `gates-dom.mjs`): (1) proxy mati `127.0.0.1:9` untuk
+    semua http(s)/ws seluruh browser, termasuk loopback; hanya keempat host CDN dikecualikan, dan
+    offline tidak ada pengecualian; (2) DNS Chromium hanya menjawab keempat host (offline: tidak
+    satu pun); (3) filter permintaan halaman `isAllowedRequest` (fungsi murni yang diuji: GET, https,
+    port bawaan, host persis); (4) WebRTC: `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`
+    (STUN/ICE UDP tidak tunduk pada proxy maupun DNS) dan `RTCPeerConnection` dihapus sebelum skrip
+    halaman jalan; (5) `window.open` mengembalikan `null` dan tab baru langsung ditutup; (6) lalu
+    lintas latar Chromium mati (`--disable-background-networking`, `--disable-component-update`, …);
+    unduhan ditolak. Handler pemuat (shim) yang sudah menjawab didahulukan.
+  - **Yang diverifikasi** (uji integrasi, kedua mode, sink HTTP dan UDP di 127.0.0.1 — host di luar
+    daftar; tidak ada jaringan nyata dalam uji): `fetch`, `<img>`, `<iframe>`, `fetch` dari
+    dedicated worker, `<link rel=preload>`, `sendBeacon` (POST), `EventSource`, `WebSocket`,
+    `window.open`, dan STUN WebRTC → **nol** permintaan dan **nol** paket UDP. Dengan semua lapisan
+    dicopot kesembilan jalur HTTP sampai ke sink (plus `favicon.ico`), dan tanpa lapisan WebRTC (4)
+    ada 4 paket STUN — uji itu membedakan. Per lapisan (mode CDN): proxy saja memblokir semua jalur
+    HTTP/ws; filter halaman saja **meloloskan WebSocket**; aturan DNS saja juga memblokir IP literal
+    127.0.0.1; untuk UDP, flag WebRTC saja atau penghapusan `RTCPeerConnection` saja masing-masing
+    cukup. Tidak diuji: service worker, `<a download>`/navigasi atas, WebTransport, plugin, dan
+    perilaku CDN asli saat online (uji tidak boleh memakai jaringan).
 - **Batas waktu**: siap (`OPENER.ready === true`, dan `clipsReady()` bila ada) dalam
-  `l2.readyTimeoutSec` 30 dtk; seluruh kerja browser dalam `l2.totalTimeoutSec` 120 dtk → lewat
+  `l2.readyTimeoutSec` 30 dtk, lalu `NA` "halaman tidak siap dalam 30 dtk (timeout; …)" — CDN hanya
+  disebut bila permintaan ke CDN benar-benar gagal; selain itu alasannya menyebut permintaan yang
+  diblokir L2, dialog/popup yang ditutup, atau galat skrip pertama. Dialog (`alert`/`confirm`/
+  `prompt`) langsung ditutup dan jendela/tab baru langsung ditutup (dan `window.open` mengembalikan
+  `null`), jadi keduanya tidak menghabiskan batas waktu; seluruh kerja browser dalam `l2.totalTimeoutSec` 120 dtk → lewat
   batas `NA` "batas waktu 120 dtk habis (halaman macet?)". Halaman yang melempar galat saat
   `seek(t)` → `NA` "halaman gagal di seek(t=…)"; tidak pernah vonis sebagian.
 - **Sampel**: `?clean=1`, viewport `OPENER.W×H`, `seek(t)` + dua rAF tiap `l2.sampleSec` (1 dtk)
@@ -635,12 +650,15 @@ Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/rev
 - **Nilai**: jumlah temuan unik (teks + jenis + tepi; kemunculan pertama), jumlah kejadian, lalu ≤ 5
   temuan pertama — semua "terpotong" dulu (urut waktu), baru "terlalu kecil" (urut waktu):
   "t=3,0 dtk: «kata…» terpotong di tepi kanan"; lebih dari 5 → "… dan N lainnya (lihat review.json)".
-- **Daftar lengkap** ada di `review.json`, `gates[L2].details`: `{samples, boxes, minPx, findings}`,
+- **Daftar lengkap** ada di `review.json`, `gates[L2].details`: `{samples, boxes, minPx, ignored, findings}`,
   tiap temuan `{kind: 'clipped'|'small', t, text, rect{x,y,w,h}}` plus `where`/`px` atau
   `fontPx`/`minPx`, urutan sama dengan nilai.
+- **`data-review-ignore`**: node teks di bawahnya dilewati, tetapi jumlahnya (maksimum per sampel)
+  dilaporkan di nilai dan `details.ignored` (anti-curang).
 - **Tidak diukur** (masuk `TIDAK DIUKUR` bila L2 mengukur): teks di canvas/WebGL, shadow DOM dan
   iframe (tidak ditelusuri), teks yang dipotong `clip-path`/mask, warna teks sama dengan latar, dan
-  apa pun di antara detik sampel.
+  apa pun di antara detik sampel. Ukuran teks yang diputar ditaksir dari kotak pembatas (tinggi
+  `getBoundingClientRect` / `offsetHeight`), jadi bisa terbaca lebih besar dari aslinya.
 
 ### Kalibrasi kecil pada ketujuh starter
 
@@ -671,7 +689,7 @@ dibuat keluar bingkai; **SP-placeholder** = teks "GANTI: …" di slot foto yang 
 | explainer (22 dtk) | 18 | WARN | 3 | 0 | 3 («350» kanan/kiri, «km/jam» kiri) | 0 | 0 |
 | explainer-kartun (18 dtk) | 112 | WARN | 5 | 0 | 0 | 3 («1526») | 2 |
 | explainer-jurnalisme (18 dtk) | 132 | WARN | 8 | **3** | 0 | 3 («2026») | 2 |
-| explainer-katalog (18 dtk) | 116 | WARN | 10 | **1** | 0 | 3 («1972») | 6 (2 terpotong, 4 kecil 28,3–29,9 px) |
+| explainer-katalog (18 dtk) | 116 | WARN | 10 | **1** | 0 | 3 («1972») | 6 (2 terpotong, 4 kecil 28,7–29,5 px pada kemunculan pertama; 28,3–29,9 px di semua sampel) |
 | explainer-panggung (12 dtk) | 11 | PASS | 0 | 0 | 0 | 0 | 0 |
 | explainer-sketsa (18 dtk) | 115 | WARN | 4 | 0 | 0 | 2 («1769») | 2 |
 | **Jumlah** | | 5 WARN / 2 PASS | **30** | **4** | 3 | 11 | 12 |
@@ -700,8 +718,10 @@ membuang benar-positif (sorotan jurnalisme juga terpotong karena dorong kamera).
 `visibility` sudah dinilai sebelum kalibrasi dan tidak menghasilkan salah-positif. Jalan keluar yang
 tersedia sekarang: `data-review-ignore` pada angka dekoratif (bukan pada teks isi), dan membaca
 temuan bersama potret `snap.mjs` di detik yang disebut. Lima temuan pertama di nilai sering
-didominasi kelas dekor/placeholder (pada jurnalisme ketiga benar-positif ada setelah "…", dan
-`review.json` memuat nilai yang sama, bukan daftar lengkap): bila nilai berakhir "…", perbaiki atau
-tandai lima yang disebut lalu jalankan ulang, atau periksa potret di detik-detik lain.
+didominasi kelas dekor/placeholder (pada jurnalisme ketiga benar-positif ada setelah "…"): bila nilai
+berakhir "… dan N lainnya", baca daftar lengkap di `review.json` → `gates[L2].details.findings`
+(waktu, teks, jenis, kotak) dan periksa potret di detik-detik itu. Jumlah node teks yang dilewati
+lewat `data-review-ignore` selalu tercetak di nilai ("N node teks diabaikan lewat data-review-ignore")
+dan di `details.ignored`, jadi penandaan itu terlihat oleh peninjau.
 
 Video e2e menyusul di Task 18 Step 4.
