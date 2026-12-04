@@ -1,0 +1,34 @@
+{
+  "g2": { "maxFreeze": 0.8 },
+  "g3": { "holdMin": 0.6, "holdMax": 1.4, "lastChapterShareMax": 0.25 },
+  "g6": {
+    "windowSec": 1,
+    "minShiftPct": 2,
+    "minLogScale": 0.03,
+    "directionality": 0.6,
+    "minWindowShare": 0.2
+  },
+  "g8": { "minEnergyCv": 0.25 },
+  "a1": { "min": -16, "max": -12 },
+  "a2": { "failAbove": 0, "warnAbove": -1 },
+  "a3": { "maxFirstSound": 0.5 },
+  "a4": { "maxHole": 1.5 },
+  "a5": { "maxFade": 2.5, "maxDropLu": 6 },
+  "l3": { "maxShare": 0.6 },
+  "chapters": { "minLen": 3, "fallbackWindow": 10 },
+  "allowSilenceWarnShare": 0.2,
+  "severity": {
+    "G0": "fail",
+    "G2": "fail",
+    "G3": "fail",
+    "G6": "fail",
+    "G8": "fail",
+    "A1": "fail",
+    "A2": "fail",
+    "A3": "fail",
+    "A4": "fail",
+    "A5": "fail",
+    "L1": "fail",
+    "L3": "warn"
+  }
+}
