@@ -59,7 +59,13 @@ function isPlaceholder(s) {
   return t === '' || /^(?:…|\.\.\.|-|—|–|tbd|isi)$/i.test(t) || /^<[^>]*>$/.test(t);
 }
 const filled = (s) => s != null && !isPlaceholder(s);
-const wordCount = (s) => (filled(s) ? (String(s).match(/[\p{L}\p{N}]+/gu) || []).length : 0);
+const PLACEHOLDER_WORDS = new Set(['tbd', 'isi']);
+/** Jumlah kata setelah placeholder (`…`, `-`, `TBD`, `isi`, `<…>`) dibuang. */
+const wordCount = (s) => (filled(s)
+  ? (String(s).replace(/<[^>]*>/g, ' ').match(/[\p{L}\p{N}]+/gu) || [])
+    .filter((w) => !PLACEHOLDER_WORDS.has(w.toLowerCase())).length
+  : 0);
+const BAB_HINT = 'pakai titik desimal di Bab: (4.5, bukan 4,5)';
 
 /** Daftar pendek untuk pesan: tiga butir pertama + "dan N lainnya". */
 function list(items, max = 3) {
@@ -213,7 +219,7 @@ function gateT0(t, cfg) {
   if (dups.length) {
     problems.push(`bagian ganda: ${dups.map((k) => SECTIONS[k].label).join(', ')}; gabungkan jadi satu bagian`);
   }
-  if (!t.chapters) problems.push('tulis `Bab: 0, …` di rundown (detik mulai tiap bab, urut naik, mulai 0)');
+  if (!t.chapters) problems.push(`tulis \`Bab: 0, …\` di rundown (detik mulai tiap bab, urut naik, mulai 0); ${BAB_HINT}`);
   const value = `${KEYS.length - missing.length}/${KEYS.length} bagian, ${t.chapters ? `${t.chapters.length} bab` : 'Bab belum ada'}`
     + (dups.length ? `, ${dups.length} ganda` : '');
   return gate('T0', 'Struktur', problems.length > 0, cfg, value, problems.join('; '));
@@ -232,7 +238,7 @@ function gateT1(t, cfg, ignore) {
       rest,
       title: norm(s.heading.split(/\s*[—–]\s*|\s+-\s+/).slice(1).join(' ')),
       text,
-      words: tokens(text, ignore).length,
+      words: new Set(tokens(text, ignore)).size,
     };
   });
   const problems = [];
@@ -271,7 +277,7 @@ function gateT1(t, cfg, ignore) {
 function gateT2(t, cfg) {
   const sec = body(t, 'logline');
   const keys = ['Logline', 'Pembuka', 'Belok', 'Akhir'];
-  const empty = keys.filter((k) => !filled(fieldValue(sec, k.toLowerCase())));
+  const empty = keys.filter((k) => wordCount(fieldValue(sec, k.toLowerCase())) < 1);
   const value = `${keys.length - empty.length}/${keys.length} baris terisi`;
   const advice = `isi baris ${empty.map((k) => `"${k}:"`).join(', ')} di bagian Logline dan busur (pembuka → belok → akhir)`;
   return gate('T2', 'Logline dan busur', empty.length > 0, cfg, value, advice);
@@ -308,12 +314,13 @@ function gateT4(t, cfg) {
   const nCh = t.chapters?.length ?? 0;
   const problems = [];
   if (tab.missing.length) problems.push(`tabel shot tanpa kolom ${tab.missing.join(', ')}: pakai kolom bab | ukuran | kamera | durasi | mengapa`);
-  if (tab.rows.length < Math.max(nCh, 1)) problems.push(`baru ${tab.rows.length} shot untuk ${nCh} bab: minimal satu shot per bab`);
+  const hint = nCh ? ` (${BAB_HINT})` : '';
+  if (tab.rows.length < Math.max(nCh, 1)) problems.push(`baru ${tab.rows.length} shot untuk ${nCh} bab: minimal satu shot per bab${hint}`);
   if (!tab.missing.length) {
     const babs = new Set(tab.rows.map((r) => (/^\d+$/.test(tab.cell(r, 'bab')) ? Number(tab.cell(r, 'bab')) : NaN)));
     const uncovered = [];
     for (let i = 1; i <= nCh; i++) if (!babs.has(i)) uncovered.push(`bab ${i}`);
-    if (uncovered.length) problems.push(`${list(uncovered)} tanpa shot: tambahkan barisnya`);
+    if (uncovered.length) problems.push(`${list(uncovered)} tanpa shot: tambahkan barisnya${hint}`);
     const badDur = [];
     const badWhy = [];
     tab.rows.forEach((r, i) => {
@@ -357,7 +364,7 @@ function gateT6(t, cfg, ignore) {
   const sec = body(t, 'sebelumnya');
   const tab = tableCols(parseTable(sec), ['aspek', 'sebelumnya', 'sekarang', 'beda']);
   const problems = [];
-  if (!filled(fieldValue(sec, 'pembanding'))) problems.push('isi baris "Pembanding:" dengan episode/video yang dibandingkan');
+  if (wordCount(fieldValue(sec, 'pembanding')) < 1) problems.push('isi baris "Pembanding:" dengan episode/video yang dibandingkan');
   if (tab.missing.length) problems.push(`tabel tanpa kolom ${tab.missing.join(', ')}: pakai aspek | sebelumnya | sekarang | beda`);
   const aspects = tab.rows.map((r) => norm(tab.cell(r, 'aspek')));
   const absent = ASPECTS.filter((a) => !aspects.includes(a));
@@ -368,12 +375,15 @@ function gateT6(t, cfg, ignore) {
   let differ = 0;
   const cosmetic = [];
   const empty = [];
+  const tooShort = [];
   for (const r of tab.rows) {
     if (!/^ya\b/.test(norm(tab.cell(r, 'beda')))) continue;
     const before = tab.cell(r, 'sebelumnya');
     const now = tab.cell(r, 'sekarang');
     const name = tab.cell(r, 'aspek') || '?';
     if (!filled(before) || !filled(now)) empty.push(name);
+    else if (norm(before) === norm(now)) cosmetic.push(name);
+    else if (!tokens(before, ignore).length || !tokens(now, ignore).length) tooShort.push(name);
     else if (textSimilarity(before, now, { ignore }) >= maxSim) cosmetic.push(name);
     else differ++;
   }
@@ -381,6 +391,9 @@ function gateT6(t, cfg, ignore) {
     problems.push(`beda kosmetik dihitung tidak (teks sebelumnya dan sekarang mirip ≥ ${fixed2(maxSim)}): ${list(cosmetic)}`);
   }
   if (empty.length) problems.push(`baris "ya" dengan teks kosong dihitung tidak: ${list(empty)}`);
+  if (tooShort.length) {
+    problems.push(`baris "ya" dengan teks terlalu pendek untuk dibandingkan dihitung tidak: ${list(tooShort)}; tulis bedanya dengan kata yang jelas`);
+  }
   if (differ < minDifferentAspects) {
     problems.push(`baru ${differ} aspek benar-benar beda (< ${minDifferentAspects}): ubah ${minDifferentAspects - differ} aspek lagi dari episode sebelumnya`);
   }

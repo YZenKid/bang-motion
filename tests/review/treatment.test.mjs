@@ -209,3 +209,71 @@ test('severity warn dihormati lewat gate()', () => {
   const warnCfg = { ...cfg, severity: { ...cfg.severity, T5: 'warn' } };
   assert.equal(byId(treatmentGates(parseTreatment(twoCameraKinds()), warnCfg), 'T5').status, 'WARN');
 });
+
+// Fix round 1
+
+const sixRowsYa = (pairs) => {
+  // Empat baris pertama "ya" dengan teks yang diberikan; dua sisanya seperti GOOD ("tidak").
+  const aspects = ['struktur', 'pembuka', 'shot khas', 'bentuk suara'];
+  let text = GOOD;
+  aspects.forEach((a, i) => {
+    text = text.replace(new RegExp(`\\| ${a} \\|[^\\n]*`), `| ${a} | ${pairs[i][0]} | ${pairs[i][1]} | ya |`);
+  });
+  return text;
+};
+
+test('T6: teks identik pendek/stopword dihitung tidak (bukan bypass)', () => {
+  const real = ['daftar fitur berurutan', 'satu ruangan berubah dari gelap ke hangat'];
+  for (const pair of [['ok', 'ok'], ['tidak ada', 'tidak ada'], ['di', 'di'], ['x', 'y']]) {
+    const g = byId(run(sixRowsYa([pair, real, real.slice().reverse(), real])), 'T6');
+    assert.equal(g.status, 'FAIL', pair.join('/'));
+    assert.match(g.value, /3\/6/);
+    assert.match(g.advice, /kosmetik|terlalu pendek/);
+  }
+  const g = byId(run(sixRowsYa([['ok', 'ok'], real, real, real])), 'T6');
+  assert.match(g.advice, /kosmetik/);
+  const short = byId(run(sixRowsYa([['x', 'y'], real, real, real])), 'T6');
+  assert.match(short.advice, /terlalu pendek untuk dibandingkan/);
+});
+
+test('T6: tujuh baris aspek atau aspek ganda gagal', () => {
+  const seven = GOOD.replace(/(\| penutup \|[^\n]*\n)/, '$1| tempo | lambat | cepat sekali | ya |\n');
+  assert.equal(byId(run(seven), 'T6').status, 'FAIL');
+  const dup = GOOD.replace('| penutup |', '| struktur |');
+  const g = byId(run(dup), 'T6');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /hilang: penutup/);
+});
+
+test('T1: kandidat dihitung per token unik (padding kata berulang tidak lulus)', () => {
+  const g = byId(run(GOOD.replace(CANDIDATE_C, 'alpha '.repeat(12).trim())), 'T1');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /Kandidat C \(1 kata isi\)/);
+});
+
+test('kata placeholder tidak dihitung sebagai kata (T1, T2, T4, T5, T6)', () => {
+  for (const r of ['TBD TBD TBD', 'isi isi isi', '<alasan> <alasan> <alasan>']) {
+    assert.equal(byId(run(GOOD.replace(/Dipilih: A — .*/, `Dipilih: A — ${r}`)), 'T1').status, 'FAIL', `T1 ${r}`);
+    const shots = GOOD.replace('memperkenalkan kegelapan sebelum ada cahaya', r);
+    assert.equal(byId(run(shots), 'T4').status, 'FAIL', `T4 ${r}`);
+    assert.equal(byId(run(twoCameraKindsWithReason().replace(/Alasan kamera: .*/, `Alasan kamera: ${r}`)), 'T5').status, 'FAIL', `T5 ${r}`);
+    assert.equal(byId(run(GOOD.replace(/Pembanding: .*/, `Pembanding: ${r}`)), 'T6').status, 'FAIL', `T6 ${r}`);
+  }
+  for (const v of ['isi isi', 'TBD', '<tulis belok>', '… …']) {
+    assert.equal(byId(run(GOOD.replace(/Belok: .*/, `Belok: ${v}`)), 'T2').status, 'FAIL', `T2 ${v}`);
+  }
+});
+
+test('Bab: N entri vs shot lebih sedikit gagal T4 dengan saran titik desimal', () => {
+  const g = byId(run(GOOD.replace('Bab: 0, 4.5, 9', 'Bab: 0, 3, 6, 9')), 'T4');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /bab 4 tanpa shot/);
+  assert.match(g.advice, /titik desimal/);
+  // Koma desimal terbaca sebagai empat bab; saran yang sama muncul.
+  const comma = parseTreatment(GOOD.replace('Bab: 0, 4.5, 9', 'Bab: 0, 4,5, 9'));
+  assert.deepEqual(comma.chapters, [0, 4, 5, 9]);
+  assert.match(byId(treatmentGates(comma, cfg), 'T4').advice, /4\.5, bukan 4,5/);
+  const t0 = byId(run(GOOD.replace('Bab: 0, 4.5, 9', 'Bab: 0, 9, 4,5')), 'T0');
+  assert.match(t0.advice, /titik desimal/);
+  assert.equal(byId(run(GOOD), 'T4').advice, '');
+});
