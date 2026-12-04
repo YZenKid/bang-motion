@@ -45,13 +45,28 @@ export function sheetChapters(chapters) {
 
 const gateLine = (g) => `${String(g.id).padEnd(3)} ${String(g.status).padEnd(4)}  ${detail(g)}`.trimEnd();
 
-/** Satu baris per gerbang untuk konsol, ditutup arti kode keluar. */
-export function consoleSummary(gates) {
+/**
+ * Baris "Hasil" bila kode akhir 2 walau gerbang sudah diukur (ledger tidak ditulis, sidik jari gagal di
+ * mode seri): kode akhir dihitung sekali di CLI dan dipakai di semua permukaan.
+ */
+function notFullyMeasured(gates, reason) {
+  const g = exitCodeFor(gates) === 1 ? 'ada gerbang FAIL' : 'gerbang lulus';
+  return `${g}, tetapi ${reason} → exit 2 (tidak diukur penuh)`;
+}
+
+/**
+ * Satu baris per gerbang untuk konsol, ditutup arti kode keluar.
+ * @param {object[]} gates  @param {{exit?:number, reason?:string}} [final]  kode akhir bila bukan dari gerbang
+ */
+export function consoleSummary(gates, final = {}) {
   const lines = gates.map(gateLine);
-  const code = exitCodeFor(gates);
-  lines.push(code === 1
-    ? 'Ada gerbang FAIL: perbaiki lalu jalankan ulang (exit 1).'
-    : 'Tidak ada gerbang FAIL: lolos ukuran mesin, lanjut periksa blok DINILAI MATA (exit 0).');
+  const code = final.exit ?? exitCodeFor(gates);
+  if (code === 2) lines.push(`Hasil: ${notFullyMeasured(gates, final.reason || 'review tidak lengkap')}.`);
+  else {
+    lines.push(code === 1
+      ? 'Ada gerbang FAIL: perbaiki lalu jalankan ulang (exit 1).'
+      : 'Tidak ada gerbang FAIL: lolos ukuran mesin, lanjut periksa blok DINILAI MATA (exit 0).');
+  }
   return lines.join('\n');
 }
 
@@ -94,7 +109,7 @@ export function seriesLines(s) {
     + ` · SERIES.json ${s.seriesPresent ? 'ada' : 'tidak ada'}`;
   const lines = [s.revision != null ? `${head} · revisi ${s.revision}` : head];
   if (s.ledger) lines.push(`LEDGER.json: ${s.ledger}`);
-  else lines.push(`ledger tidak ditulis: ${s.ledgerError || 'review berhenti sebelum entri ditambahkan'}`);
+  else lines.push(`ledger tidak ditulis: ${s.ledgerError || 'status ledger belum dipastikan'}`);
   for (const w of s.warnings || []) lines.push(`PERINGATAN: ${w}`);
   return lines;
 }
@@ -102,7 +117,8 @@ export function seriesLines(s) {
 /**
  * @param {{file:string, info:object, gates:object[], chapters:{start:number,end:number,synthetic?:boolean,source?:string}[],
  *   sheet:string|null, frames:number, sheetChapters?:object[]|null, sheetError?:string|null, changes:string[],
- *   series?:object|null, fingerprint?:object|null, fingerprintError?:string|null}} r
+ *   series?:object|null, fingerprint?:object|null, fingerprintError?:string|null,
+ *   exit?:number, exitReason?:string}} r  `exit`: kode akhir dari CLI (default: dari gerbang); 2 butuh `exitReason`.
  *   `series` lihat seriesLines (plus `seriesSha256`, `problems` untuk review.json); tanpa seri: null.
  */
 export function renderReport(r) {
@@ -112,7 +128,7 @@ export function renderReport(r) {
   const frames = r.sheet ? (r.frames || 0) : 0;
   const sheetChs = r.sheetChapters || chapters;
   const sheetError = r.sheetError || null;
-  const code = exitCodeFor(gates);
+  const code = r.exit ?? exitCodeFor(gates);
   const info = r.info || {};
   const measured = gates.filter((g) => g.status !== 'NA');
   const na = gates.filter((g) => g.status === 'NA');
@@ -124,7 +140,8 @@ export function renderReport(r) {
   if (info.width && info.height) meta.push(`${info.width}x${info.height}`);
   if (info.fps) meta.push(`${Math.round(info.fps * 100) / 100} fps`);
   if (meta.length) md.push(meta.join(', '), '');
-  md.push(`Hasil: ${code === 1 ? 'ADA GERBANG FAIL' : 'tidak ada gerbang FAIL'}.`, '');
+  if (code === 2) md.push(`Hasil: ${notFullyMeasured(gates, r.exitReason || 'review tidak lengkap')}.`, '');
+  else md.push(`Hasil: ${code === 1 ? 'ADA GERBANG FAIL' : 'tidak ada gerbang FAIL'}.`, '');
   if (changes.length) md.push(`ambang diubah: ${changes.join(', ')}`, '');
   if (r.series) md.push(...seriesLines(r.series), '');
   md.push(`Bab (${chapters.length}): ${chapters.map((c) => `${fmt(c.start)}–${fmt(c.end)}${c.synthetic ? '*' : ''}`).join(', ') || '-'}`);
@@ -171,6 +188,7 @@ export function renderReport(r) {
     file: r.file,
     info,
     exit: code,
+    ...(code === 2 ? { exitReason: r.exitReason || 'review tidak lengkap' } : {}),
     changes,
     gates,
     chapters: chapters.map((c) => ({

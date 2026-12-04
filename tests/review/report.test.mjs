@@ -208,3 +208,21 @@ test('emptyHistoryWarning: id berakhiran angka > 1 dengan riwayat 0', () => {
   for (const ep of ['ep01', 'a', 'pilot', 'ep0', 'ep1']) assert.equal(emptyHistoryWarning(ep, 0), null, ep);
   assert.equal(emptyHistoryWarning('ep03', 2), null);
 });
+
+test('renderReport/consoleSummary: kode akhir 2 dari CLI dipakai di Hasil, json dan konsol', () => {
+  const r = base();
+  r.gates = [g('G0', 'PASS')];
+  r.exit = 2;
+  r.exitReason = 'ledger tidak ditulis';
+  const { markdown, json } = renderReport(r);
+  assert.match(markdown, /^Hasil: gerbang lulus, tetapi ledger tidak ditulis → exit 2 \(tidak diukur penuh\)\.$/m);
+  assert.equal(json.exit, 2);
+  assert.equal(json.exitReason, 'ledger tidak ditulis');
+  const c = consoleSummary(r.gates, { exit: 2, reason: 'ledger tidak ditulis' });
+  assert.match(c, /tetapi ledger tidak ditulis → exit 2/);
+  assert.doesNotMatch(c, /exit 0/);
+  const f = renderReport({ ...base(), exit: 2, exitReason: 'x' });
+  assert.match(f.markdown, /^Hasil: ada gerbang FAIL, tetapi x → exit 2/m);
+  assert.equal(renderReport(base()).json.exit, 1, 'tanpa override: dari gerbang');
+  assert.equal(renderReport(base()).json.exitReason, undefined);
+});

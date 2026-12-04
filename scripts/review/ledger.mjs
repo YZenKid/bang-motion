@@ -30,6 +30,8 @@
 //   Kunci ganda dalam teks JSON tidak bisa dideteksi setelah parse; yang diverifikasi adalah
 //   nilai hasil parse, dan penulisan berikutnya selalu menormalkan berkas.
 //
+// Idempoten: entri terakhir episode yang sama dianggap SAMA (tidak ditambah) hanya bila video.sha256,
+//   declared (canonicalJson) dan seriesSha256 ketiganya tidak berubah; selain itu revisi baru.
 // Penulisan (appendEntry): satu penulis pada satu waktu lewat berkas kunci LEDGER.json.lock
 //   (dibuat dengan flag O_EXCL; kunci yang pemiliknya sudah mati atau umurnya melewati batas
 //   dianggap basi dan diambil alih). Di dalam kunci: rantai diverifikasi, isi berkas dibaca,
@@ -216,7 +218,9 @@ function pidAlive(pid) {
 
 function writeFail(err) {
   if (err instanceof LedgerError) return err;
-  const why = [err.code, err.message].filter(Boolean).join(' ');
+  const msg = String(err.message ?? '');
+  // err.message dari fs sudah diawali kodenya ("EACCES: permission denied, …"): jangan diulang.
+  const why = err.code && !msg.startsWith(err.code) ? `${err.code} ${msg}`.trim() : (msg || err.code || 'galat tak dikenal');
   return new LedgerError(`LEDGER.json tidak bisa ditulis: ${why}`);
 }
 
@@ -376,7 +380,9 @@ export function appendEntry(dir, fields, o = {}) {
 
     let last = null;
     for (const e of entries) if (e.episode === fields.episode) last = e;
-    if (last && last.video.sha256 === fields.video.sha256) {
+    if (last && last.video.sha256 === fields.video.sha256
+      && canonicalJson(last.declared ?? null) === canonicalJson(fields.declared ?? null)
+      && (last.seriesSha256 ?? null) === (fields.seriesSha256 ?? null)) {
       return { appended: false, entry: structuredClone(last) };
     }
 

@@ -28,6 +28,7 @@ const VALUE_FLAGS = new Set([
   '--html', '--treatment', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
   '--series', '--episode', '--brief',
 ]);
+// "." dan ".." lolos regex ini; aman karena id episode tidak pernah dipakai sebagai path.
 const EPISODE_ID = /^[A-Za-z0-9._-]{1,64}$/;
 export const DEFAULT_BRIEF = './episode.brief.json';
 const BOOL_FLAGS = new Set(['--json', '--help', '-h']);

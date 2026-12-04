@@ -61,6 +61,8 @@ function readSeriesContext(o) {
   if (!st || !st.isDirectory()) throw new ReviewError(`folder seri tidak ada: ${o.series} (buat foldernya dulu; review tidak pernah membuatnya)`);
   const { entries } = readLedger(o.series);
   const { series, sha256, problems } = readSeries(o.series);
+  // Dibaca juga tanpa SERIES.json: ./episode.brief.json yang rusak menghentikan review (exit 2) walau
+  // deklarasinya tidak dipakai; disengaja, berkas rusak di folder kerja tidak boleh diam-diam diabaikan.
   const brief = readBrief(o.brief);
   const briefProblems = series != null && brief != null ? validateBrief(brief, series, o.episode) : [];
   return { entries, series, seriesSha256: sha256, seriesProblems: problems, brief, briefProblems };
@@ -72,8 +74,10 @@ function seriesChangeNotes(ctx, episode, cfg) {
     entries: ctx.entries, episode, seriesSha256: ctx.seriesSha256, series: ctx.series, lastN: cfg.g7.lastN,
   });
   const versions = new Set(ctx.entries.map((e) => e?.seriesSha256 ?? null).filter((x) => x !== null));
-  if (ctx.seriesSha256) versions.add(ctx.seriesSha256);
-  if (versions.size >= 2) notes.push(`SERIES.json punya ${versions.size} versi di ledger`);
+  // Run ini dihitung bila hash-nya belum ada di ledger; disebut eksplisit karena entrinya bisa gagal ditulis.
+  const own = ctx.seriesSha256 && !versions.has(ctx.seriesSha256);
+  if (own) versions.add(ctx.seriesSha256);
+  if (versions.size >= 2) notes.push(`SERIES.json punya ${versions.size} versi di ledger${own ? ' (termasuk run ini)' : ''}`);
   return notes;
 }
 
@@ -125,7 +129,10 @@ async function main(argv) {
   }).gate;
   const rhythm = rhythmGate(pairs, cuts, info.duration, cfg);
 
-  // Kurva loudness dari lintasan ebur128 gerbang A dipakai ulang untuk sidik jari (tanpa decode kedua).
+  // Kurva loudness dari lintasan ebur128 gerbang A dipakai ulang untuk sidik jari (tanpa decode kedua). Dengan
+  // --audio none gerbang A tidak jalan: sidik jari men-decode audio sendiri dan keputusan "senyap"
+  // tidak tersedia, jadi loudness trek yang sangat pelan bergantung pada flag (yang sudah dicatat di
+  // "ambang diubah").
   let loud;
   const audio = await audioGates(o.video, info, {
     mode: o.audio, allowSilence: o.allowSilence, onLoudness: (frames) => { loud = frames; },
@@ -164,7 +171,7 @@ async function main(argv) {
       dir: o.series, episode: o.episode, historyCount: ctx.entries.length, seriesPresent: ctx.series != null,
       seriesSha256: ctx.seriesSha256, problems: [...ctx.seriesProblems, ...ctx.briefProblems],
       ledger: null,
-      ledgerError: fingerprint ? 'review berhenti sebelum entri ditambahkan' : `sidik jari gagal diekstrak: ${fingerprintError}`,
+      ledgerError: fingerprint ? 'status ledger belum dipastikan' : `sidik jari gagal diekstrak: ${fingerprintError}`,
       revision: null, warnings: warn ? [warn] : [],
     };
   } else {
@@ -181,22 +188,31 @@ async function main(argv) {
   } catch (err) {
     sheetError = firstLine(err);
   }
+  // Kode akhir dihitung SEKALI dan dipakai di REVIEW.md, review.json, konsol/--json dan proses.
+  // Mode seri: sidik jari gagal atau ledger tidak ditulis → 2 (episode tak tercatat = tidak diukur penuh),
+  // juga bila gerbang FAIL.
+  const final = { exit: exitCodeFor(gates), reason: '' };
+  const fail2 = (reason) => { final.exit = 2; final.reason = reason; };
+  if (ctx && !fingerprint) fail2(`sidik jari gagal diekstrak (${fingerprintError}), ledger tidak ditulis`);
   const write = () => {
     const { markdown, json } = renderReport({
       file: path.basename(o.video), info, gates, chapters,
       sheet: sheet ? path.basename(sheet.path) : null, frames: sheet ? sheet.frames : 0,
       sheetChapters: sheet ? sheet.chapters : null, sheetError, changes,
-      fingerprint, fingerprintError, series: seriesInfo,
+      fingerprint, fingerprintError, series: seriesInfo, exit: final.exit, exitReason: final.reason,
     });
     fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
     fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);
     return json;
   };
-  // Laporan ditulis dulu (dengan "ledger tidak ditulis"), baru entri ledger ditambahkan, lalu
-  // laporan ditulis ulang dengan hasilnya. Bila proses berhenti di antaranya, laporan tidak berbohong.
-  let json = write();
-  let ledgerFailure = null;
+  let json;
   if (ctx && fingerprint) {
+    // Laporan ditulis dulu dengan status pesimis (exit 2, "status ledger belum dipastikan"), baru entri
+    // ditambahkan, lalu laporan ditulis ulang dengan hasilnya: proses yang mati di antaranya tidak
+    // meninggalkan laporan yang mengaku lulus atau mengaku entri sudah tercatat.
+    const gatesExit = final.exit;
+    fail2('status ledger belum dipastikan');
+    write();
     try {
       const { appended, entry } = appendEntry(o.series, {
         episode: o.episode,
@@ -216,23 +232,27 @@ async function main(argv) {
       seriesInfo.ledger = appended ? `ditambah #${entry.seq}` : `tidak ditambah (video sama dengan #${entry.seq})`;
       seriesInfo.ledgerError = null;
       seriesInfo.revision = entry.revision;
+      final.exit = gatesExit;
+      final.reason = '';
     } catch (err) {
-      ledgerFailure = firstLine(err);
-      seriesInfo.ledgerError = ledgerFailure;
+      seriesInfo.ledgerError = firstLine(err);
+      fail2('ledger tidak ditulis');
     }
-    json = write();
   }
+  json = write();
 
   if (o.json) console.log(JSON.stringify(json, null, 2));
   else {
     const extra = seriesInfo ? `${seriesLines(seriesInfo).join('\n')}\n` : '';
-    console.log(`${consoleSummary(gates)}\n${extra}Laporan: ${path.join(o.out, 'REVIEW.md')}`);
+    console.log(`${consoleSummary(gates, final)}\n${extra}Laporan: ${path.join(o.out, 'REVIEW.md')}`);
   }
-  if (ledgerFailure) {
-    console.error(`LEDGER.json tidak ditulis: ${ledgerFailure.replace(/^LEDGER\.json tidak bisa ditulis: /, '')}`);
-    return 2;
+  if (final.exit === 2) {
+    const why = seriesInfo?.ledgerError && fingerprint
+      ? `LEDGER.json tidak ditulis: ${seriesInfo.ledgerError.replace(/^LEDGER\.json tidak bisa ditulis: /, '')}`
+      : `sidik jari gagal diekstrak: ${fingerprintError}; LEDGER.json tidak ditulis`;
+    console.error(why);
   }
-  return exitCodeFor(gates);
+  return final.exit;
 }
 
 main(process.argv.slice(2)).then(

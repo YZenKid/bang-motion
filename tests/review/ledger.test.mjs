@@ -661,3 +661,23 @@ test('balapan dari kunci basi (pid mati): 10 penambah serentak x 6 putaran, tida
     }
   }
 });
+
+test('idempoten hanya bila video, declared dan seriesSha256 sama; selain itu revisi baru', () => withDir((dir) => {
+  const base = { seriesSha256: 'a'.repeat(64), declared: { 'camera-signature': 'orbit', 'pacing-curve': 'flat' } };
+  const first = appendEntry(dir, fields('ep02', 'v1', base), { now: fixedNow });
+  assert.equal(first.appended, true);
+  // urutan kunci declared tidak penting (canonicalJson)
+  const same = appendEntry(dir, fields('ep02', 'v1', { ...base, declared: { 'pacing-curve': 'flat', 'camera-signature': 'orbit' } }), { now: fixedNow });
+  assert.equal(same.appended, false);
+  const decl = appendEntry(dir, fields('ep02', 'v1', { ...base, declared: { 'pacing-curve': 'rising' } }), { now: fixedNow });
+  assert.equal(decl.appended, true);
+  assert.equal(decl.entry.revision, 2);
+  const ser = appendEntry(dir, fields('ep02', 'v1', { seriesSha256: 'b'.repeat(64), declared: { 'pacing-curve': 'rising' } }), { now: fixedNow });
+  assert.equal(ser.appended, true);
+  assert.equal(ser.entry.revision, 3);
+  const nul = appendEntry(dir, fields('ep02', 'v1', { seriesSha256: 'b'.repeat(64), declared: null }), { now: fixedNow });
+  assert.equal(nul.appended, true);
+  assert.equal(nul.entry.revision, 4);
+  assert.equal(readLedger(dir).entries.length, 4);
+  assert.deepEqual(verifyChain(readLedger(dir).entries), { ok: true });
+}));

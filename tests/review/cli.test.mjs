@@ -452,13 +452,24 @@ test('cli folder seri read-only → REVIEW.md ditulis, exit 2, peringatan riwaya
     assert.equal(r.status, 2, r.stdout + r.stderr);
     assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
     assert.match(r.stderr, /LEDGER\.json tidak ditulis/);
+    assert.doesNotMatch(r.stderr, /(E[A-Z]+)\W+\1/, 'kode galat tidak diulang');
+    // kode akhir yang sama di semua permukaan
+    assert.match(r.stdout, /^Hasil: gerbang lulus, tetapi ledger tidak ditulis → exit 2 \(tidak diukur penuh\)\.$/m);
+    assert.doesNotMatch(r.stdout, /exit 0/);
     const md = fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8');
+    assert.match(md, /^Hasil: gerbang lulus, tetapi ledger tidak ditulis → exit 2 \(tidak diukur penuh\)\.$/m);
     assert.match(md, /ledger tidak ditulis: /);
     assert.match(md, /PERINGATAN: riwayat kosong padahal episode > 1/);
     assert.ok(!fs.existsSync(path.join(ser, 'LEDGER.json')));
     const j = JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8'));
     assert.equal(j.series.ledger, null);
     assert.match(j.series.ledgerError, /tidak bisa ditulis/);
+    assert.equal(j.exit, 2);
+    assert.equal(j.exitReason, 'ledger tidak ditulis');
+    // --json: stdout JSON memuat kode akhir yang sama
+    const rj = cli([clip, '--series', ser, '--episode', 'ep02', '--out', out, '--json'], { cwd: root });
+    assert.equal(rj.status, 2, rj.stderr);
+    assert.equal(JSON.parse(rj.stdout).exit, 2);
   } finally {
     fs.chmodSync(ser, 0o755);
     fs.rmSync(root, { recursive: true, force: true });
@@ -480,7 +491,7 @@ test('cli SERIES.json tak sah + berganti versi → problems di review.json, cata
     assert.equal(r.status, 1, r.stdout + r.stderr); // S1 FAIL: SERIES.json bukan objek
     const md = fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8');
     assert.match(md, /^ambang diubah: .*SERIES\.json berubah sejak ep1 \(revisi 1\)/m);
-    assert.match(md, /^ambang diubah: .*SERIES\.json punya 3 versi di ledger/m);
+    assert.match(md, /^ambang diubah: .*SERIES\.json punya 3 versi di ledger \(termasuk run ini\)/m);
     assert.match(md, /^Seri: .* · episode ep3 · riwayat 2 entri · SERIES\.json ada · revisi 1$/m);
     assert.doesNotMatch(md, /PERINGATAN/);
     const raw = fs.readFileSync(path.join(out, 'review.json'), 'utf8');
@@ -496,7 +507,7 @@ test('cli SERIES.json tak sah + berganti versi → problems di review.json, cata
   }
 });
 
-test('cli sidik jari gagal → gerbang tetap, fingerprint null, seri NA, ledger tidak ditulis', async () => {
+test('cli sidik jari gagal (mode seri) → exit 2, gerbang tetap, fingerprint null, seri NA, ledger tidak ditulis', async () => {
   const real = spawnSync('sh', ['-c', 'command -v ffmpeg'], { encoding: 'utf8' }).stdout.trim();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-series-fpfail-'));
   try {
@@ -512,8 +523,12 @@ test('cli sidik jari gagal → gerbang tetap, fingerprint null, seri NA, ledger 
     const clip = await makeClip('cli-good', GOOD);
     const r = cli([clip, '--series', ser, '--episode', 'a', '--out', out],
       { cwd: root, env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` } });
-    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+    assert.match(r.stderr, /sidik jari gagal diekstrak: .*LEDGER\.json tidak ditulis/);
+    assert.match(r.stdout, /^Hasil: gerbang lulus, tetapi sidik jari gagal diekstrak .*ledger tidak ditulis → exit 2/m);
     const j = JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8'));
+    assert.equal(j.exit, 2);
     assert.equal(j.fingerprint, null);
     assert.match(j.fingerprintError, /gagal buatan uji|Gagal mengambil frame/);
     for (const id of ['G7', 'S1', 'S2']) {
@@ -524,6 +539,7 @@ test('cli sidik jari gagal → gerbang tetap, fingerprint null, seri NA, ledger 
     assert.ok(j.gates.some((x) => x.id === 'G0' && x.status === 'PASS'));
     const md = fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8');
     assert.match(md, /^- sidik jari gagal diekstrak: /m);
+    assert.match(md, /^Hasil: gerbang lulus, tetapi sidik jari gagal diekstrak .*ledger tidak ditulis → exit 2/m);
     assert.match(md, /ledger tidak ditulis: sidik jari gagal diekstrak/);
     assert.ok(!fs.existsSync(path.join(ser, 'LEDGER.json')), 'sidik jari null tidak pernah masuk ledger');
   } finally {
@@ -552,4 +568,40 @@ test('cli tanpa --series: review.json.fingerprint terisi; trek senyap menurut ge
     assert.ok(j.gates.filter((x) => /^A/.test(x.id)).every((x) => x.status === 'NA' && /senyap/.test(x.value)), JSON.stringify(j.gates));
     assert.equal(j.fingerprint.loudness, null);
   });
+});
+
+test('cli brief diperbaiki pada video sama → revisi baru; episode berikut dengan deklarasi sama → S1 FAIL', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-series-decl-'));
+  try {
+    const ser = path.join(root, 'seri');
+    fs.mkdirSync(ser);
+    fs.writeFileSync(path.join(ser, 'SERIES.json'), JSON.stringify({
+      identity: [], variable: { 'pacing-curve': ['flat', 'rising', 'two-peaks'] }, 'min-different-from-last': 2,
+    }));
+    const brief = (ep, v) => {
+      const f = path.join(root, `${ep}-${v}.brief.json`);
+      fs.writeFileSync(f, JSON.stringify({ episode: ep, declared: { 'pacing-curve': v } }));
+      return f;
+    };
+    const clips = await Promise.all([1, 2, 3].map((n) => makeClip(`cli-decl-${n}`, { seconds: 4, video: 'sweep', audio: null, seed: 500 + n })));
+    const run = (clip, ep, extra = []) => {
+      const out = path.join(root, `out-${ep}`);
+      const r = cli([clip, '--series', ser, '--episode', ep, '--out', out, ...extra], { cwd: root });
+      assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+      return { s1: gateOf(out, 'S1'), md: fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8') };
+    };
+    assert.equal(run(clips[0], 'ep01', ['--brief', brief('ep01', 'flat')]).s1.status, 'PASS');
+    assert.equal(run(clips[1], 'ep02').s1.status, 'FAIL'); // tanpa brief (cwd tanpa episode.brief.json)
+    const fixed = run(clips[1], 'ep02', ['--brief', brief('ep02', 'rising')]);
+    assert.equal(fixed.s1.status, 'PASS');
+    assert.match(fixed.md, /LEDGER\.json: ditambah #3/);
+    assert.match(fixed.md, /· revisi 2$/m);
+    const entries = readLedgerFile(ser).entries;
+    assert.deepEqual(entries[2].declared, { 'pacing-curve': 'rising' });
+    const third = run(clips[2], 'ep03', ['--brief', brief('ep03', 'rising')]);
+    assert.equal(third.s1.status, 'FAIL', third.s1.value);
+    assert.match(third.s1.value, /ep02/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
