@@ -169,29 +169,73 @@ function directed(vals, thr, directionality) {
   return abs > 0 && Math.abs(s) >= thr && Math.abs(s) >= directionality * abs;
 }
 
+/** Komponen gerak sebuah jendela: fx, fy (pecahan bingkai) dan ds (log skala) per pasangan. */
+function components(win) {
+  return {
+    fx: win.map((p) => p.fx ?? p.dx / ANALYSIS_W),
+    fy: win.map((p) => p.fy ?? p.dy / 54), // pasangan tanpa fx/fy: anggap 96x54
+    ds: win.map((p) => p.ds),
+  };
+}
+
 function windowQualifies(win, c) {
-  const fx = win.map((p) => p.fx ?? p.dx / ANALYSIS_W);
-  const fy = win.map((p) => p.fy ?? p.dy / 54); // pasangan tanpa fx/fy: anggap 96x54
-  const ds = win.map((p) => p.ds);
+  const { fx, fy, ds } = components(win);
   const thr = c.minShiftPct / 100;
   return directed(fx, thr, c.directionality) || directed(fy, thr, c.directionality)
     || directed(ds, c.minLogScale, c.directionality);
+}
+
+/**
+ * Jendela geser `g6.windowSec` atas pasangan berurutan (dipakai bersama oleh G6 dan windowKinds):
+ * jendela tidak boleh merentang celah pasangan yang dibuang; bila pasangan lebih sedikit dari satu
+ * jendela, seluruhnya dinilai sebagai satu jendela. Tanpa pasangan -> [].
+ */
+function slidingWindows(pairs, c, fps) {
+  if (!pairs.length) return [];
+  const L = Math.max(1, Math.round(c.windowSec * fps));
+  const span = (L - 1) / fps + 0.5 / fps;
+  const wins = [];
+  for (let k = 0; k + L <= pairs.length; k++) {
+    const win = pairs.slice(k, k + L);
+    if (win[L - 1].t - win[0].t <= span) wins.push(win);
+  }
+  if (!wins.length) wins.push(pairs);
+  return wins;
 }
 
 /** Pangsa jendela berkualitas dalam satu bab; null bila bab tak punya pasangan. */
 function chapterShare(pairs, ch, c, fps) {
   const inCh = pairs.filter((p) => p.t >= ch.start && p.t < ch.end);
   if (!inCh.length) return null;
-  const L = Math.max(1, Math.round(c.windowSec * fps));
-  const span = (L - 1) / fps + 0.5 / fps; // jendela tidak boleh merentang celah pasangan yang dibuang
-  const wins = [];
-  for (let k = 0; k + L <= inCh.length; k++) {
-    const win = inCh.slice(k, k + L);
-    if (win[L - 1].t - win[0].t <= span) wins.push(win);
-  }
-  if (!wins.length) wins.push(inCh); // bab lebih pendek dari satu jendela: nilai seluruhnya
+  const wins = slidingWindows(inCh, c, fps);
   const good = wins.filter((win) => windowQualifies(win, c)).length;
   return good / wins.length;
+}
+
+/**
+ * Jenis gerak per jendela G6 (jendela dan celah persis sama, atas seluruh pasangan):
+ * `zoom` bila komponen skala berarah lolos; selain itu `sweep` bila translasi berarah lolos;
+ * selain itu `breath` bila Σ|fx|+Σ|fy| >= g7.breathMinAbsFactor × minShiftPct/100 atau
+ * Σ|ds| >= g7.breathMinAbsFactor × minLogScale (gerak ada tapi tanpa arah); selain itu `still`.
+ * `t` = titik tengah jendela (rata-rata t pasangan pertama dan terakhir).
+ * @returns {{t:number, kind:'sweep'|'zoom'|'breath'|'still'}[]}
+ */
+export function windowKinds(pairs, cfg) {
+  const c = cfg.g6;
+  const factor = cfg.g7.breathMinAbsFactor;
+  const thr = c.minShiftPct / 100;
+  const out = [];
+  for (const win of slidingWindows(pairs || [], c, inferFps(pairs || []))) {
+    const { fx, fy, ds } = components(win);
+    const abs = (v) => v.reduce((s, x) => s + Math.abs(x), 0);
+    let kind;
+    if (directed(ds, c.minLogScale, c.directionality)) kind = 'zoom';
+    else if (directed(fx, thr, c.directionality) || directed(fy, thr, c.directionality)) kind = 'sweep';
+    else if (abs(fx) + abs(fy) >= factor * thr || abs(ds) >= factor * c.minLogScale) kind = 'breath';
+    else kind = 'still';
+    out.push({ t: (win[0].t + win[win.length - 1].t) / 2, kind });
+  }
+  return out;
 }
 
 /**

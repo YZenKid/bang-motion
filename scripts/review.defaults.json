@@ -11,6 +11,7 @@
     "maxStillShare": 0.5,
     "minStillChapters": 2
   },
+  "g7": { "breathMinAbsFactor": 0.5 },
   "g8": { "minEnergyCv": 0.25 },
   "a1": { "min": -16, "max": -12 },
   "a2": { "failAbove": 0, "warnAbove": -1 },

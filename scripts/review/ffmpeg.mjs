@@ -105,6 +105,47 @@ export async function grayFrames(path, { fps, w, h }) {
   return frames;
 }
 
+const FRAME_BYTES = { rgb24: 3, gray: 1 };
+const SEEK_BACK = [0, 0.3, 1]; // detik mundur bila seek jatuh di luar jangkauan frame terakhir
+const FRAMES_AT_PARALLEL = 4;
+
+/**
+ * Satu frame mentah per waktu (`-ss t -frames:v 1`), diskala ke w x h (flags=area) pada format
+ * `pix` ('rgb24' = 3 byte/piksel, 'gray' = 1). Hasil: Uint8Array(w*h*bytes) per waktu, urut sama.
+ * Seek tepat di/akhir sedikit melewati frame terakhir kadang tak menghasilkan frame: fallback
+ * terdokumentasi = mundur 0,3 lalu 1 dtk (sama dengan contact sheet). Waktu yang tetap tak
+ * menghasilkan frame (mis. jauh melewati akhir) -> ReviewError satu baris menyebut waktunya.
+ */
+export async function framesAt(path, times, o) {
+  const bytes = FRAME_BYTES[o?.pix];
+  if (!bytes) throw new ReviewError(`Format piksel tidak dikenal untuk framesAt: ${o?.pix}`);
+  const { w, h } = o;
+  const size = w * h * bytes;
+  const one = async (time) => {
+    let lastErr = '';
+    for (const back of SEEK_BACK) {
+      const t = Math.max(0, time - back);
+      const r = await spawnBin('ffmpeg', [
+        '-v', 'error', '-nostdin', '-ss', String(t), '-i', path, '-an', '-frames:v', '1',
+        '-vf', `scale=${w}:${h}:flags=area,format=${o.pix}`, '-f', 'rawvideo', '-',
+      ], 'buffer');
+      if (r.code !== 0) {
+        lastErr = String(r.stderr).trim().split('\n').pop();
+        throw new ReviewError(`Gagal mengambil frame pada ${time} dtk dari ${path}: ${lastErr || `kode ${r.code}`}`);
+      }
+      if (r.stdout.length >= size) return new Uint8Array(r.stdout.buffer, r.stdout.byteOffset, size).slice();
+    }
+    throw new ReviewError(`Tidak ada frame pada ${time} dtk di ${path}: waktu melewati akhir video`);
+  };
+  const out = new Array(times.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < times.length) { const i = next++; out[i] = await one(times[i]); }
+  };
+  await Promise.all(Array.from({ length: Math.min(FRAMES_AT_PARALLEL, times.length) }, worker));
+  return out;
+}
+
 export function loadDefaults() {
   const url = new URL('../review.defaults.json', import.meta.url);
   return JSON.parse(fs.readFileSync(url, 'utf8'));

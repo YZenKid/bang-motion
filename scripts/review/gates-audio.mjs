@@ -5,7 +5,7 @@ import { status } from './gate.mjs';
 
 const EPS = 0.05; // toleransi tepi (detik) untuk "mulai di 0" dan "sampai akhir"
 const TAIL_WINDOW = 3; // detik
-const SILENT_LUFS = -69.9; // ebur128 memberi -70,0 LUFS (ambang gating absolut) untuk trek senyap
+export const SILENT_LUFS = -69.9; // ebur128 memberi -70,0 LUFS (ambang gating absolut) untuk trek senyap
 const SILENT_TEXT = 'audio senyap (tanpa suara)';
 
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
@@ -96,6 +96,11 @@ async function ebur(path, extraIn, peak) {
     throw new ReviewError(`Gagal mengukur loudness ${path}: ${String(r.stderr).trim().split('\n').pop()}`);
   }
   return parsed;
+}
+
+/** Kurva M ebur128 (tiap 0,1 dtk) seluruh berkas: [{t, m}]; m bisa -inf atau sekitar -120 untuk senyap. */
+export async function loudnessFrames(path) {
+  return (await ebur(path, [], false)).frames;
 }
 
 async function silences(path, duration) {

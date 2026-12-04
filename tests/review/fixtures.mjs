@@ -9,6 +9,8 @@
 //   black             hitam polos
 //   dark              latar polos `bg` (mis. 0x14141e) dengan kotak putih 40x40 yang bergerak
 //   sweep-then-static sapuan separuh pertama lalu diam
+// tint:'0xRRGGBB' menimpa kanvas dengan warna itu (semi-transparan); seed:N = benih kanvas (default 1234).
+// Keduanya ikut hash nama berkas cache (seluruh spec di-hash) dan nama berkas kanvas (seed).
 // freeze:[a,b] menahan frame pada [a,b]; tailHold:N menahan frame terakhir selama N detik
 // (durasi total tetap `seconds`: N detik terakhir adalah frame yang ditahan).
 //
@@ -41,10 +43,12 @@ function atomicWrite(dest, data) {
   fs.renameSync(tmp, dest);
 }
 
-function canvasPath() {
-  const p = path.join(CACHE_DIR, 'canvas-32x18.pgm');
+const DEFAULT_SEED = 1234;
+
+function canvasPath(seed = DEFAULT_SEED) {
+  const p = path.join(CACHE_DIR, seed === DEFAULT_SEED ? 'canvas-32x18.pgm' : `canvas-32x18-s${seed}.pgm`);
   if (!fs.existsSync(p)) {
-    const rnd = mulberry32(1234);
+    const rnd = mulberry32(seed);
     const px = Buffer.alloc(CANVAS_W * CANVAS_H);
     for (let i = 0; i < px.length; i++) px[i] = 30 + Math.floor(rnd() * 196);
     atomicWrite(p, Buffer.concat([Buffer.from(`P5\n${CANVAS_W} ${CANVAS_H}\n255\n`), px]));
@@ -73,7 +77,7 @@ function buildArgs(spec, out) {
   } else if (video === 'dark') {
     args.push('-f', 'lavfi', '-i', `color=c=${spec.bg ?? '0x14141e'}:s=${w}x${h}:r=${fps}`);
   } else {
-    args.push('-loop', '1', '-framerate', String(fps), '-i', canvasPath());
+    args.push('-loop', '1', '-framerate', String(fps), '-i', canvasPath(spec.seed));
     vf.push(
       'scale=1920:1080:flags=bicubic',
       `crop=${WINDOW_W}:${WINDOW_H}:x='${cropX(video, seconds)}':y=${(1080 - WINDOW_H) / 2}:exact=1`,
@@ -81,6 +85,8 @@ function buildArgs(spec, out) {
     );
   }
   vf.push('format=yuv420p');
+  // tint: kotak penuh semi-transparan di atas kanvas, agar palet warna klip bisa diatur.
+  if (spec.tint) vf.push(`drawbox=x=0:y=0:w=iw:h=ih:color=${spec.tint}@0.6:t=fill`);
   let graph = `[0:v]${vf.join(',')}`;
   if (video === 'dark') {
     graph = `color=c=white:s=40x40:r=${fps}[box];${graph}[bg];[bg][box]overlay=x='mod(t*120,${w - 40})':y=${Math.round(h / 2 - 20)}:shortest=0,format=yuv420p`;
