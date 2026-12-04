@@ -1,0 +1,110 @@
+// Parser argumen CLI scripts/review.mjs. Semua kesalahan jadi ReviewError (satu kalimat, exit 2).
+import { ReviewError } from './ffmpeg.mjs';
+
+export const USAGE = 'Pemakaian: node scripts/review.mjs <video> [--html f] [--chapters 0,31,70]'
+  + ' [--audio none|optional|required] [--end-hold-max N] [--allow-silence a-b[,c-d]]'
+  + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json]';
+
+const VALUE_FLAGS = new Set([
+  '--html', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
+]);
+const BOOL_FLAGS = new Set(['--json', '--help', '-h']);
+const NUM = /^\d+(?:\.\d+)?$/;
+
+function bad(msg) { return new ReviewError(`${msg}. ${USAGE}`.replace(/\n/g, ' ')); }
+
+function parseNumber(flag, v, { positive = false } = {}) {
+  if (!NUM.test(v) || (positive && Number(v) <= 0)) {
+    throw bad(`Nilai ${flag} harus angka${positive ? ' positif' : ''}, bukan "${v}"`);
+  }
+  return Number(v);
+}
+
+function parseChapters(v) {
+  const parts = v.split(',');
+  if (!parts.every((p) => NUM.test(p))) throw bad(`--chapters harus daftar detik dipisah koma, mis. 0,31,70, bukan "${v}"`);
+  return parts.map(Number);
+}
+
+function parseSilence(v) {
+  return v.split(',').map((seg) => {
+    const m = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(seg);
+    if (!m || !(Number(m[1]) < Number(m[2]))) {
+      throw bad(`--allow-silence harus berbentuk a-b[,c-d] dengan a < b (detik), bukan "${v}"`);
+    }
+    return [Number(m[1]), Number(m[2])];
+  });
+}
+
+function parseExpect(v) {
+  const m = /^(\d+)x(\d+)(?:@(\d+(?:\.\d+)?))?$/.exec(v);
+  if (!m) throw bad(`--expect harus berbentuk WxH atau WxH@fps, mis. 1920x1080@30, bukan "${v}"`);
+  const e = { w: Number(m[1]), h: Number(m[2]) };
+  if (m[3] != null) e.fps = Number(m[3]);
+  return e;
+}
+
+/**
+ * @returns {{help:boolean, video:string|null, html:string|null, chapters:number[]|null,
+ *   audio:'none'|'optional'|'required', endHoldMax:number|null, allowSilence:[number,number][],
+ *   cameraOff:boolean, expect:{w:number,h:number,fps?:number}|null, out:string, json:boolean,
+ *   changes:string[]}}
+ */
+export function parseArgs(argv) {
+  const o = {
+    help: false, video: null, html: null, chapters: null, audio: 'optional', endHoldMax: null,
+    allowSilence: [], cameraOff: false, expect: null, out: './review/', json: false, changes: [],
+  };
+  const raw = {};
+  for (let i = 0; i < argv.length; i++) {
+    let a = argv[i];
+    let inline = null;
+    const eq = a.startsWith('--') ? a.indexOf('=') : -1;
+    if (eq > 0) { inline = a.slice(eq + 1); a = a.slice(0, eq); }
+    if (BOOL_FLAGS.has(a)) {
+      if (inline != null) throw bad(`Flag ${a} tidak menerima nilai`);
+      if (a === '--json') o.json = true; else o.help = true;
+    } else if (VALUE_FLAGS.has(a)) {
+      let v = inline;
+      if (v == null) {
+        v = argv[++i];
+        if (v == null || (v.startsWith('--') && v.length > 2)) throw bad(`Flag ${a} butuh nilai`);
+      }
+      if (v === '') throw bad(`Flag ${a} butuh nilai`);
+      raw[a] = v;
+    } else if (a.startsWith('-') && a.length > 1) {
+      throw bad(`Flag tidak dikenal: ${a}`);
+    } else if (o.video != null) {
+      throw bad(`Hanya satu berkas video yang boleh diberikan, ada juga "${a}"`);
+    } else {
+      o.video = a;
+    }
+  }
+  if (o.help) return o;
+  if (o.video == null) throw bad('Path video belum diberikan');
+
+  if (raw['--html'] != null) o.html = raw['--html'];
+  if (raw['--out'] != null) o.out = raw['--out'];
+  if (raw['--chapters'] != null) o.chapters = parseChapters(raw['--chapters']);
+  if (raw['--expect'] != null) o.expect = parseExpect(raw['--expect']);
+  if (raw['--end-hold-max'] != null) {
+    o.endHoldMax = parseNumber('--end-hold-max', raw['--end-hold-max'], { positive: true });
+    o.changes.push(`--end-hold-max ${raw['--end-hold-max']}`);
+  }
+  if (raw['--allow-silence'] != null) {
+    o.allowSilence = parseSilence(raw['--allow-silence']);
+    o.changes.push(`--allow-silence ${raw['--allow-silence']}`);
+  }
+  if (raw['--audio'] != null) {
+    const v = raw['--audio'];
+    if (!['none', 'optional', 'required'].includes(v)) throw bad(`--audio harus none, optional atau required, bukan "${v}"`);
+    o.audio = v;
+    if (v !== 'optional') o.changes.push(`--audio ${v}`);
+  }
+  if (raw['--camera'] != null) {
+    if (raw['--camera'] !== 'off') throw bad(`--camera hanya menerima "off", bukan "${raw['--camera']}"`);
+    o.cameraOff = true;
+    o.changes.push('--camera off');
+  }
+  return o;
+}

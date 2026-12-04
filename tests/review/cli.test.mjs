@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeClip } from './fixtures.mjs';
+
+const CLI = fileURLToPath(new URL('../../scripts/review.mjs', import.meta.url));
+
+function cli(args, opts = {}) {
+  return spawnSync(process.execPath, [CLI, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
+}
+
+async function withOut(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-review-out-'));
+  try { return await fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+const GOOD = { seconds: 8, video: 'sweep', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14 } };
+
+test('klip bagus lengkap → exit 0 dan tiga berkas keluaran', async () => {
+  const clip = await makeClip('cli-good', GOOD);
+  await withOut((out) => {
+    const r = cli([clip, '--out', out]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    for (const f of ['REVIEW.md', 'review.json', 'contact-sheet.jpg']) {
+      assert.ok(fs.existsSync(path.join(out, f)), f);
+    }
+    assert.match(r.stdout, /^G0\s+PASS/m);
+    assert.match(r.stdout, /exit 0/);
+    const j = JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8'));
+    assert.ok(Array.isArray(j.chapters) && j.chapters.length >= 1);
+    const md = fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8');
+    for (const h of ['DIUKUR', 'DINILAI MATA', 'TIDAK DIUKUR']) assert.ok(md.includes(h), h);
+  });
+});
+
+test('klip breath → exit 1 dan REVIEW.md memuat G6', async () => {
+  const clip = await makeClip('cli-breath', { seconds: 8, video: 'breath', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14 } });
+  await withOut((out) => {
+    const r = cli([clip, '--out', out]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8'), /G6/);
+    assert.match(r.stdout, /^G6\s+FAIL/m);
+  });
+});
+
+test('path tidak ada → exit 2, stderr satu baris, tanpa stack trace', () => {
+  const r = cli(['/tidak/ada/klip.mp4', '--out', path.join(os.tmpdir(), 'bm-never')]);
+  assert.equal(r.status, 2);
+  assert.equal(r.stderr.trim().split('\n').length, 1);
+  assert.doesNotMatch(r.stderr, /\bat .*\.mjs/);
+});
+
+test('berkas teks bernama .mp4 → exit 2', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-review-txt-'));
+  try {
+    const f = path.join(dir, 'palsu.mp4');
+    fs.writeFileSync(f, 'ini bukan video\n');
+    const r = cli([f, '--out', path.join(dir, 'out')]);
+    assert.equal(r.status, 2);
+    assert.equal(r.stderr.trim().split('\n').length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('argumen buruk → exit 2 dengan satu kalimat', async () => {
+  const clip = await makeClip('cli-args', { seconds: 4, video: 'sweep', audio: null });
+  const cases = [
+    [],
+    [clip, '--tidak-dikenal'],
+    [clip, '--audio', 'banyak'],
+    [clip, '--allow-silence', 'abc'],
+    [clip, '--allow-silence', '5-2'],
+    [clip, '--expect', '1920'],
+    [clip, '--end-hold-max', 'x'],
+    [clip, '--chapters', '0,abc'],
+    [clip, '--camera', 'on'],
+    [clip, '--out'],
+    [clip, 'kedua.mp4'],
+  ];
+  for (const args of cases) {
+    const r = cli(args);
+    assert.equal(r.status, 2, `${args.join(' ')} → ${r.status}`);
+    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+  }
+});
+
+test('path dengan spasi dan Unicode → exit 0 atau 1', async () => {
+  const src = await makeClip('cli-space', { seconds: 4, video: 'sweep', audio: null });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-review sp-'));
+  try {
+    const dst = path.join(dir, 'klip dengan spasi é.mp4');
+    fs.copyFileSync(src, dst);
+    const r = cli([dst, '--audio', 'none', '--out', path.join(dir, 'hasil laporan')]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    assert.ok(fs.existsSync(path.join(dir, 'hasil laporan', 'REVIEW.md')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('klip 2 detik → exit 0 atau 1', async () => {
+  const clip = await makeClip('cli-2s', { seconds: 2, video: 'sweep', audio: { gainDb: 0 } });
+  await withOut((out) => {
+    const r = cli([clip, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    assert.ok(fs.existsSync(path.join(out, 'contact-sheet.jpg')));
+  });
+});
+
+test('--camera off pada klip static → G6 NA dan REVIEW.md mencatat kamera nonaktif', async () => {
+  const clip = await makeClip('cli-static', { seconds: 6, video: 'static', tailHold: 1.0, audio: null });
+  await withOut((out) => {
+    const r = cli([clip, '--camera', 'off', '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const j = JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8'));
+    assert.equal(j.gates.find((x) => x.id === 'G6').status, 'NA');
+    const md = fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8');
+    assert.match(md, /kamera dinyatakan nonaktif/);
+    assert.match(md, /ambang diubah: .*--camera off/);
+  });
+});
+
+test('--json mencetak JSON valid ke stdout dan tetap menulis berkas', async () => {
+  const clip = await makeClip('cli-json', GOOD);
+  await withOut((out) => {
+    const r = cli([clip, '--json', '--out', out]);
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.ok(Array.isArray(j.gates));
+    assert.ok(fs.existsSync(path.join(out, 'REVIEW.md')));
+  });
+});
+
+test('flag ambang tercatat di "ambang diubah" dan --expect/--html dipakai', async () => {
+  const clip = await makeClip('cli-flags', GOOD);
+  await withOut((out) => {
+    const html = path.join(out, 'x.html');
+    fs.writeFileSync(html, '<html><body><script>gsap.to(".a",{x:10,duration:1,ease:"power2.out"})</script></body></html>');
+    const r = cli([clip, '--html', html, '--end-hold-max', '1.2', '--allow-silence', '7-8', '--audio', 'required',
+      '--expect', '640x360@30', '--chapters', '0,4', '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const md = fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8');
+    assert.match(md, /ambang diubah: --end-hold-max 1.2, --allow-silence 7-8, --audio required/);
+    const j = JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8'));
+    assert.ok(j.gates.some((x) => x.id === 'L1'));
+    assert.equal(j.chapters.length, 2);
+  });
+});

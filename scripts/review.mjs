@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// Review video bang-motion: gerbang terukur + laporan untuk mata.
+// Pemakaian: node scripts/review.mjs <video> [opsi]; lihat scripts/review/args.mjs.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs, USAGE } from './review/args.mjs';
+import { ffprobeInfo, grayFrames, loadDefaults, ReviewError } from './review/ffmpeg.mjs';
+import { sceneCuts, chapterBounds } from './review/chapters.mjs';
+import { videoHealthGates } from './review/gates-video.mjs';
+import { audioGates } from './review/gates-audio.mjs';
+import { analyzeMotion, cameraGate, rhythmGate, analysisSize, ANALYSIS_FPS } from './review/motion.mjs';
+import { htmlGates } from './review/gates-html.mjs';
+import {
+  exitCodeFor, renderReport, writeContactSheet, consoleSummary,
+} from './review/report.mjs';
+
+async function main(argv) {
+  const o = parseArgs(argv);
+  if (o.help) { console.log(USAGE); return 0; }
+  const cfg = loadDefaults();
+
+  let html = null;
+  if (o.html != null) {
+    try { html = fs.readFileSync(o.html, 'utf8'); } catch {
+      throw new ReviewError(`Berkas HTML tidak bisa dibaca: ${o.html}`);
+    }
+  }
+
+  const info = await ffprobeInfo(o.video);
+  const cuts = await sceneCuts(o.video, cfg);
+  const chapters = chapterBounds(info.duration, cuts, o.chapters, cfg);
+
+  const { gates: video } = await videoHealthGates(o.video, info, chapters, cfg, {
+    endHoldMax: o.endHoldMax ?? undefined, expect: o.expect,
+  });
+
+  const { w, h } = analysisSize(info.width, info.height);
+  const frames = await grayFrames(o.video, { fps: ANALYSIS_FPS, w, h });
+  const { pairs } = analyzeMotion(frames, w, h, ANALYSIS_FPS, cuts);
+  const camera = cameraGate(pairs, chapters, cfg, { cameraOff: o.cameraOff }).gate;
+  const rhythm = rhythmGate(pairs, cuts, info.duration, cfg);
+
+  const audio = await audioGates(o.video, info, { mode: o.audio, allowSilence: o.allowSilence }, cfg);
+  const page = html != null ? htmlGates(html, cfg) : [];
+  const gates = [...video, camera, rhythm, ...audio, ...page];
+
+  fs.mkdirSync(o.out, { recursive: true });
+  const sheet = await writeContactSheet(o.video, chapters, o.out);
+  const { markdown, json } = renderReport({
+    file: path.basename(o.video), info, gates, chapters,
+    sheet: path.basename(sheet.path), frames: sheet.frames, changes: o.changes,
+  });
+  fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
+  fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);
+
+  if (o.json) console.log(JSON.stringify(json, null, 2));
+  else console.log(`${consoleSummary(gates)}\nLaporan: ${path.join(o.out, 'REVIEW.md')}`);
+  return exitCodeFor(gates);
+}
+
+main(process.argv.slice(2)).then(
+  (code) => { process.exitCode = code; },
+  (err) => {
+    const msg = err instanceof ReviewError ? err.message : `Kesalahan tak terduga: ${err?.message ?? err}`;
+    console.error(msg.split('\n')[0]);
+    process.exitCode = 2;
+  },
+);
