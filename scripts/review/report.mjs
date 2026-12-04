@@ -6,6 +6,7 @@ import { run, ReviewError } from './ffmpeg.mjs';
 
 const SHEET_COLS = 3;
 const SHEET_TILE_W = 320;
+const SHEET_MAX_CHAPTERS = 24; // 24 baris ubin: tinggi JPEG jauh di bawah batas 65535 px
 const FIXED_UNMEASURED = [
   'teks di canvas/WebGL (tidak ada di DOM, tak bisa dibaca mesin)',
   'selaras suara↔gambar (aksen suara jatuh pada momen visual yang tepat)',
@@ -21,7 +22,20 @@ export function exitCodeFor(gates) {
 }
 
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
-const detail = (g) => (g.advice ? `${g.value} — ${g.advice}` : String(g.value ?? ''));
+// Saran yang sudah diawali nilainya tidak diulang ("x — x: ...").
+const detail = (g) => {
+  const value = String(g.value ?? '');
+  if (!g.advice) return value;
+  return value && String(g.advice).startsWith(value) ? String(g.advice) : `${value} — ${g.advice}`;
+};
+
+/** Bab untuk contact sheet: semua bila <= 24, selain itu 24 yang merata (pertama dan terakhir tetap). */
+export function sheetChapters(chapters) {
+  const n = chapters.length;
+  if (n <= SHEET_MAX_CHAPTERS) return chapters.slice();
+  const k = SHEET_MAX_CHAPTERS;
+  return Array.from({ length: k }, (_, i) => chapters[Math.round((i * (n - 1)) / (k - 1))]);
+}
 
 /** Satu baris per gerbang untuk konsol, ditutup arti kode keluar. */
 export function consoleSummary(gates) {
@@ -34,14 +48,16 @@ export function consoleSummary(gates) {
 }
 
 /**
- * @param {{file:string, info:object, gates:object[], chapters:{start:number,end:number,synthetic?:boolean}[],
- *   sheet:string|null, frames:number, changes:string[]}} r
+ * @param {{file:string, info:object, gates:object[], chapters:{start:number,end:number,synthetic?:boolean,source?:string}[],
+ *   sheet:string|null, frames:number, sheetChapters?:object[]|null, sheetError?:string|null, changes:string[]}} r
  */
 export function renderReport(r) {
   const gates = r.gates || [];
   const chapters = r.chapters || [];
   const changes = r.changes || [];
   const frames = r.sheet ? (r.frames || 0) : 0;
+  const sheetChs = r.sheetChapters || chapters;
+  const sheetError = r.sheetError || null;
   const code = exitCodeFor(gates);
   const info = r.info || {};
   const measured = gates.filter((g) => g.status !== 'NA');
@@ -66,14 +82,23 @@ export function renderReport(r) {
   md.push('');
 
   md.push('## DINILAI MATA', '');
-  md.push(r.sheet ? `Buka ${r.sheet} lalu centang satu per satu.` : 'Contact sheet tidak dibuat; buka video langsung.');
+  if (r.sheet) md.push(`Buka ${r.sheet} lalu centang satu per satu.`);
+  else if (sheetError) md.push(`contact sheet gagal: ${sheetError}; buka video langsung.`);
+  else md.push('Contact sheet tidak dibuat; buka video langsung.');
   md.push('');
   for (const [id, text] of EYE_GATES) md.push(`- ${id}: ${text}`);
   if (frames > 0) {
-    md.push('', `Frame disusun bab demi bab, tiap bab ${SHEET_COLS} frame (awal, tengah, akhir), kiri ke kanan lalu ke bawah:`, '');
+    md.push('', `Frame disusun bab demi bab, tiap bab ${SHEET_COLS} frame (awal, tengah, akhir), kiri ke kanan lalu ke bawah:`);
+    if (sheetChs.length < chapters.length) {
+      md.push(`(contact sheet memuat ${sheetChs.length} dari ${chapters.length} bab, dipilih merata; bab pertama dan terakhir selalu ada)`);
+    }
+    md.push('');
     for (let i = 0; i < frames; i++) {
-      const ch = chapters[Math.floor(i / SHEET_COLS)];
-      if (i % SHEET_COLS === 0 && ch) md.push(`bab ${Math.floor(i / SHEET_COLS) + 1} (${fmt(ch.start)}–${fmt(ch.end)} dtk):`);
+      const ch = sheetChs[Math.floor(i / SHEET_COLS)];
+      if (i % SHEET_COLS === 0 && ch) {
+        const n = chapters.indexOf(ch) >= 0 ? chapters.indexOf(ch) + 1 : Math.floor(i / SHEET_COLS) + 1;
+        md.push(`bab ${n} (${fmt(ch.start)}–${fmt(ch.end)} dtk):`);
+      }
       md.push(`[ ] frame ${i + 1}:`);
     }
   }
@@ -81,6 +106,7 @@ export function renderReport(r) {
 
   md.push('## TIDAK DIUKUR', '');
   for (const g of na) md.push(`- ${g.id} NA — ${g.title}: ${g.value}`);
+  if (sheetError) md.push(`- contact sheet gagal: ${sheetError}`);
   for (const t of FIXED_UNMEASURED) md.push(`- ${t}`);
   md.push('');
 
@@ -90,19 +116,24 @@ export function renderReport(r) {
     exit: code,
     changes,
     gates,
-    chapters: chapters.map((c) => ({ start: c.start, end: c.end, ...(c.synthetic ? { synthetic: true } : {}) })),
+    chapters: chapters.map((c) => ({
+      start: c.start, end: c.end, ...(c.source ? { source: c.source } : {}), ...(c.synthetic ? { synthetic: true } : {}),
+    })),
     sheet: r.sheet ?? null,
     frames,
+    ...(sheetError ? { sheetError } : {}),
   };
   return { markdown: md.join('\n'), json };
 }
 
 /**
  * Contact sheet JPEG: per bab tiga frame (awal, tengah, akhir), satu baris ubin per bab.
- * @returns {Promise<{path:string, frames:number}>}
+ * Paling banyak 24 bab (lihat sheetChapters); `chapters` di hasil adalah bab yang benar-benar dipakai.
+ * @returns {Promise<{path:string, frames:number, chapters:object[]}>}
  */
-export async function writeContactSheet(videoPath, chapters, outDir) {
-  if (!chapters?.length) throw new ReviewError('Tidak ada bab untuk contact sheet');
+export async function writeContactSheet(videoPath, allChapters, outDir) {
+  if (!allChapters?.length) throw new ReviewError('Tidak ada bab untuk contact sheet');
+  const chapters = sheetChapters(allChapters);
   fs.mkdirSync(outDir, { recursive: true });
   const dest = path.join(outDir, 'contact-sheet.jpg');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bang-motion-sheet-'));
@@ -135,7 +166,7 @@ export async function writeContactSheet(videoPath, chapters, outDir) {
     if (r.code !== 0 || !fs.existsSync(dest)) {
       throw new ReviewError(`Gagal menyusun contact sheet: ${String(r.stderr).trim().split('\n').pop()}`);
     }
-    return { path: dest, frames: times.length };
+    return { path: dest, frames: times.length, chapters };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

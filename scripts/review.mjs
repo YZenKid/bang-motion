@@ -3,7 +3,7 @@
 // Pemakaian: node scripts/review.mjs <video> [opsi]; lihat scripts/review/args.mjs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs, USAGE } from './review/args.mjs';
+import { parseArgs, HELP } from './review/args.mjs';
 import { ffprobeInfo, grayFrames, loadDefaults, ReviewError } from './review/ffmpeg.mjs';
 import { sceneCuts, chapterBounds } from './review/chapters.mjs';
 import { videoHealthGates } from './review/gates-video.mjs';
@@ -14,10 +14,23 @@ import {
   exitCodeFor, renderReport, writeContactSheet, consoleSummary,
 } from './review/report.mjs';
 
+const OUTPUTS = ['REVIEW.md', 'review.json', 'contact-sheet.jpg'];
+
+/** Hapus keluaran run sebelumnya (hanya tiga berkas ini) agar run yang gagal tidak terbaca sebagai hasil terbaru. */
+function removeStaleOutputs(outDir) {
+  for (const f of OUTPUTS) {
+    const p = path.join(outDir, f);
+    let st;
+    try { st = fs.lstatSync(p); } catch { continue; }
+    if (st.isFile() || st.isSymbolicLink()) fs.rmSync(p, { force: true });
+  }
+}
+
 async function main(argv) {
   const o = parseArgs(argv);
-  if (o.help) { console.log(USAGE); return 0; }
+  if (o.help) { console.log(HELP); return 0; }
   const cfg = loadDefaults();
+  removeStaleOutputs(o.out);
 
   let html = null;
   if (o.html != null) {
@@ -45,10 +58,18 @@ async function main(argv) {
   const gates = [...video, camera, rhythm, ...audio, ...page];
 
   fs.mkdirSync(o.out, { recursive: true });
-  const sheet = await writeContactSheet(o.video, chapters, o.out);
+  // Contact sheet gagal tidak membatalkan hasil gerbang: dicatat di laporan, exit tetap dari gerbang.
+  let sheet = null;
+  let sheetError = null;
+  try {
+    sheet = await writeContactSheet(o.video, chapters, o.out);
+  } catch (err) {
+    sheetError = String(err?.message ?? err).split('\n')[0];
+  }
   const { markdown, json } = renderReport({
     file: path.basename(o.video), info, gates, chapters,
-    sheet: path.basename(sheet.path), frames: sheet.frames, changes: o.changes,
+    sheet: sheet ? path.basename(sheet.path) : null, frames: sheet ? sheet.frames : 0,
+    sheetChapters: sheet ? sheet.chapters : null, sheetError, changes: o.changes,
   });
   fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
   fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);

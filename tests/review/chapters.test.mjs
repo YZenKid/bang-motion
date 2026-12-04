@@ -81,3 +81,10 @@ test('sceneCuts: klip gabungan dua sumber → potongan dekat titik sambung', asy
 test('sceneCuts: berkas rusak → ReviewError', async () => {
   await assert.rejects(sceneCuts('/tidak/ada.mp4', cfg), (e) => e.name === 'ReviewError');
 });
+
+test('chapterBounds: asal bab tercatat di source (explicit | scdet | synthetic)', () => {
+  assert.ok(chapterBounds(12, [], [0, 5], cfg).every((c) => c.source === 'explicit'));
+  assert.ok(chapterBounds(12, [6], null, cfg).every((c) => c.source === 'scdet'));
+  const fb = chapterBounds(25, [], null, cfg);
+  assert.ok(fb.every((c) => c.source === 'synthetic' && c.synthetic === true));
+});

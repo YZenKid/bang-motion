@@ -1,5 +1,5 @@
 {
-  "g0": { "maxBlackShare": 0.5, "fpsTolerance": 0.5 },
+  "g0": { "maxBlackShare": 0.5, "fpsTolerance": 0.5, "pixTh": 0.05 },
   "g2": { "maxFreeze": 0.8 },
   "g3": { "holdMin": 0.6, "holdMax": 1.4, "lastChapterShareMax": 0.25 },
   "g6": {
@@ -21,7 +21,7 @@
   "allowSilenceWarnShare": 0.2,
   "severity": {
     "G0": "fail",
-    "G2": "fail",
+    "G2": "warn",
     "G3": "fail",
     "G6": "fail",
     "G8": "warn",

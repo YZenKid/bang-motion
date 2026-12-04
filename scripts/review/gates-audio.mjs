@@ -5,6 +5,8 @@ import { status } from './gate.mjs';
 
 const EPS = 0.05; // toleransi tepi (detik) untuk "mulai di 0" dan "sampai akhir"
 const TAIL_WINDOW = 3; // detik
+const SILENT_LUFS = -69.9; // ebur128 memberi -70,0 LUFS (ambang gating absolut) untuk trek senyap
+const SILENT_TEXT = 'audio senyap (tanpa suara)';
 
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 const fmt2 = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
@@ -254,6 +256,15 @@ export async function audioGates(path, info, o, cfg) {
   const allowShare = duration > 0 ? total(allow) / duration : 0;
 
   const [full, sil] = await Promise.all([ebur(path, [], true), silences(path, duration)]);
+  // Trek audio ada tetapi senyap total: diperlakukan seperti video bisu, bukan lima kegagalan ukur.
+  const coversAll = sil.some((s) => s.start <= EPS && s.end >= duration - EPS);
+  if (!(full.I > SILENT_LUFS) || coversAll) {
+    const gates = allNA(SILENT_TEXT);
+    if (mode === 'required') {
+      gates[0] = make('A1', status('A1', true, cfg), SILENT_TEXT, 'trek audio senyap: tambahkan narasi atau musik');
+    }
+    return gates;
+  }
   assertFrames(full, duration, path);
   const w = Math.min(TAIL_WINDOW, duration);
   const tail = w > 0

@@ -5,6 +5,12 @@ export const USAGE = 'Pemakaian: node scripts/review.mjs <video> [--html f] [--c
   + ' [--audio none|optional|required] [--end-hold-max N] [--allow-silence a-b[,c-d]]'
   + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json]';
 
+/** Teks --help: USAGE plus catatan yang tidak muat di pesan galat satu kalimat. */
+export const HELP = `${USAGE}
+  --chapters      detik awal bab dari rundown; dicatat di "ambang diubah" karena menentukan porsi bab
+                  terakhir (G3) dan penilaian kamera per bab (G6). Tanpanya bab diambil dari scdet (kasar).
+  --end-hold-max  hanya bisa mempersempit: batas atas efektif = min(1,4; nilai). Nilai > 1,4 tidak melonggarkan.`;
+
 const VALUE_FLAGS = new Set([
   '--html', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
 ]);
@@ -106,5 +112,6 @@ export function parseArgs(argv) {
     o.cameraOff = true;
     o.changes.push('--camera off');
   }
+  if (raw['--chapters'] != null) o.changes.push(`--chapters ${raw['--chapters']}`);
   return o;
 }

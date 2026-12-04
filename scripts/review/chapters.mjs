@@ -19,27 +19,28 @@ export async function sceneCuts(path, cfg) {
   return [...new Set(cuts)].sort((a, b) => a - b);
 }
 
-function toChapters(starts, duration, synthetic = false) {
+function toChapters(starts, duration, source) {
   return starts.map((s, i) => {
-    const ch = { start: s, end: i + 1 < starts.length ? starts[i + 1] : duration };
-    if (synthetic) ch.synthetic = true;
+    const ch = { start: s, end: i + 1 < starts.length ? starts[i + 1] : duration, source };
+    if (source === 'synthetic') ch.synthetic = true;
     return ch;
   });
 }
 
 /**
- * Batas bab (fungsi murni).
+ * Batas bab (fungsi murni). Tiap bab membawa `source`: 'explicit' | 'scdet' | 'synthetic'.
  * - `explicit` (mis. dari --chapters) dipakai apa adanya; bab pertama selalu mulai di 0.
  * - selain itu, cut diterima bila >= minLen dari batas sebelumnya dan dari akhir klip.
  * - tanpa cut yang diterima: jendela tetap `fallbackWindow`; ekor < minLen digabung ke bab sebelumnya.
  *   Bab dari jendela tetap ditandai `synthetic: true` (bukan bab sungguhan; G3 tidak menilai porsinya).
+ * G3 menilai porsi bab terakhir hanya untuk bab eksplisit: bab scdet kasar pada video panjang.
  */
 export function chapterBounds(duration, cuts, explicit, cfg) {
   const { minLen, fallbackWindow } = cfg.chapters;
   const dur = Math.max(0, Number(duration) || 0);
   if (explicit && explicit.length) {
     const pts = [...new Set([0, ...explicit.filter((t) => t > 0 && t < dur)])].sort((a, b) => a - b);
-    return toChapters(pts, dur);
+    return toChapters(pts, dur, 'explicit');
   }
   const starts = [0];
   for (const c of [...(cuts || [])].sort((a, b) => a - b)) {
@@ -50,5 +51,5 @@ export function chapterBounds(duration, cuts, explicit, cfg) {
     for (let t = fallbackWindow; dur - t >= minLen; t += fallbackWindow) starts.push(t);
     synthetic = starts.length > 1;
   }
-  return toChapters(starts, dur, synthetic);
+  return toChapters(starts, dur, synthetic ? 'synthetic' : 'scdet');
 }

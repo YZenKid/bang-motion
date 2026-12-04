@@ -13,14 +13,30 @@ export class ReviewError extends Error {
   }
 }
 
+/**
+ * Satu kalimat untuk proses yang gagal dijalankan (bukan sekadar kode keluar bukan-nol).
+ * Tidak pernah mencetak daftar argumen lengkap.
+ */
+export function processErrorMessage(bin, err) {
+  if (err && err.signal) {
+    return `${bin} dihentikan oleh sinyal ${err.signal} (kemungkinan memori/CPU sedang penuh):`
+      + ' jalankan ulang review sendirian, tanpa proses berat lain';
+  }
+  const msg = String(err?.message ?? err ?? '');
+  const reason = /^Command failed/.test(msg)
+    ? `kode ${err?.code ?? 'tak dikenal'}`
+    : msg.split('\n')[0].slice(0, 160);
+  return `${bin} gagal dijalankan (${reason}): jalankan ulang review, periksa instalasi ffmpeg bila berulang`;
+}
+
 function spawnBin(bin, args, encoding) {
   return new Promise((resolve, reject) => {
     execFile(bin, args, { encoding, maxBuffer: MAX_BUFFER, windowsHide: true }, (err, stdout, stderr) => {
       if (err && err.code === 'ENOENT') {
         return reject(new ReviewError(`${bin} tidak ditemukan di PATH`));
       }
-      if (err && typeof err.code !== 'number') {
-        return reject(new ReviewError(`${bin} gagal dijalankan: ${err.message}`));
+      if (err && (err.signal || typeof err.code !== 'number')) {
+        return reject(new ReviewError(processErrorMessage(bin, err)));
       }
       resolve({ stdout, stderr, code: err ? err.code : 0 });
     });

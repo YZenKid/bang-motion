@@ -6,8 +6,8 @@ import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 // Mengubah nilai-nilai ini berarti mengkalibrasi ulang dan memperbarui dokumen.
 const cfg = loadDefaults();
 
-test('severity default: G8, L1, L3 = warn; gerbang lain = fail', () => {
-  const warn = new Set(['G8', 'L1', 'L3']);
+test('severity default: G2, G8, L1, L3 = warn; gerbang lain = fail', () => {
+  const warn = new Set(['G2', 'G8', 'L1', 'L3']);
   const ids = ['G0', 'G2', 'G3', 'G6', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'L1', 'L3'];
   assert.deepEqual(Object.keys(cfg.severity).sort(), [...ids].sort());
   for (const id of ids) {
@@ -17,4 +17,8 @@ test('severity default: G8, L1, L3 = warn; gerbang lain = fail', () => {
 
 test('g6.minWindowShare default = 0.113', () => {
   assert.equal(cfg.g6.minWindowShare, 0.113);
+});
+
+test('g0.pixTh default = 0.05', () => {
+  assert.equal(cfg.g0.pixTh, 0.05);
 });

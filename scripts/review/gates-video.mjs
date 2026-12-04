@@ -4,12 +4,14 @@ import { gate } from './gate.mjs';
 
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 const fmt2 = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
+const fixed = (n, d) => n.toFixed(d).replace('.', ',');
+const SHORT_CLIP = 3; // detik: di bawah ini saran end hold hanya menyebut rentang
 
 /** Satu lintasan freezedetect + blackdetect; mengembalikan segmen beku dan segmen hitam. */
-async function detect(path, duration) {
+async function detect(path, duration, cfg) {
   const r = await run('ffmpeg', [
     '-hide_banner', '-nostdin', '-i', path, '-an',
-    '-vf', 'freezedetect=n=-60dB:d=0.25,blackdetect=d=0.5:pix_th=0.1',
+    '-vf', `freezedetect=n=-60dB:d=0.25,blackdetect=d=0.5:pix_th=${cfg.g0.pixTh}`,
     '-f', 'null', '-',
   ]);
   if (r.code !== 0) {
@@ -55,35 +57,47 @@ function g0(info, blacks, cfg, expect) {
   return gate('G0', 'Berkas sehat', problems.length > 0, cfg, value, problems.join('; '));
 }
 
-function g2(freezes, cfg) {
+/** G2 dari segmen beku di tengah (diekspor untuk uji). */
+export function freezeGate(freezes, cfg) {
   const max = cfg.g2.maxFreeze;
   const worst = freezes.reduce((a, f) => (!a || f.len > a.len ? f : a), null);
   if (!worst) return gate('G2', 'Tidak ada freeze di tengah', false, cfg, 'tidak ada freeze', '');
   const value = `freeze terlama ${fmt(worst.len)} dtk di ${fmt(worst.start)} dtk`;
   const failing = worst.len > max;
+  // Bila pembulatan 1 desimal membuat keduanya sama ("0,8 > 0,8"), cetak 2 desimal.
+  const same = fmt(worst.len) === fmt(max);
+  const lenText = same ? fixed(worst.len, 2) : fmt(worst.len);
+  const maxText = same ? fixed(max, 2) : fmt2(max);
   return gate('G2', 'Tidak ada freeze di tengah', failing, cfg, value,
-    `freeze ${fmt(worst.len)} dtk > ${fmt2(max)} di ${fmt(worst.start)} dtk: tambah gerak atau potong bagian yang diam`);
+    `freeze ${lenText} dtk > ${maxText} di ${fmt(worst.start)} dtk: tambah gerak atau potong bagian yang diam`);
 }
 
 function g3(duration, holdSeconds, chapters, cfg, opts) {
   const { holdMin, holdMax, lastChapterShareMax } = cfg.g3;
   const hi = Math.min(holdMax, opts.endHoldMax ?? holdMax);
   const problems = [];
+  const range = `${fmt2(holdMin)}-${fmt2(hi)}`;
+  // Klip sangat pendek: jangan menuntut hold yang mungkin tak muat; sebut rentangnya saja.
+  const short = duration < SHORT_CLIP;
+  const shortAdvice = `end hold yang diharapkan ${range} dtk (klip hanya ${fmt(duration)} dtk)`;
   let value;
   if (holdSeconds <= 0) {
     value = 'ekor tidak diam';
-    problems.push(`ekor tidak diam: tahan frame terakhir ${fmt2(holdMin)}-${fmt2(hi)} dtk agar akhir terasa selesai`);
+    problems.push(short ? shortAdvice : `tahan frame terakhir ${range} dtk agar akhir terasa selesai`);
   } else {
     value = `end hold ${fmt(holdSeconds)} dtk`;
     if (holdSeconds > hi) {
       problems.push(`end hold ${fmt(holdSeconds)} dtk > ${fmt2(hi)}: potong ekor atau tambah gerak di ${fmt(holdSeconds - hi)} dtk terakhir`);
     } else if (holdSeconds < holdMin) {
-      problems.push(`end hold ${fmt(holdSeconds)} dtk < ${fmt2(holdMin)}: tahan frame terakhir sampai ${fmt2(holdMin)} dtk`);
+      problems.push(short ? shortAdvice
+        : `end hold ${fmt(holdSeconds)} dtk < ${fmt2(holdMin)}: tahan frame terakhir sampai ${fmt2(holdMin)} dtk`);
     }
   }
-  // Satu bab saja atau bab sintetis (jendela tetap) bukan bab sungguhan; porsinya tidak bermakna.
+  // Porsi bab terakhir hanya bermakna untuk bab eksplisit (--chapters). Bab sintetis (jendela tetap)
+  // bukan bab sungguhan, dan bab dari scdet terlalu kasar pada video panjang.
   const last = chapters[chapters.length - 1];
-  if (chapters.length > 1 && last && !last.synthetic && duration > 0) {
+  const judged = last && !last.synthetic && last.source !== 'scdet' && last.source !== 'synthetic';
+  if (chapters.length > 1 && judged && duration > 0) {
     const share = (last.end - last.start) / duration;
     value += `, bab terakhir ${Math.round(share * 100)}%`;
     if (share > lastChapterShareMax) {
@@ -99,7 +113,7 @@ function g3(duration, holdSeconds, chapters, cfg, opts) {
  */
 export async function videoHealthGates(path, info, chapters, cfg, opts = {}) {
   const duration = info.duration;
-  const { freezes, blacks } = await detect(path, duration);
+  const { freezes, blacks } = await detect(path, duration, cfg);
   // Beku yang berakhir di ujung klip adalah end hold, bukan freeze di tengah.
   const tail = freezes.filter((f) => f.end >= duration - 0.1);
   const mid = freezes.filter((f) => f.end < duration - 0.1);
@@ -107,7 +121,7 @@ export async function videoHealthGates(path, info, chapters, cfg, opts = {}) {
   return {
     gates: [
       g0(info, blacks, cfg, opts.expect ?? null),
-      g2(mid, cfg),
+      freezeGate(mid, cfg),
       g3(duration, holdSeconds, chapters, cfg, opts),
     ],
     holdSeconds,

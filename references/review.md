@@ -16,12 +16,25 @@ node scripts/review.mjs <video.mp4> [--html index.html] [--chapters 0,31,70]
 - `--html` menambah gerbang halaman L1/L3 (kode sumber starter/proyek).
 - `--chapters` memberi batas bab sendiri (detik). Tanpa ini bab diambil dari potongan adegan
   (`scdet`); bila tak ada potongan, dipakai jendela sintetis 10 dtk (lihat pertanyaan f).
-- `--audio optional` (default): video bisu → A1–A5 `NA`, bukan gagal. `required` → gagal.
+  `--chapters` dicatat di "ambang diubah" karena menentukan porsi bab terakhir (G3) dan penilaian
+  G6 per bab. Porsi bab terakhir G3 **hanya** dinilai untuk bab dari `--chapters`; bab scdet dan
+  sintetis tidak dinilai porsinya (scdet kasar pada video panjang). Bila rundown punya waktu bab,
+  berikan.
+- `--audio optional` (default): video bisu, atau trek audio yang senyap total (loudness
+  terintegrasi ≤ −69,9 LUFS atau senyap sepanjang durasi) → A1–A5 `NA` "audio senyap (tanpa
+  suara)", bukan gagal. `required` → A1 gagal dengan saran menambah suara.
+- `--end-hold-max N` hanya bisa **mempersempit**: batas atas efektif = min(1,4; N). Nilai di atas
+  1,4 tidak melonggarkan apa pun (tetap dicatat di "ambang diubah").
 - `--allow-silence a-b`: hening yang disengaja (A3/A4 tidak menghitungnya).
 - `--camera off`: video memang tanpa kamera (G6 `NA`). Dicatat di laporan sebagai perubahan.
 - `--expect WxH[@fps]`: G0 juga memeriksa resolusi/fps.
 - Keluaran di `--out` (default `./review/`): `REVIEW.md`, `review.json`, `contact-sheet.jpg`.
-  `--json` mencetak `review.json` ke stdout.
+  `--json` mencetak `review.json` ke stdout. Ketiga berkas itu (dan hanya itu) dihapus di awal
+  tiap run, jadi run yang berakhir `2` tidak meninggalkan laporan lama. Contact sheet memuat
+  paling banyak 24 bab (dipilih merata, pertama dan terakhir selalu ada); bila contact sheet gagal
+  dibuat, `REVIEW.md` mencatat "contact sheet gagal: …" dan hasil gerbang tetap ditulis.
+- ffmpeg yang dihentikan sinyal (mis. SIGKILL saat memori/CPU penuh) → exit 2 dengan satu kalimat
+  yang menyebut sinyalnya; jalankan ulang review sendirian.
 - Kode keluar: `0` tidak ada FAIL (WARN boleh), `1` ada FAIL, `2` kesalahan pemakaian/berkas.
 - Lama jalan: klip < 1 menit 5–170 dtk; episode 8–11 menit 300–330 dtk (tiga jalan paralel)
   sampai ±650 dtk saat CPU dibagi dengan proses lain. Kalibrasi tidak melewatkan satu pun.
@@ -33,9 +46,9 @@ pelanggaran jadi `FAIL` atau `WARN`.
 
 | Kode | Mengukur | Ambang akhir | Severity |
 |---|---|---|---|
-| G0 | berkas terdekode, resolusi/fps (bila `--expect`), tidak hitam penuh (`blackdetect d=0.5 pix_th=0.1`) | porsi hitam ≤ 0,5; fps ±0,5 | fail |
-| G2 | freeze beruntun terpanjang (`freezedetect -60dB d=0.25`) di luar end hold | ≤ 0,8 dtk | fail |
-| G3 | end hold di ekor; porsi bab terakhir | hold 0,6–1,4 dtk; bab terakhir ≤ 25% | fail |
+| G0 | berkas terdekode, resolusi/fps (bila `--expect`), frame hitam (`blackdetect d=0.5 pix_th=g0.pixTh`) | porsi hitam ≤ 0,5; `g0.pixTh` **0,05** (sebelumnya 0,1 tertanam di kode); fps ±0,5 | fail |
+| G2 | freeze beruntun terpanjang (`freezedetect -60dB d=0.25`) di luar end hold | ≤ 0,8 dtk | **warn** (sebelumnya fail) |
+| G3 | end hold di ekor; porsi bab terakhir (hanya bab dari `--chapters`) | hold 0,6–1,4 dtk (tetap fail); bab terakhir ≤ 25% | fail |
 | G6 | gerak kamera berarah per bab: jendela 1 dtk dianggap berarah bila geser searah ≥ 2% bingkai atau ≥ 0,03 log-skala dengan keterarahan ≥ 0,6; bab "bergerak" bila pangsa jendela berarah ≥ `minWindowShare` | `minWindowShare` **0,113** (sebelumnya 0,2); gagal bila bab diam ≥ 50% bab | fail |
 | G8 | ritme: koefisien variasi (std/mean) energi gerak per detik | CV ≥ 0,25 | **warn** (sebelumnya fail) |
 | A1 | loudness terintegrasi | −16…−12 LUFS | fail |
@@ -46,8 +59,15 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | L1 | `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` di halaman | nol temuan | **warn** (sebelumnya fail) |
 | L3 | keseragaman timing: porsi tween dengan pasangan (durasi, ease) terbanyak | ≤ 60% | warn |
 
-Yang berubah dari nilai awal hanya `g6.minWindowShare`, `severity.G8` dan `severity.L1`;
-alasannya di bagian (c).
+Yang berubah dari nilai awal: `g6.minWindowShare`, `severity.G8` dan `severity.L1` (kalibrasi
+Task 7), lalu pada putaran konvergensi `severity.G2` → warn, `g0.pixTh` 0,05, porsi bab G3 hanya
+untuk bab eksplisit, dan trek senyap → NA. Alasannya di bagian (c), "Putaran konvergensi".
+
+Teks G3: nilai menyebut keadaannya ("ekor tidak diam", "end hold 2,1 dtk"), saran tidak
+mengulanginya ("tahan frame terakhir 0,6-1,4 dtk agar akhir terasa selesai"). Pada klip < 3 dtk
+saran hanya menyebut rentang ("end hold yang diharapkan 0,6-1,4 dtk (klip hanya 2,0 dtk)"),
+tanpa menuntut hold yang mungkin tak muat. G2 mencetak dua desimal bila pembulatan satu desimal
+membuat nilai dan ambang tampak sama ("freeze 0,84 dtk > 0,80").
 
 ## (c) Hasil kalibrasi
 
@@ -65,25 +85,32 @@ Keluaran HyperFrames/Remotion dari uji handoff (`scripts/handoff/test`) tidak te
 
 ### Tabel (berkas × gerbang × nilai × status), dengan default AKHIR
 
-| Berkas | Kel. | G0 | G2 | G3 | G6 (pangsa jendela berarah per bab) | G8 CV | A1 LUFS | A2 true peak (dBFS) | A3 | A4 | A5 | L1 | L3 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ep02 | mono | PASS | FAIL 3,4 dtk | FAIL bab akhir 32% | FAIL 0/3 (1,1,1%) | PASS 2,70 | PASS −14,3 | WARN −0,5 | PASS | PASS | PASS 1,5 dtk/0,1 LU | – | – |
-| ep03 | mono | PASS | FAIL 4,0 | FAIL ekor tak diam, 42% | FAIL 0/4 (1,0,0,1%) | PASS 2,37 | PASS −14,5 | WARN −0,6 | PASS | PASS | PASS 1,4/0,5 | – | – |
-| ep04 | mono | PASS | FAIL 5,0 | FAIL hold 0,3 | FAIL 0/4 (1,0,1,0%) | PASS 3,07 | PASS −14,4 | WARN −0,3 | PASS | PASS | FAIL 2,8 dtk/3,3 LU | – | – |
-| ep07 | mono | PASS | FAIL 5,4 | FAIL bab akhir 37% | FAIL 0/4 (1,8,0,2%) | PASS 2,16 | PASS −14,2 | WARN −0,4 | PASS | PASS 1,3 | PASS 1,3/0,0 | – | – |
-| ep08 | mono | PASS | FAIL 5,9 | FAIL bab akhir 43% | FAIL 1/4 (5,**69**,0,1%) | PASS 2,35 | PASS −14,2 | WARN −0,7 | PASS | PASS | PASS 1,9/1,6 | – | – |
-| ep10 | mono | PASS | FAIL 2,7 | FAIL hold 0,5 | FAIL 0/5 (1,0,0,1,1%) | PASS 2,17 | PASS −14,3 | WARN −0,6 | PASS | PASS | FAIL 2,7/2,6 | – | – |
-| starter kartun (18 dtk) | var | PASS | PASS 0,3 | FAIL ekor tak diam | PASS 2/2 (50,46%) | PASS 0,99 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 17% |
-| starter jurnalisme (18 dtk) | var | PASS | PASS 0,5 | FAIL ekor tak diam | PASS 2/2 (43,54%) | PASS 0,89 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 17% |
-| starter panggung (12 dtk) | var | PASS | FAIL 0,8 | FAIL ekor tak diam | PASS 1/1 (42%) | PASS 1,26 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 13% |
-| starter sketsa (18 dtk, 960×540) | var | PASS | PASS 0,3 | FAIL ekor tak diam | PASS 2/2 (39,46%) | PASS 0,78 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 17% |
-| oltify-motion-ad | var | PASS | FAIL 3,0 | FAIL bab akhir 37% | PASS 3/3 (15,33,20%) | PASS 1,35 | FAIL −7,8 | PASS −1,1 | PASS 0,1 | PASS | FAIL 2,6 dtk/5,6 LU | – | – |
-| remotion idempotency-v2 | var | PASS (hitam 3%) | PASS 0,7 | PASS | PASS 4/4 (81,65,34,45%) | PASS 1,24 | FAIL −24,6 | PASS −7,1 | PASS | PASS | PASS 1,8/1,1 | – | – |
-| remotion optiva-revamp | var | PASS | FAIL 3,1 | FAIL hold 2,0 | PASS 4/4 sintetis (59,35,24,36%) | PASS 2,31 | FAIL −25,2 | PASS −8,6 | PASS | PASS | PASS 1,2/0,8 | – | – |
-| starter opener kerangka (8 dtk) | lain | **FAIL hitam 88%** | PASS | FAIL ekor tak diam | FAIL 0/1 (0%) | **WARN 0,04** | NA | NA | NA | NA | NA | WARN Math.random×4, setTimeout×1 | PASS 16% |
-| starter opener `?demo=1` (8 dtk, 960×540) | lain | PASS hitam 0% | PASS | FAIL ekor tak diam | **FAIL 0/1 (0%)** | **WARN 0,19** | NA | NA | NA | NA | NA | WARN Math.random×4, setTimeout×1 | PASS 16% |
-| content-edu 20-58-19 | lain | PASS | FAIL 6,4 | FAIL hold 2,1 | FAIL 0/9 sintetis (0–11%) | PASS 2,76 | PASS −13,8 | PASS −2,5 | PASS | PASS | PASS 0,3/0,8 | – | – |
-| laravel-rust-taylor | lain | PASS | FAIL 2,5 | FAIL ekor tak diam | FAIL 10/37 sintetis (0–26%) | PASS 2,66 | PASS −15,4 | PASS −1,7 | PASS | PASS | PASS 1,0/0,0 | – | – |
+Default akhir = setelah putaran konvergensi (G2 warn, `g0.pixTh` 0,05, porsi bab G3 hanya untuk
+bab eksplisit). Sebelas video pendek (starter, oltify, idempotency, optiva, content-edu, laravel)
+**dijalankan ulang** dengan CLI final; enam episode 8–11 menit **dihitung ulang dari JSON jalan
+sebelumnya** dengan aritmetika ambang (nilai terukur tidak berubah: hanya severity G2 dan aturan
+porsi G3 yang berlaku ulang; `pix_th` yang lebih rendah hanya bisa mengurangi porsi hitam, dan
+G0 episode sudah PASS). Tidak ada video korpus yang dijalankan dengan `--chapters`.
+
+| Berkas | Kel. | G0 | G2 | G3 | G6 (pangsa jendela berarah per bab) | G8 CV | A1 LUFS | A2 true peak (dBFS) | A3 | A4 | A5 | L1 | L3 | exit |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| ep02 | mono | PASS | WARN 3,4 dtk | PASS hold 1,1 (porsi scdet 32% tak dinilai) | FAIL 0/3 (1,1,1%) | PASS 2,70 | PASS −14,3 | WARN −0,5 | PASS | PASS | PASS 1,5 dtk/0,1 LU | – | – | 1 |
+| ep03 | mono | PASS | WARN 4,0 | FAIL ekor tak diam | FAIL 0/4 (1,0,0,1%) | PASS 2,37 | PASS −14,5 | WARN −0,6 | PASS | PASS | PASS 1,4/0,5 | – | – | 1 |
+| ep04 | mono | PASS | WARN 5,0 | FAIL hold 0,3 | FAIL 0/4 (1,0,1,0%) | PASS 3,07 | PASS −14,4 | WARN −0,3 | PASS | PASS | FAIL 2,8 dtk/3,3 LU | – | – | 1 |
+| ep07 | mono | PASS | WARN 5,4 | FAIL hold 1,5 | FAIL 0/4 (1,8,0,2%) | PASS 2,16 | PASS −14,2 | WARN −0,4 | PASS | PASS 1,3 | PASS 1,3/0,0 | – | – | 1 |
+| ep08 | mono | PASS | WARN 5,9 | FAIL hold 1,7 | FAIL 1/4 (5,**69**,0,1%) | PASS 2,35 | PASS −14,2 | WARN −0,7 | PASS | PASS | PASS 1,9/1,6 | – | – | 1 |
+| ep10 | mono | PASS | WARN 2,7 | FAIL hold 0,5 | FAIL 0/5 (1,0,0,1,1%) | PASS 2,17 | PASS −14,3 | WARN −0,6 | PASS | PASS | FAIL 2,7/2,6 | – | – | 1 |
+| starter kartun (18 dtk) | var | PASS | PASS 0,3 | FAIL ekor tak diam | PASS 2/2 (50,46%) | PASS 0,99 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 17% | 1 |
+| starter jurnalisme (18 dtk) | var | PASS | PASS 0,5 | FAIL ekor tak diam | PASS 2/2 (43,54%) | PASS 0,89 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 17% | 1 |
+| starter panggung (12 dtk) | var | PASS | WARN 0,83 | FAIL ekor tak diam | PASS 1/1 (42%) | PASS 1,26 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 13% | 1 |
+| starter sketsa (18 dtk, 960×540) | var | PASS | PASS 0,3 | FAIL ekor tak diam | PASS 2/2 (39,46%) | PASS 0,78 | NA | NA | NA | NA | NA | WARN setTimeout×1 | PASS 17% | 1 |
+| oltify-motion-ad | var | PASS | WARN 3,0 | PASS hold 0,9 | PASS 3/3 (15,33,20%) | PASS 1,35 | FAIL −7,8 | PASS −1,1 | PASS 0,1 | PASS | FAIL 2,6 dtk/5,6 LU | – | – | 1 |
+| remotion idempotency-v2 | var | PASS (hitam 0%, sebelumnya 3%) | PASS 0,7 | PASS 0,8 | PASS 4/4 (81,65,34,45%) | PASS 1,24 | FAIL −24,6 | PASS −7,1 | PASS | PASS | PASS 1,8/1,1 | – | – | 1 |
+| remotion optiva-revamp | var | PASS | WARN 3,1 | FAIL hold 2,0 | PASS 4/4 sintetis (59,35,24,36%) | PASS 2,31 | FAIL −25,2 | PASS −8,6 | PASS | PASS | PASS 1,2/0,8 | – | – | 1 |
+| starter opener kerangka (8 dtk) | lain | PASS hitam 0% (sebelumnya **FAIL 88%**) | PASS | FAIL ekor tak diam | FAIL 0/1 (0%) | **WARN 0,04** | NA | NA | NA | NA | NA | WARN Math.random×4, setTimeout×1 | PASS 16% | 1 |
+| starter opener `?demo=1` (8 dtk, 960×540) | lain | PASS hitam 0% | PASS | FAIL ekor tak diam | **FAIL 0/1 (0%)** | **WARN 0,19** | NA | NA | NA | NA | NA | WARN Math.random×4, setTimeout×1 | PASS 16% | 1 |
+| content-edu 20-58-19 | lain | PASS | WARN 6,4 | FAIL hold 2,1 | FAIL 0/9 sintetis (0–11%) | PASS 2,76 | PASS −13,8 | PASS −2,5 | PASS | PASS | PASS 0,3/0,8 | – | – | 1 |
+| laravel-rust-taylor | lain | PASS | WARN 2,5 | FAIL ekor tak diam | FAIL 10/37 sintetis (0–26%) | PASS 2,66 | PASS −15,4 | PASS −1,7 | PASS | PASS | PASS 1,0/0,0 | – | – | 1 |
 
 L1/L3 untuk dua starter yang tidak dirender (`starter-explainer.html`, `-katalog`): L1 WARN
 setTimeout×1; L3 PASS 8% dan 14%.
@@ -98,8 +125,8 @@ bab 1). Titik tengah celah (0,0775 + 0,1493) / 2 = 0,1134 → `minWindowShare` *
 0,2 berada di tepi celah: oltify bab 3 (0,204) lolos hanya dengan selisih 0,004 dan oltify bab 1
 dihitung diam.
 
-Pada tingkat video, rentang `minWindowShare` yang memisahkan kedua kelompok adalah sekitar
-**0,01–0,199**. Batas bawah: di bawah ±0,01 sebagian besar bab episode monoton (kebanyakan bernilai ≤ 0,01) tidak lagi
+Pada tingkat video, rentang `minWindowShare` yang memisahkan kedua kelompok adalah
+**≈0,01–0,2 (data mentah: tepi atas 0,204)**. Batas bawah: di bawah ±0,01 sebagian besar bab episode monoton (kebanyakan bernilai ≤ 0,01) tidak lagi
 dihitung diam dan video monoton lolos. Batas atas: oltify punya tiga bab (0,149, 0,204, dan yang
 tertinggi sekitar 0,33); di atas ±0,2 dua dari tiga babnya dihitung diam dan video bervariasi itu
 gagal. Nilai lama 0,2 berada tepat di tepi atas rentang itu, sedangkan 0,113 dan 0,115 sama-sama
@@ -150,14 +177,61 @@ terpisah (bukan rencana ini):** bersihkan starter — PRNG berbenih untuk debu, 
 cadangan pemuatan klip — lalu kembalikan L1 ke `fail`.
 
 **Gerbang lain (tidak dikalibrasi di rencana ini, dicatat jujur):**
-- G2 (freeze > 0,8 dtk) gagal di hampir semua video bersuara, termasuk oltify (3,0) dan optiva
-  (3,1); panggung pas di batas (0,8). Ambangnya mungkin terlalu ketat untuk video dengan tahan
-  baca, tetapi `g2.*` di luar cakupan Task 7.
+- G2 (freeze > 0,8 dtk) melewati ambang di hampir semua video bersuara, termasuk oltify (3,0) dan
+  optiva (3,1); panggung pas di batas (0,83). Ambang `g2.maxFreeze` tidak diubah; severity-nya
+  turun ke `warn` pada putaran konvergensi (lihat di bawah).
 - G3 gagal di semua starter ("ekor tidak diam"): starter memang tidak punya end hold; ini
-  sesuai fungsi starter sebagai kerangka.
+  sesuai fungsi starter sebagai kerangka. `SKILL.md` kini memuat aturan bangun "tahan frame
+  terakhir 0,6–1,4 dtk".
 - A1: dua render Remotion −24,6/−25,2 LUFS dan oltify −7,8 LUFS — temuan benar (terlalu pelan /
   terlalu keras), bukan salah ukur.
 - A2: semua episode RustJunior WARN (−0,3…−0,7 dBFS): headroom kurang dari 1 dB, temuan benar.
+
+### Putaran konvergensi (sesudah tinjauan akhir)
+
+Dengan ambang pertama, ketujuh belas video korpus keluar `1`, sehingga putaran langkah 5b di
+`SKILL.md` tidak bisa selesai: sebagian FAIL adalah derau gerbang, bukan cacat. Empat perubahan:
+
+- **G2 → `warn`.** Freeze tidak memisahkan kelompok: bervariasi oltify 3,0 dtk dan optiva 3,1 dtk,
+  monoton ep10 2,7 dtk dan ep02 3,4 dtk (preseden yang sama dengan G8). Pesannya tetap; monoton
+  tetap ditangkap G6 dan G3. Akibat bila salah: freeze sungguhan di tengah klip hanya diperingatkan.
+- **G3: porsi bab terakhir hanya untuk bab dari `--chapters`.** Bab scdet kasar pada video panjang:
+  ep02 punya hold 1,1 dtk yang benar dan semula gagal hanya karena "bab akhir 32%" dari 3 bab scdet
+  (episode punya 7 bab sungguhan). Rentang end hold 0,6–1,4 dtk tetap `fail`.
+- **`g0.pixTh` 0,05** (sebelumnya 0,1 tertanam di kode). Render opener kerangka: 88% hitam pada
+  0,1, tetapi 0 dtk hitam pada 0,06/0,04/0,02; hitam murni dan latar navy #0a0a14 tetap tertangkap
+  pada 0,05 (diuji dengan klip sintetis), latar #14141e berisi gerak lolos. idempotency turun dari
+  3% ke 0% hitam.
+- **Trek audio senyap total → A1–A5 NA** (`--audio required` → A1 FAIL), bukan lima kegagalan ukur.
+  Tidak ada video korpus yang trek audionya senyap; perubahan ini dari tinjauan akhir, diuji sintetis.
+
+**Ringkasan: 0 dari 17 video korpus keluar `0`, 17 keluar `1` — tetapi kini setiap FAIL yang tersisa
+adalah cacat yang bisa diperbaiki pembuat video, bukan derau gerbang:**
+
+| Video | FAIL yang tersisa | Mengapa cacat sungguhan |
+|---|---|---|
+| ep02 | G6 | kamera hanya diam/napas di 3 dari 3 bab (pola monoton yang ingin ditangkap) |
+| ep03 | G3 ekor tak diam; G6 | tidak ada end hold; kamera diam |
+| ep04 | G3 hold 0,3; G6; A5 2,8 dtk | hold terlalu pendek; kamera diam; ekor suara melorot (tipis di atas 2,5, belum dicek telinga) |
+| ep07 | G3 hold 1,5; G6 | hold sedikit terlalu panjang; kamera diam |
+| ep08 | G3 hold 1,7; G6 | hold terlalu panjang; 3 dari 4 bab diam |
+| ep10 | G3 hold 0,5; G6; A5 2,7 dtk | hold terlalu pendek; kamera diam; ekor suara (tipis, belum dicek telinga) |
+| starter kartun, jurnalisme, panggung, sketsa | G3 ekor tak diam | starter tidak punya end hold; `SKILL.md` langkah 4 kini menyuruh menahan frame terakhir 0,6–1,4 dtk |
+| starter opener kerangka, opener `?demo=1` | G3 ekor tak diam; G6 | tanpa end hold; kamera hanya `breathe()` dari awal sampai akhir |
+| oltify-motion-ad | A1 −7,8 LUFS; A5 2,6 dtk | terlalu keras 4 LU di atas batas; ekor suara (tipis, belum dicek telinga) |
+| remotion idempotency-v2 | A1 −24,6 LUFS | terlalu pelan 8,6 LU |
+| remotion optiva-revamp | G3 hold 2,0; A1 −25,2 LUFS | hold terlalu panjang; terlalu pelan |
+| content-edu 20-58-19 | G3 hold 2,1; G6 0/9 | hold terlalu panjang; kamera diam di semua jendela sintetis |
+| laravel-rust-taylor | G3 ekor tak diam; G6 10/37 | tanpa end hold; 27 dari 37 jendela sintetis diam |
+
+Dua kelompok tetap layak dicurigai dan dinyatakan terus terang: (1) A5 pada ep04, ep10, oltify
+gagal tipis (2,6–2,8 dtk vs 2,5) dan belum diverifikasi dengan telinga; (2) G6 pada content-edu
+dan laravel dinilai atas jendela sintetis 10 dtk, bukan bab sungguhan (beri `--chapters`). Tidak
+ada ambang yang disetel supaya episode monoton gagal: mereka gagal lewat G6 dengan ambang Task 7.
+
+Setelah putaran ini `node --test tests/review/` → 136 lulus. Uji deteksi G2 di
+`tests/review/gates-video.test.mjs` memakai severity `fail` tetap (seperti G8/L1); default `warn`
+disematkan di `tests/review/defaults.test.mjs`.
 
 ### Verifikasi (Step 4)
 
@@ -227,11 +301,12 @@ datar (ep07 0,0 LU, laravel 0,0 LU lolos). **Blackdetect salah-gagal pada render
 kerangka (latar hitam dengan grid dan bintang yang jelas terlihat) dihitung **hitam 88%** →
 G0 FAIL. `pix_th=0.1` dengan ambang gambar bawaan 98% menganggap frame gelap berisi garis tipis
 sebagai hitam. Video gelap lain di korpus (idempotency, hitam 3%) aman, dan opener yang sama dengan teks
-(`?demo=1`) hitam 0%. `g0.*` di luar cakupan
-Task 7; dicatat sebagai kekhawatiran.
+(`?demo=1`) hitam 0%. **Diperbaiki pada putaran konvergensi:** `g0.pixTh` 0,05 → opener kerangka
+hitam 0%, idempotency 0%; hitam murni dan #0a0a14 tetap gagal.
 
 **(f) Bab dari scdet pada video panjang — kasar.** Episode 8–11 menit hanya mendapat 3–5 bab
 (bab terpanjang 245 dtk) dari 7 bab sungguhan, sehingga penilaian G6 per bab dan porsi bab
 terakhir G3 menjadi kasar. Video tanpa potongan terdeteksi (optiva, content-edu, laravel,
 explainer starter) jatuh ke jendela sintetis 10 dtk — itu bekerja (laravel 37 jendela) tetapi
-bukan bab. Saran: pakai `--chapters` dari rundown untuk video panjang.
+bukan bab. Saran: pakai `--chapters` dari rundown untuk video panjang. Sejak putaran
+konvergensi porsi bab terakhir G3 hanya dinilai untuk bab dari `--chapters`.

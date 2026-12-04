@@ -184,3 +184,26 @@ test('parseEbur: baris frame normal terbaca', () => {
   assert.deepEqual(parsed.frames, [{ t: 0.4, m: -20.5 }]);
   assert.equal(parsed.peak, -3);
 });
+
+test('trek audio senyap + optional → A1..A5 NA "audio senyap (tanpa suara)"', async () => {
+  const { gates } = await gatesFor('au-anullsrc', { silent: true }, {}, 6);
+  assert.deepEqual(gates.map((g) => g.id), IDS);
+  for (const g of gates) {
+    assert.equal(g.status, 'NA', `${g.id} ${g.value}`);
+    assert.match(g.value, /audio senyap \(tanpa suara\)/);
+  }
+});
+
+test('trek audio senyap + required → A1 FAIL dengan saran menambah suara', async () => {
+  const { by } = await gatesFor('au-anullsrc', { silent: true }, { mode: 'required' }, 6);
+  assert.equal(by.A1.status, 'FAIL');
+  assert.match(by.A1.value, /audio senyap/);
+  assert.match(by.A1.advice, /narasi|musik/);
+});
+
+test('trek pelan tapi ada (-30 dB) tetap diukur, bukan NA', async () => {
+  const { by } = await gatesFor('au-g-30', { gainDb: -30 });
+  assert.notEqual(by.A1.status, 'NA');
+  assert.match(by.A1.value, /LUFS/);
+  assert.notEqual(by.A4.status, 'NA');
+});

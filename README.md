@@ -249,23 +249,23 @@ It writes `REVIEW.md`, `review.json`, and `contact-sheet.jpg`. `REVIEW.md` alway
 
 | Gate | Measures | Severity |
 |---|---|---|
-| G0 | decodes, optional resolution/fps (`--expect`), not an all-black render | fail |
-| G2 | longest dead-frame (freeze) run outside the end hold | fail |
-| G3 | end hold at the tail; share of the last chapter | fail |
+| G0 | decodes, optional resolution/fps (`--expect`), not more than 50% black frames (pix_th 0.05) | fail |
+| G2 | longest dead-frame (freeze) run outside the end hold | warn |
+| G3 | end hold at the tail (0.6–1.4 s); share of the last chapter, only for chapters given with `--chapters` | fail |
 | G6 | directed camera motion per chapter (translation + global scale; breathing drift does not count) | fail |
 | G8 | pacing: variation of per-second motion energy | warn |
-| A1–A5 | loudness, true peak, first sound, accidental silent holes, ending fade (silent video → not measured, not failed) | fail |
+| A1–A5 | loudness, true peak, first sound, accidental silent holes, ending fade (no audio track or a fully silent one → not measured, not failed; `--audio required` fails it) | fail |
 | L1 | `Math.random` / `Date.now` / timers / CSS animation in the page (`--html`) | warn |
 | L3 | tween uniformity: one (duration, ease) pair dominating (`--html`) | warn |
 
-Thresholds live in `scripts/review.defaults.json` and were calibrated on a real corpus (see `references/review.md`). The CLI records any change you make to them in `REVIEW.md`; the agent is told not to edit them to pass.
+Thresholds live in `scripts/review.defaults.json` and were calibrated on a real corpus (see `references/review.md`). The CLI records any change you make to them in `REVIEW.md` (including `--chapters`, which decides the G3 share and the per-chapter G6 judgement); the agent is told not to edit them to pass. `--end-hold-max` can only tighten the end hold (the effective maximum is the smaller of 1.4 s and your value).
 
 Known limits, stated plainly:
 
 - **It measures floors, not taste.** A pass means "no measured defect"; the DINILAI MATA block still needs eyes.
-- Scene-cut chapters (`scdet`) are coarse on long videos (an 8–11 minute episode got 3–5 chapters for 7 real ones). Pass `--chapters` for long videos.
-- G0 can false-fail a very dark render (a mostly black frame with thin lines counted as black).
-- It takes time: seconds for short clips, several minutes for 8–11 minute videos.
+- Scene-cut chapters (`scdet`) are coarse on long videos (an 8–11 minute episode got 3–5 chapters for 7 real ones). Pass `--chapters` for long videos; without it the last-chapter share is not judged.
+- G0 still counts near-black backgrounds (about #0a0a14 and darker) as black; a dark design such as #14141e passes.
+- It takes time: seconds to a few minutes for short clips, several minutes for 8–11 minute videos.
 - Not in this release: the director layer, variety/series checks, the sound guide, and the DOM text-clipping gate L2 (moved to v1.22.0).
 
 ## How the rules work
@@ -361,9 +361,9 @@ Yes, as a handoff: `index.html` stays the single source of truth and one optiona
 
 The reviewer borrows ideas, rewritten in our own words and code:
 
-- motionmaxxing (Tejashmakwana/motionmaxxing, Apache-2.0) — scripted gates that block hand-off, and an honest report that separates what was measured from what was not.
+- motionmaxxing (Tejashmakwana/motionmaxxing, Apache-2.0) — scripted gates before hand-off, and an honest report that separates what was measured from what was not.
 - motion-anything (nexu-io/motion-anything, Apache-2.0) — treating motion timing (duration and easing variety) as something that can be checked; its larger ideas are planned for a later release.
-- lemo-opuscar (lemomo-ai/lemo-opuscar, custom license, so **methods and ideas only**, described in our own words — no code or text copied) — the contact-sheet pass judged by eye with a written verdict, and a single round of fixes before hand-off.
+- lemo-opuscar (lemomo-ai/lemo-opuscar, custom license, so **methods and ideas only**, described in our own words — no code or text copied) — a single round of fixes before hand-off.
 - earshot (Leonxlnx/earshot, MIT; optional and **not bundled**) — its measured profile of launch films informed the starting ranges of the sound gates A1–A5 (a small sample). A sound guide built on it comes in a later release.
 
 ## Contributing

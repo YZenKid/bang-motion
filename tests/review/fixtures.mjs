@@ -7,6 +7,7 @@
 //   breath            osilasi +-3 px pada 1,5 Hz di tengah
 //   static            crop tetap
 //   black             hitam polos
+//   dark              latar polos `bg` (mis. 0x14141e) dengan kotak putih 40x40 yang bergerak
 //   sweep-then-static sapuan separuh pertama lalu diam
 // freeze:[a,b] menahan frame pada [a,b]; tailHold:N menahan frame terakhir selama N detik
 // (durasi total tetap `seconds`: N detik terakhir adalah frame yang ditahan).
@@ -14,6 +15,7 @@
 // Audio: sine 440 Hz + volume gainDb (sine mentah ~ -21,7 LUFS, jadi loudness ~ gainDb - 21,7
 // kecuali `loudnorm` dipasang). startDelay -> adelay; silence:[a,b] -> bisu pada [a,b];
 // fadeOutLast:N -> fade-out N detik terakhir; loudnorm:I -> loudnorm=I=<I>.
+// audio { silent: true } -> trek audio ada tetapi senyap total (anullsrc).
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -68,6 +70,8 @@ function buildArgs(spec, out) {
   const vf = [];
   if (video === 'black') {
     args.push('-f', 'lavfi', '-i', `color=c=black:s=${w}x${h}:r=${fps}`);
+  } else if (video === 'dark') {
+    args.push('-f', 'lavfi', '-i', `color=c=${spec.bg ?? '0x14141e'}:s=${w}x${h}:r=${fps}`);
   } else {
     args.push('-loop', '1', '-framerate', String(fps), '-i', canvasPath());
     vf.push(
@@ -78,6 +82,9 @@ function buildArgs(spec, out) {
   }
   vf.push('format=yuv420p');
   let graph = `[0:v]${vf.join(',')}`;
+  if (video === 'dark') {
+    graph = `color=c=white:s=40x40:r=${fps}[box];${graph}[bg];[bg][box]overlay=x='mod(t*120,${w - 40})':y=${Math.round(h / 2 - 20)}:shortest=0,format=yuv420p`;
+  }
   if (spec.freeze) {
     const [fa, fb] = spec.freeze;
     const first = Math.round(fa * fps), last = Math.max(first, Math.round(fb * fps) - 1);
@@ -90,7 +97,10 @@ function buildArgs(spec, out) {
   graph += '[v]';
 
   const a = spec.audio;
-  if (a) {
+  if (a && a.silent) {
+    args.push('-f', 'lavfi', '-i', `anullsrc=r=48000:cl=stereo`);
+    graph += `;[1:a]atrim=duration=${seconds}[a]`;
+  } else if (a) {
     args.push('-f', 'lavfi', '-i', `sine=f=440:r=48000:d=${seconds}`);
     const af = [`volume=${a.gainDb}dB`];
     if (a.startDelay) af.push(`adelay=${Math.round(a.startDelay * 1000)}:all=1`);

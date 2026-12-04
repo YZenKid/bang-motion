@@ -359,6 +359,8 @@ bagian 1 dan 1b. Ringkasnya:
    `references/techniques.md` (split per huruf + motion blur berarah,
    pan 3D per kata, menu transisi, mockup UI). Resep adalah perkakas, bukan
    daftar belanja: pakai hanya yang dituntut konsep.
+   **Akhir video:** tahan frame terakhir 0,6–1,4 dtk dan hentikan napas kamera selama
+   itu, karena gerbang G3 (langkah 5b) memeriksanya.
 5. **Verifikasi VISUAL, bukan cuma "kode jalan".** Kamu tidak bisa menonton
    video; kamu hanya bisa melihat FRAME. Potret 6–20 detik kunci (awal
    tiap adegan, saat teks muncul, transisi) dengan `scripts/snap.mjs`
@@ -368,13 +370,16 @@ bagian 1 dan 1b. Ringkasnya:
    JANGAN merender semua frame untuk mengecek — itu ribuan gambar dan bukan
    verifikasi; render penuh hanya untuk export MP4 (langkah 6) bila user
    memintanya. Tanpa Node: buka `?debug=1`, scrub manual, screenshot.
-5b. **Gerbang review (wajib bila MP4 ada).** Bila ada hasil MP4 (export langkah 6
-   atau milik user), sebelum menyerahkan jalankan:
+5b. **Gerbang review (wajib bila MP4 ada).** Setelah export (langkah 6), atau bila user
+   memberi MP4, jalankan sebelum menyerahkan:
    `node <skill>/scripts/review.mjs hasil.mp4 [--html index.html]` (ffmpeg + Node; tanpa
    unduhan). Ia mengukur gambar, suara, dan kode halaman, lalu menulis `REVIEW.md`,
-   `review.json`, `contact-sheet.jpg` ke `./review/`. Arti gerbang, ambang, dan opsi
-   (`--chapters` untuk video panjang, `--audio`, `--allow-silence`, `--camera off`)
-   ada di `references/review.md`. Kode keluar:
+   `review.json`, `contact-sheet.jpg` ke `./review/`. Bila rundown punya waktu bab,
+   berikan `--chapters 0,31,70` (tercatat di "ambang diubah"): bab dari scdet kasar pada
+   video panjang, dan porsi bab terakhir (G3) hanya dinilai untuk bab eksplisit. Freeze
+   di tengah (G2) kini hanya peringatan; tidak menghalangi penyerahan. Arti gerbang,
+   ambang, dan opsi lain (`--audio`, `--allow-silence`, `--camera off`) ada di
+   `references/review.md`. Kode keluar:
    - `0` — tidak ada gagal (peringatan boleh): boleh menyerahkan.
    - `1` — ada gagal: perbaiki **semua** temuan, lalu jalankan sekali lagi. Bila masih
      `1`, serahkan dengan `REVIEW.md` apa adanya dan nyatakan sisa temuan; jangan
@@ -462,7 +467,7 @@ bagian 1 dan 1b. Ringkasnya:
 - [ ] Kamera, cut, dan gerak objek dipilih sesuai konteks; tidak ada keharusan
       menggerakkan kamera di tiap segmen. Saat kamera bergerak, seluruh dunia ikut.
 - [ ] Terukur oleh `scripts/review.mjs` (langkah 5b, `references/review.md`) bila MP4
-      ada: frame mati (G2), end hold (G3), gerak kamera berarah (G6), loudness dan true
+      ada: frame mati (G2, peringatan), end hold (G3), gerak kamera berarah (G6), loudness dan true
       peak (A1–A5); `--html` menambah Math.random/Date.now/timer (L1) dan keseragaman
       tween (L3). Tanpa MP4, gerbang ini tidak jalan — katakan terus terang
 - [ ] Dinilai mata: babak tanpa aksi objek yang besar mendapat perubahan ukuran shot

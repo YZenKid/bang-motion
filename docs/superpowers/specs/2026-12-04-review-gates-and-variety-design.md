@@ -309,7 +309,7 @@ TREATMENT → bukti tampilan → bangun → `review.mjs` → **satu** putaran pe
 
 ## 9. Tahapan rilis
 
-1. **v1.21.0 — peninjau:** G0, G2, G3, G6, G8, A1–A5, L1, L3, L2 (opsional), contact
+1. **v1.21.0 — peninjau:** G0, G2, G3, G6, G8, A1–A5, L1, L3, contact
    sheet, `REVIEW.md`, uji sintetis, kalibrasi, wiring SKILL.md.
 2. **v1.22.0 — sutradara + anti-slop + variasi:** `TREATMENT.md` + pemeriksa, bukti
    tampilan, satu putaran perbaikan, bagian slop di `anti-ppt.md`, `avoid_when` di

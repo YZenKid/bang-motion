@@ -7,11 +7,16 @@
   `node scripts/review.mjs hasil.mp4 [--html index.html]`. Keluaran: `REVIEW.md` (tiga blok tetap
   DIUKUR / DINILAI MATA / TIDAK DIUKUR), `review.json`, `contact-sheet.jpg`. Kode keluar `0` tidak ada
   FAIL, `1` ada FAIL, `2` tidak bisa mengukur.
-- Gerbang: G0 (berkas, resolusi/fps, hitam penuh), G2 (frame mati), G3 (end hold, bab terakhir), G6 (gerak
+- Gerbang: G0 (berkas, resolusi/fps, frame hitam > 50 %), G2 (frame mati, peringatan), G3 (end hold, bab terakhir), G6 (gerak
   kamera berarah per bab, menolak napas), G8 (ritme), A1–A5 (loudness, true peak, suara pertama, lubang
   senyap, ekor suara), dan dengan `--html` L1 (kode tak deterministik) serta L3 (keseragaman tween).
 - Anti-curang: ambang di `scripts/review.defaults.json`; opsi `--end-hold-max`, `--allow-silence`,
-  `--audio`, `--camera off` hanya boleh lewat CLI dan **dicatat** di `REVIEW.md`.
+  `--audio`, `--camera off`, `--chapters` hanya boleh lewat CLI dan **dicatat** di `REVIEW.md`.
+  `--end-hold-max` hanya bisa mempersempit (batas efektif = min(1,4; nilai)).
+- Keluaran lama (`REVIEW.md`, `review.json`, `contact-sheet.jpg`) dihapus di awal tiap run, jadi run
+  yang gagal (exit 2) tidak meninggalkan laporan lama yang terbaca sebagai hasil baru. Contact sheet
+  dibatasi 24 bab (merata) dan bila gagal dibuat, hasil gerbang tetap ditulis. Proses ffmpeg yang
+  dihentikan sinyal (mis. SIGKILL karena memori penuh) dilaporkan satu kalimat dengan nama sinyalnya.
 - `SKILL.md` langkah 5b "Gerbang review (wajib)": `0` boleh menyerahkan; `1` perbaiki semua temuan lalu
   jalankan sekali lagi, masih `1` → serahkan dengan `REVIEW.md` apa adanya; `2` perbaiki masalah ukur.
   Butir Checklist yang kini terukur dialihkan ke satu baris rujukan; butir yang tetap dinilai mata ditandai.
@@ -19,29 +24,35 @@
 **Kalibrasi pada korpus nyata** (`references/review.md`)
 - Enam episode monoton, tujuh video bervariasi, dan empat pembanding. Hanya tiga nilai yang berubah dari
   tebakan awal: `g6.minWindowShare` 0,2 → **0,113**; severity G8 `fail` → **warn** (tidak memisahkan
-  kelompok, arahnya terbalik); severity L1 `fail` → **warn** (semua starter memakai `setTimeout` cadangan
-  dan `Math.random` untuk debu). L3 juga `warn`; gerbang lain `fail`.
+  kelompok, arahnya terbalik); severity L1 `fail` → **warn** (ketujuh starter memakai `setTimeout` cadangan
+  pemuatan; hanya starter-opener memakai `Math.random` (debu)). L3 juga `warn`; gerbang lain `fail`.
+- Putaran konvergensi (agar langkah 5b bisa selesai — dengan ambang pertama ketujuh belas video korpus
+  keluar `1`): severity G2 `fail` → **warn** (freeze bervariasi 3,0–3,1 dtk dan monoton 2,7–3,4 dtk
+  tumpang tindih); porsi bab terakhir G3 hanya dinilai untuk bab dari `--chapters` (bab scdet kasar);
+  `g0.pixTh` **0,05** (render gelap starter-opener tidak lagi terhitung 88 % hitam; hitam murni dan
+  #0a0a14 tetap tertangkap); trek audio senyap total → A1–A5 **NA** (`--audio required` → FAIL);
+  `--chapters` dicatat di "ambang diubah".
 - Batas yang dinyatakan terus terang: pemisahan G6 bergantung pada memindahkan starter-opener `?demo=1`
   dari kelompok bervariasi; korpus kecil dan mengelompok (enam episode satu seri, empat dari tujuh
   video bervariasi dari keluarga starter).
 
 **Batas yang diketahui**
 - Bab dari `scdet` kasar pada video panjang; pakai `--chapters`.
-- G0 bisa salah-gagal pada render sangat gelap.
+- G0 masih menghitung latar hampir hitam (sekitar #0a0a14 dan lebih gelap) sebagai hitam.
 - Lama jalan: menit untuk video 8–11 menit.
 - Peninjau mengukur lantai, bukan selera: blok DINILAI MATA tetap butuh mata.
 - L2 (teks terpotong, DOM) **tidak** ada di rilis ini; digeser ke v1.22.0 bersama lapisan sutradara
   dan variasi. Panduan suara (`suara.md`) menyusul di rilis berikutnya.
 
 **Uji**
-- `node --test tests/review/` — 113 uji (klip sintetis dari ffmpeg; termasuk uji yang mengunci default
+- `node --test tests/review/` — 136 uji (klip sintetis dari ffmpeg; termasuk uji yang mengunci default
   terkirim).
 
 **Terinspirasi dari**
-- motionmaxxing (Apache-2.0): gerbang berskrip dan laporan jujur yang memisahkan terukur dari tidak.
+- motionmaxxing (Apache-2.0): gerbang berskrip sebelum diserahkan dan laporan jujur yang memisahkan terukur dari tidak.
 - motion-anything (Apache-2.0): memperlakukan ragam durasi/easing sebagai hal yang bisa diperiksa.
 - lemo-opuscar (lisensi khusus): **metode saja**, ditulis ulang dengan kata-kata kami, tanpa kode atau
-  teks yang disalin — penilaian mata atas contact sheet dan satu putaran perbaikan.
+  teks yang disalin — satu putaran perbaikan sebelum diserahkan.
 - earshot (MIT, opsional, tidak dibundel): profil film launch terukur menjadi rujukan awal rentang A1–A5
   (sampel kecil); panduan suara menyusul.
 

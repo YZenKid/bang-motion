@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ReviewError, ffprobeInfo, grayFrames, loadDefaults } from '../../scripts/review/ffmpeg.mjs';
+import { ReviewError, ffprobeInfo, grayFrames, loadDefaults, run, processErrorMessage } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
 test('ffprobeInfo membaca klip sintetis', async () => {
@@ -68,4 +68,27 @@ test('loadDefaults membaca nilai persis', () => {
   assert.equal(d.a5.declineLu, 2);
   assert.equal(d.a5.declinePercentile, 0.9);
   assert.equal(d.a5.declineWarmupSec, 0.4);
+});
+
+test('proses yang dibunuh sinyal → ReviewError satu kalimat menyebut sinyal, tanpa argv', async () => {
+  await assert.rejects(run('sh', ['-c', 'kill -KILL $$', 'argv-rahasia-panjang']), (e) => {
+    assert.ok(e instanceof ReviewError);
+    assert.match(e.message, /SIGKILL/);
+    assert.match(e.message, /jalankan ulang/);
+    assert.doesNotMatch(e.message, /argv-rahasia-panjang|kill -KILL/);
+    assert.equal(e.message.split('\n').length, 1);
+    return true;
+  });
+});
+
+test('processErrorMessage: galat non-sinyal pendek, tanpa daftar argumen', () => {
+  const err = Object.assign(new Error('Command failed: ffmpeg -i a.mp4 -vf panjang sekali\nstderr baris'), { code: 'EPIPE' });
+  const m = processErrorMessage('ffmpeg', err);
+  assert.doesNotMatch(m, /-vf panjang/);
+  assert.equal(m.split('\n').length, 1);
+  assert.match(m, /ffmpeg/);
+  const big = Object.assign(new Error('stdout maxBuffer length exceeded'), { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' });
+  assert.match(processErrorMessage('ffmpeg', big), /maxBuffer/);
+  const sig = Object.assign(new Error('Command failed: ffmpeg x'), { code: null, signal: 'SIGTERM' });
+  assert.match(processErrorMessage('ffmpeg', sig), /SIGTERM/);
 });

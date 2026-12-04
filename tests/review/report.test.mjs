@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exitCodeFor, renderReport, writeContactSheet, consoleSummary } from '../../scripts/review/report.mjs';
+import { exitCodeFor, renderReport, writeContactSheet, consoleSummary, sheetChapters } from '../../scripts/review/report.mjs';
 import { ffprobeInfo } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
@@ -113,4 +113,42 @@ test('writeContactSheet: klip 2 dtk dengan satu bab', async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('consoleSummary/renderReport: saran yang diawali nilai tidak menggandakan teks', () => {
+  const gates = [g('G3', 'FAIL', 'ekor tidak diam', 'ekor tidak diam: tahan frame terakhir 0,6-1,4 dtk')];
+  const line = consoleSummary(gates).split('\n')[0];
+  assert.equal(line.match(/ekor tidak diam/g).length, 1, line);
+  const md = renderReport({ ...base(), gates }).markdown;
+  assert.equal(md.match(/ekor tidak diam/g).length, 1);
+});
+
+test('renderReport: contact sheet gagal dicatat, laporan tetap lengkap', () => {
+  const { markdown, json } = renderReport({ ...base(), sheet: null, frames: 0, sheetError: 'Gagal menyusun contact sheet: x' });
+  const mata = markdown.slice(markdown.indexOf('DINILAI MATA'), markdown.indexOf('TIDAK DIUKUR'));
+  assert.match(mata, /contact sheet gagal: Gagal menyusun contact sheet: x/);
+  const tak = markdown.slice(markdown.indexOf('TIDAK DIUKUR'));
+  assert.match(tak, /contact sheet gagal/);
+  assert.equal(json.sheet, null);
+  assert.equal(json.sheetError, 'Gagal menyusun contact sheet: x');
+});
+
+test('renderReport: label frame mengikuti bab contact sheet bila dibatasi', () => {
+  const chapters = Array.from({ length: 30 }, (_, i) => ({ start: i * 2, end: i * 2 + 2 }));
+  const sheetChapters = [chapters[0], chapters[29]];
+  const { markdown, json } = renderReport({ ...base(), chapters, sheetChapters, frames: 6 });
+  assert.match(markdown, /bab 1 \(0,0–2,0 dtk\):/);
+  assert.match(markdown, /bab 30 \(58,0–60,0 dtk\):/);
+  assert.match(markdown, /2 dari 30 bab/);
+  assert.equal(json.chapters.length, 30);
+});
+
+test('sheetChapters: maksimal 24, merata, bab pertama dan terakhir tetap', () => {
+  const chapters = Array.from({ length: 40 }, (_, i) => ({ start: i, end: i + 1 }));
+  const picked = sheetChapters(chapters);
+  assert.equal(picked.length, 24);
+  assert.equal(picked[0], chapters[0]);
+  assert.equal(picked.at(-1), chapters[39]);
+  assert.equal(new Set(picked).size, 24);
+  assert.deepEqual(sheetChapters(chapters.slice(0, 5)), chapters.slice(0, 5));
 });
