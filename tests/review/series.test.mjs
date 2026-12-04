@@ -1,0 +1,418 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {
+  DIM_ASPECT, readSeries, validateSeries, readBrief, validateBrief, seriesGates,
+} from '../../scripts/review/series.mjs';
+import { ReviewError } from '../../scripts/review/ffmpeg.mjs';
+import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
+
+const cfg = loadDefaults();
+const DIMS = ['shots', 'energy', 'camera', 'palette', 'layout', 'loudness'];
+
+// Sidik jari sintetis. `far(d)` memberi nilai yang jaraknya ke BASE >= 0,9 pada dimensi d.
+const pal = (bin) => Array.from({ length: 64 }, (_, i) => (i === bin ? 1 : 0));
+const BASE = {
+  v: 1, duration: 60, chapters: 4,
+  shots: [1, 0, 0, 0, 0, 0],
+  energy: new Array(10).fill(0.1),
+  camera: [0, 0, 0, 1],
+  palette: pal(0),
+  layout: ['0000000000000000'],
+  loudness: new Array(10).fill(0.1),
+};
+const FAR = {
+  shots: [0, 0, 0, 0, 0, 1],
+  energy: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  camera: [1, 0, 0, 0],
+  palette: pal(63),
+  layout: ['ffffffffffffffff'],
+  loudness: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+};
+const fp = (farDims = [], extra = {}) => {
+  const f = structuredClone(BASE);
+  for (const d of farDims) f[d] = structuredClone(FAR[d]);
+  return { ...f, ...extra };
+};
+let seq = 0;
+const entry = (episode, fingerprint, extra = {}) => ({
+  seq: ++seq, episode, revision: 1, recordedAt: '2026-12-04T10:00:00.000Z',
+  tool: { name: 'bang-motion', version: '1.22.0' },
+  video: { name: `${episode}.mp4`, sha256: 'a'.repeat(64), duration: 60, width: 1920, height: 1080 },
+  seriesSha256: null, declared: null, fingerprint, verdict: {}, prev: '0'.repeat(64), hash: 'b'.repeat(64),
+  ...extra,
+});
+
+const SPEC_SERIES = {
+  identity: ['palette', 'font', 'grid', 'wordmark', 'end-card'],
+  variable: {
+    'opening-device': ['cold-open-claim', 'object-in-motion', 'question-on-screen'],
+    'camera-signature': ['push-in', 'lateral-sweep', 'orbit', 'cut-rhythm-only'],
+    'hero-moment': [],
+    'pacing-curve': ['flat', 'rising', 'two-peaks'],
+    'transition-set': [],
+    'sound-shape': ['music-led', 'foley-led', 'silence-then-drop'],
+  },
+  'min-different-from-last': 3,
+};
+const DECL_A = {
+  'opening-device': 'object-in-motion', 'camera-signature': 'lateral-sweep',
+  'hero-moment': 'pipa air bocor membeku', 'pacing-curve': 'two-peaks',
+  'transition-set': 'match cut bentuk', 'sound-shape': 'foley-led',
+};
+const DECL_B = {
+  'opening-device': 'question-on-screen', 'camera-signature': 'push-in',
+  'hero-moment': 'jam pasir terbalik', 'pacing-curve': 'rising',
+  'transition-set': 'whip pan', 'sound-shape': 'music-led',
+};
+const brief = (declared, episode = 'ep03', extra = {}) => ({ episode, declared, ...extra });
+
+const run = (o) => {
+  const gates = seriesGates({
+    fingerprint: fp(), entries: [], episode: 'ep03', series: null, seriesSha256: null, brief: null, cfg, ...o,
+  });
+  return Object.fromEntries(gates.map((g) => [g.id, g]));
+};
+
+// --- G7 ------------------------------------------------------------------------------------
+
+test('urutan gerbang G7, S1, S2 dan pemetaan dimensi → aspek', () => {
+  const gates = seriesGates({ fingerprint: fp(), entries: [], episode: 'ep03', series: null, seriesSha256: null, brief: null, cfg });
+  assert.deepEqual(gates.map((g) => g.id), ['G7', 'S1', 'S2']);
+  assert.deepEqual(DIM_ASPECT, {
+    shots: 'transition-set', energy: 'pacing-curve', camera: 'camera-signature',
+    palette: 'palette', layout: 'grid', loudness: 'sound-shape',
+  });
+});
+
+test('tanpa --series (entries null) → G7/S1/S2 NA "tidak dibandingkan"', () => {
+  const g = run({ entries: null, fingerprint: fp(), series: SPEC_SERIES });
+  for (const id of ['G7', 'S1', 'S2']) {
+    assert.equal(g[id].status, 'NA', id);
+    assert.match(g[id].value, /tidak dibandingkan/);
+  }
+});
+
+test('riwayat kosong → G7 NA "episode pertama"', () => {
+  const g = run({ entries: [] });
+  assert.equal(g.G7.status, 'NA');
+  assert.match(g.G7.value, /belum ada riwayat \(episode pertama\)/);
+  // entri episode yang sama (putaran perbaikan) bukan riwayat
+  const g2 = run({ entries: [entry('ep03', fp())] });
+  assert.equal(g2.G7.status, 'NA');
+  assert.match(g2.G7.value, /episode pertama/);
+});
+
+test('SERIES.json tidak ada → mode biasa: 6 dimensi dibandingkan, minDiff = g7.minDifferent', () => {
+  // 3 dimensi jauh (= minDifferent 3) → lulus; 2 jauh → gagal
+  const ok = run({ entries: [entry('ep02', fp())], fingerprint: fp(['shots', 'energy', 'camera']) });
+  assert.equal(ok.G7.status, 'PASS', ok.G7.value);
+  assert.match(ok.G7.value, /3\/6 berbeda/);
+  const bad = run({ entries: [entry('ep02', fp())], fingerprint: fp(['shots', 'energy']) });
+  assert.equal(bad.G7.status, 'FAIL', bad.G7.value);
+  assert.match(bad.G7.value, /2\/6 berbeda/);
+  assert.match(bad.G7.value, /perlu ≥ 3/);
+  // S1/S2 tidak berlaku tanpa SERIES.json
+  assert.equal(ok.S1.status, 'NA');
+  assert.equal(ok.S2.status, 'NA');
+});
+
+test('kembar gagal G7: value menyebut episode pembanding, advice bisa dikerjakan', () => {
+  const g = run({ entries: [entry('ep01', fp(DIMS)), entry('ep02', fp())], fingerprint: fp() });
+  assert.equal(g.G7.status, 'FAIL');
+  assert.match(g.G7.value, /ep02/);
+  assert.match(g.G7.value, /0\/6 berbeda/);
+  assert.match(g.G7.advice, /ubah ritme potong/);
+  assert.match(g.G7.advice, /ubah kurva tempo/);
+  assert.match(g.G7.advice, /ganti jalur kamera/);
+  assert.match(g.G7.advice, /dan 3 lainnya/);
+  assert.doesNotMatch(g.G7.advice, /ganti palet/);
+});
+
+test('advice G7 menyebut dimensi mirip yang tepat (palet, tata letak, suara)', () => {
+  const g = run({ entries: [entry('ep02', fp())], fingerprint: fp(['shots', 'energy', 'camera']), cfg: { ...cfg, g7: { ...cfg.g7, minDifferent: 4 } } });
+  assert.equal(g.G7.status, 'FAIL');
+  assert.match(g.G7.advice, /ganti palet/);
+  assert.match(g.G7.advice, /ubah tata letak bab/);
+  assert.match(g.G7.advice, /ubah bentuk suara/);
+  assert.doesNotMatch(g.G7.advice, /lainnya/);
+});
+
+test('berbeda lulus G7: 4 dari 6 dimensi jauh', () => {
+  const g = run({ entries: [entry('ep02', fp())], fingerprint: fp(['shots', 'energy', 'camera', 'loudness']) });
+  assert.equal(g.G7.status, 'PASS');
+  assert.equal(g.G7.advice, '');
+  assert.match(g.G7.value, /ep02/);
+});
+
+test('identitas tidak dibandingkan: palette dan grid di identity → 4 dimensi', () => {
+  const series = { identity: ['palette', 'grid'], variable: {}, 'min-different-from-last': 3 };
+  // palette/layout identik (mirip) tidak dihitung; 3 dari 4 lainnya jauh → lulus
+  const g = run({
+    entries: [entry('ep02', fp())], series, fingerprint: fp(['shots', 'energy', 'camera']),
+    brief: brief({}),
+  });
+  assert.equal(g.G7.status, 'PASS', g.G7.value);
+  assert.match(g.G7.value, /3\/4 berbeda/);
+  assert.match(g.G7.value, /identitas seri: palette, layout/);
+  // tanpa identity, palette+layout mirip ikut dihitung → 3/6 tetap lulus dgn minDiff 3, jadi pakai 2 jauh
+  const g2 = run({ entries: [entry('ep02', fp())], series, fingerprint: fp(['shots', 'energy']), brief: brief({}) });
+  assert.equal(g2.G7.status, 'FAIL');
+  assert.match(g2.G7.value, /2\/4 berbeda/);
+});
+
+test('semua aspek identitas → G7 NA "semua aspek adalah identitas seri" (bukan PASS diam)', () => {
+  const series = { identity: Object.values(DIM_ASPECT), variable: {} };
+  const g = run({ entries: [entry('ep02', fp())], series, fingerprint: fp(), brief: brief({}) });
+  assert.equal(g.G7.status, 'NA');
+  assert.match(g.G7.value, /semua aspek adalah identitas seri/);
+});
+
+test('lantai min-different: SERIES.json meminta 0 → dipakai 2, value memuat "batas bawah"', () => {
+  const series = { identity: [], variable: {}, 'min-different-from-last': 0 };
+  const g = run({ entries: [entry('ep02', fp())], series, fingerprint: fp(['shots']), brief: brief({}) });
+  assert.equal(g.G7.status, 'FAIL', g.G7.value);
+  assert.match(g.G7.value, /SERIES\.json meminta 0 < batas bawah 2: dipakai 2/);
+  const g2 = run({ entries: [entry('ep02', fp())], series, fingerprint: fp(['shots', 'energy']), brief: brief({}) });
+  assert.equal(g2.G7.status, 'PASS', g2.G7.value);
+  // di atas lantai dipakai apa adanya
+  const g3 = run({
+    entries: [entry('ep02', fp())], series: { ...series, 'min-different-from-last': 5 },
+    fingerprint: fp(['shots', 'energy', 'camera', 'palette']), brief: brief({}),
+  });
+  assert.equal(g3.G7.status, 'FAIL');
+  assert.match(g3.G7.value, /perlu ≥ 5/);
+});
+
+test('min-different tak valid di SERIES.json → tidak menurunkan ambang (dipakai minDifferent) dan S1 FAIL', () => {
+  const series = { identity: [], variable: {}, 'min-different-from-last': '0' };
+  const g = run({ entries: [entry('ep02', fp())], series, fingerprint: fp(['shots', 'energy']), brief: brief({}) });
+  assert.equal(g.G7.status, 'FAIL');
+  assert.match(g.G7.value, /perlu ≥ 3/);
+  assert.equal(g.S1.status, 'FAIL');
+  assert.match(g.S1.value, /min-different-from-last/);
+});
+
+test('pembanding hanya N=3 terakhir: kembar di episode ke-4 dari belakang tidak membuat FAIL', () => {
+  const entries = [entry('ep01', fp()), entry('ep02', fp(DIMS)), entry('ep03', fp(DIMS)), entry('ep04', fp(DIMS))];
+  const g = run({ entries, episode: 'ep05', fingerprint: fp() });
+  assert.equal(g.G7.status, 'PASS', g.G7.value);
+  assert.doesNotMatch(g.G7.value, /ep01/);
+  assert.match(g.G7.value, /ep02.*ep03.*ep04|ep04/);
+});
+
+test('G7: dimensi null di salah satu sisi tidak dihitung; D < 2 → NA; tidak pernah melempar', () => {
+  const nulls = { shots: null, energy: null, camera: null, palette: null, loudness: null };
+  const g = run({ entries: [entry('ep02', fp())], fingerprint: fp([], nulls) });
+  assert.equal(g.G7.status, 'NA');
+  assert.match(g.G7.value, /kurang dari 2 dimensi/);
+  // bisu: loudness null → D = 5, minDiff tetap 3
+  const g2 = run({ entries: [entry('ep02', fp())], fingerprint: fp(['shots', 'energy', 'camera'], { loudness: null }) });
+  assert.equal(g2.G7.status, 'PASS');
+  assert.match(g2.G7.value, /3\/5 berbeda/);
+  // D kecil: minDiff = min(3, D)
+  const few = { shots: null, energy: null, camera: null, palette: null };
+  const g3 = run({ entries: [entry('ep02', fp())], fingerprint: fp(['layout'], few) });
+  assert.equal(g3.G7.status, 'FAIL');
+  assert.match(g3.G7.value, /1\/2 berbeda/);
+  assert.match(g3.G7.value, /perlu ≥ 2/);
+});
+
+test('G7: sidik jari riwayat versi lain/rusak → NA dengan alasan, tidak melempar', () => {
+  const bad = [
+    entry('ep01', { ...fp(), v: 2 }),
+    entry('ep02', { v: 1, duration: 60 }),
+    entry('ep04', null),
+    entry('ep05', { ...fp(), layout: 'bukan-array' }),
+  ];
+  const g = run({ entries: bad, episode: 'ep06', cfg: { ...cfg, g7: { ...cfg.g7, lastN: 10 } } });
+  assert.equal(g.G7.status, 'NA');
+  assert.match(g.G7.value, /sidik jari riwayat tidak sebanding/);
+  // sidik jari sekarang rusak pun tidak melempar
+  const g2 = run({ entries: [entry('ep02', fp())], fingerprint: null });
+  assert.equal(g2.G7.status, 'NA');
+});
+
+test('G7: dimensi dimatikan di cfg tidak dibandingkan', () => {
+  const dims = structuredClone(cfg.g7.dims);
+  dims.palette.enabled = false;
+  dims.layout.enabled = false;
+  const g = run({ entries: [entry('ep02', fp())], fingerprint: fp(['shots', 'energy', 'camera']), cfg: { ...cfg, g7: { ...cfg.g7, dims } } });
+  assert.match(g.G7.value, /3\/4 berbeda/);
+});
+
+test('SERIES.json berubah → value G7 memuat "berubah sejak"', () => {
+  const series = { identity: [], variable: {} };
+  const entries = [entry('ep02', fp(), { seriesSha256: 'c'.repeat(64) })];
+  const g = run({ entries, series, seriesSha256: 'd'.repeat(64), fingerprint: fp(['shots', 'energy', 'camera']), brief: brief({}) });
+  assert.match(g.G7.value, /SERIES\.json berubah sejak ep02/);
+  const same = run({ entries, series, seriesSha256: 'c'.repeat(64), fingerprint: fp(['shots', 'energy', 'camera']), brief: brief({}) });
+  assert.doesNotMatch(same.G7.value, /berubah sejak/);
+});
+
+// --- S1 ------------------------------------------------------------------------------------
+
+test('S1: brief hilang dalam mode seri → FAIL', () => {
+  const g = run({ entries: [], series: SPEC_SERIES, brief: null });
+  assert.equal(g.S1.status, 'FAIL');
+  assert.match(g.S1.value, /episode\.brief\.json tidak ada/);
+  assert.notEqual(g.S1.advice, '');
+});
+
+test('S1: nilai di luar daftar → FAIL', () => {
+  const g = run({ entries: [], series: SPEC_SERIES, brief: brief({ ...DECL_A, 'camera-signature': 'dolly-zoom' }) });
+  assert.equal(g.S1.status, 'FAIL');
+  assert.match(g.S1.value, /camera-signature/);
+  assert.match(g.S1.value, /dolly-zoom/);
+});
+
+test('S1: kunci di luar variable, kunci brief tak dikenal, episode salah → FAIL', () => {
+  const g = run({ entries: [], series: SPEC_SERIES, brief: brief({ ...DECL_A, warna: 'merah' }) });
+  assert.equal(g.S1.status, 'FAIL');
+  assert.match(g.S1.value, /warna/);
+  const g2 = run({ entries: [], series: SPEC_SERIES, brief: brief(DECL_A, 'ep03', { catatan: 'x' }) });
+  assert.equal(g2.S1.status, 'FAIL');
+  assert.match(g2.S1.value, /catatan/);
+  const g3 = run({ entries: [], series: SPEC_SERIES, brief: brief(DECL_A, 'ep09') });
+  assert.equal(g3.S1.status, 'FAIL');
+  assert.match(g3.S1.value, /ep09/);
+});
+
+test('S1: sama dengan deklarasi terakhir di semua kunci → FAIL; valid → PASS', () => {
+  const entries = [entry('ep02', fp(), { declared: DECL_A })];
+  const same = run({ entries, series: SPEC_SERIES, brief: brief(DECL_A) });
+  assert.equal(same.S1.status, 'FAIL');
+  assert.match(same.S1.value, /ep02/);
+  const ok = run({ entries, series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(ok.S1.status, 'PASS', ok.S1.value);
+  assert.equal(ok.S1.advice, '');
+  // hanya 2 kunci berbeda (minDiff 3) → FAIL
+  const two = run({ entries, series: SPEC_SERIES, brief: brief({ ...DECL_A, 'hero-moment': 'lain', 'transition-set': 'lain' }) });
+  assert.equal(two.S1.status, 'FAIL');
+  // putaran perbaikan episode yang sama tidak dibandingkan dengan dirinya sendiri
+  const rerun = run({ entries: [...entries, entry('ep03', fp(), { declared: DECL_B })], series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(rerun.S1.status, 'PASS', rerun.S1.value);
+});
+
+test('S1: nilai placeholder dihitung tidak valid dan tidak berbeda', () => {
+  const entries = [entry('ep02', fp(), { declared: DECL_A })];
+  const g = run({
+    entries, series: SPEC_SERIES,
+    brief: brief({ ...DECL_A, 'hero-moment': 'TBD', 'transition-set': '…', 'opening-device': 'question-on-screen' }),
+  });
+  assert.equal(g.S1.status, 'FAIL');
+  assert.match(g.S1.value, /hero-moment/);
+});
+
+test('S1: masalah SERIES.json (kunci tak dikenal) dicantumkan → FAIL', () => {
+  const g = run({ entries: [], series: { ...SPEC_SERIES, 'max-distance': 1 }, brief: brief(DECL_A) });
+  assert.equal(g.S1.status, 'FAIL');
+  assert.match(g.S1.value, /max-distance/);
+});
+
+// --- S2 ------------------------------------------------------------------------------------
+
+test('S2: lateral-sweep [0.6,0,0.2,0.2] → PASS; [0,0,0.3,0.7] → WARN; orbit → PASS "tidak terukur"', () => {
+  const b = brief({ 'camera-signature': 'lateral-sweep' });
+  const ok = run({ series: SPEC_SERIES, brief: b, fingerprint: fp([], { camera: [0.6, 0, 0.2, 0.2] }) });
+  assert.equal(ok.S2.status, 'PASS', ok.S2.value);
+  const bad = run({ series: SPEC_SERIES, brief: b, fingerprint: fp([], { camera: [0, 0, 0.3, 0.7] }) });
+  assert.equal(bad.S2.status, 'WARN', bad.S2.value);
+  assert.match(bad.S2.value, /lateral-sweep/);
+  assert.notEqual(bad.S2.advice, '');
+  const orbit = run({ series: SPEC_SERIES, brief: brief({ 'camera-signature': 'orbit' }), fingerprint: fp([], { camera: [0, 0, 0.3, 0.7] }) });
+  assert.equal(orbit.S2.status, 'PASS');
+  assert.match(orbit.S2.value, /tidak terukur/);
+});
+
+test('S2: push-in dan cut-rhythm-only', () => {
+  const at = (sig, camera) => run({ series: SPEC_SERIES, brief: brief({ 'camera-signature': sig }), fingerprint: fp([], { camera }) }).S2.status;
+  assert.equal(at('push-in', [0.1, 0.3, 0, 0.6]), 'PASS');
+  assert.equal(at('push-in', [0.4, 0.3, 0, 0.3]), 'WARN');
+  assert.equal(at('cut-rhythm-only', [0.04, 0.04, 0.2, 0.72]), 'PASS');
+  assert.equal(at('cut-rhythm-only', [0.1, 0.05, 0, 0.85]), 'WARN');
+});
+
+test('S2: pacing-curve flat / rising / two-peaks', () => {
+  const at = (curve, energy) => run({ series: SPEC_SERIES, brief: brief({ 'pacing-curve': curve }), fingerprint: fp([], { energy }) }).S2.status;
+  assert.equal(at('flat', new Array(10).fill(0.1)), 'PASS');
+  assert.equal(at('flat', [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0.5]), 'WARN');
+  assert.equal(at('rising', [0.02, 0.02, 0.02, 0.05, 0.08, 0.1, 0.13, 0.16, 0.2, 0.22]), 'PASS');
+  assert.equal(at('rising', new Array(10).fill(0.1)), 'WARN');
+  assert.equal(at('two-peaks', [0.02, 0.2, 0.2, 0.02, 0.02, 0.02, 0.02, 0.25, 0.23, 0.02]), 'PASS');
+  assert.equal(at('two-peaks', [0.02, 0.02, 0.02, 0.02, 0.4, 0.4, 0.02, 0.02, 0.02, 0.06]), 'WARN');
+});
+
+test('S2: nilai tak dikenal atau dimensi null → "tidak terukur", bukan gagal; tanpa seri NA', () => {
+  const g = run({ series: SPEC_SERIES, brief: brief({ 'pacing-curve': 'zigzag', 'sound-shape': 'foley-led' }), fingerprint: fp() });
+  assert.equal(g.S2.status, 'PASS');
+  assert.match(g.S2.value, /tidak terukur/);
+  const g2 = run({ series: SPEC_SERIES, brief: brief({ 'camera-signature': 'push-in' }), fingerprint: fp([], { camera: null }) });
+  assert.equal(g2.S2.status, 'PASS');
+  assert.match(g2.S2.value, /tidak terukur/);
+  const g3 = run({ series: null, brief: brief({ 'camera-signature': 'push-in' }) });
+  assert.equal(g3.S2.status, 'NA');
+});
+
+// --- validasi dan berkas -------------------------------------------------------------------
+
+test('validateSeries: contoh spec §6.4 → []; variable bukan objek → masalah; kunci lain → masalah', () => {
+  assert.deepEqual(validateSeries(SPEC_SERIES), []);
+  assert.ok(validateSeries({ ...SPEC_SERIES, variable: ['a'] }).some((p) => /variable/.test(p)));
+  assert.ok(validateSeries({ ...SPEC_SERIES, identity: 'palette' }).some((p) => /identity/.test(p)));
+  assert.ok(validateSeries({ ...SPEC_SERIES, 'min-different-from-last': 1.5 }).some((p) => /min-different-from-last/.test(p)));
+  assert.ok(validateSeries({ ...SPEC_SERIES, 'min-different-from-last': -1 }).some((p) => /min-different-from-last/.test(p)));
+  assert.ok(validateSeries({ ...SPEC_SERIES, threshold: 0.1 }).some((p) => /threshold/.test(p)));
+  assert.ok(validateSeries({ ...SPEC_SERIES, variable: { x: 'a' } }).some((p) => /x/.test(p)));
+  assert.ok(validateSeries({ ...SPEC_SERIES, identity: ['camera-signature'] }).some((p) => /camera-signature/.test(p)));
+  assert.ok(validateSeries([]).length > 0);
+  assert.ok(validateSeries(null).length > 0);
+});
+
+test('validateBrief: contoh §11 valid; chapters opsional harus naik mulai 0', () => {
+  const b = { episode: 'ep03', declared: DECL_A, chapters: [0, 31, 70] };
+  assert.deepEqual(validateBrief(b, SPEC_SERIES, 'ep03'), []);
+  assert.ok(validateBrief({ ...b, chapters: [5, 3] }, SPEC_SERIES, 'ep03').some((p) => /chapters/.test(p)));
+  assert.ok(validateBrief({ ...b, declared: 'x' }, SPEC_SERIES, 'ep03').some((p) => /declared/.test(p)));
+  assert.ok(validateBrief('x', SPEC_SERIES, 'ep03').length > 0);
+});
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bm-series-'));
+
+test('readSeries: tidak ada → null; ada → sha256 byte mentah + problems; rusak → ReviewError exit 2', () => {
+  const dir = tmp();
+  try {
+    assert.deepEqual(readSeries(dir), { series: null, sha256: null, problems: [] });
+    const text = `﻿${JSON.stringify({ ...SPEC_SERIES, extra: 1 }, null, 2)}\r\n`;
+    fs.writeFileSync(path.join(dir, 'SERIES.json'), text);
+    const r = readSeries(dir);
+    assert.equal(r.sha256, crypto.createHash('sha256').update(Buffer.from(text, 'utf8')).digest('hex'));
+    assert.deepEqual(r.series.identity, SPEC_SERIES.identity);
+    assert.ok(r.problems.some((p) => /extra/.test(p)));
+    fs.writeFileSync(path.join(dir, 'SERIES.json'), '{ "identity": [');
+    assert.throws(() => readSeries(dir), (e) => e instanceof ReviewError && e.exit === 2 && /SERIES\.json/.test(e.message));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('readBrief: tidak ada → null; ada → objek; rusak → ReviewError exit 2', () => {
+  const dir = tmp();
+  try {
+    const p = path.join(dir, 'episode.brief.json');
+    assert.equal(readBrief(p), null);
+    fs.writeFileSync(p, JSON.stringify({ episode: 'ep03', declared: DECL_A }));
+    assert.equal(readBrief(p).episode, 'ep03');
+    fs.writeFileSync(p, 'bukan json');
+    assert.throws(() => readBrief(p), (e) => e instanceof ReviewError && e.exit === 2 && /episode\.brief\.json/.test(e.message));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('seriesGates murni: tidak mengubah masukan', () => {
+  const entries = [entry('ep02', fp(), { declared: DECL_A })];
+  const input = { fingerprint: fp(), entries, episode: 'ep03', series: SPEC_SERIES, seriesSha256: null, brief: brief(DECL_B), cfg };
+  const snap = JSON.stringify(input);
+  seriesGates(input);
+  assert.equal(JSON.stringify(input), snap);
+});
