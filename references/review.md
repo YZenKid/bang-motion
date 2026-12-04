@@ -3,8 +3,8 @@
 Peninjau video bang-motion: mengukur apa yang bisa diukur mesin (gambar, gerak, suara, kode
 halaman), lalu menyerahkan sisanya ke mata lewat `contact-sheet.jpg`. Dokumen ini berisi
 (a) cara pakai, (b) arti tiap gerbang dan ambang akhir, (c) hasil kalibrasi pada korpus nyata
-(v1.21.0, Task 7), serta catatan render dan jawaban pertanyaan terbuka, dan (d) kalibrasi G7
-(v1.22.0, Task 9).
+(v1.21.0, Task 7), serta catatan render dan jawaban pertanyaan terbuka, (d) kalibrasi G7
+(v1.22.0, Task 9), dan (e) L2 teks DOM (v1.22.0, Task 10).
 
 ## (a) Cara pakai
 
@@ -14,7 +14,9 @@ node scripts/review.mjs <video.mp4> [--html index.html] [--chapters 0,31,70]
      [--camera off] [--expect 1920x1080@60] [--out review/] [--json]
 ```
 
-- `--html` menambah gerbang halaman L1/L3 (kode sumber starter/proyek).
+- `--html` menambah gerbang halaman L1/L3 (kode sumber starter/proyek) dan L2 (teks DOM
+  terpotong/terlalu kecil, dibuka di browser; `NA` tanpa puppeteer/Chromium, bagian (e)).
+  Tanpa `--html` tidak ada baris L2 sama sekali.
 - `--chapters` memberi batas bab sendiri (detik). Tanpa ini bab diambil dari potongan adegan
   (`scdet`); bila tak ada potongan, dipakai jendela sintetis 10 dtk (lihat pertanyaan f).
   `--chapters` dicatat di "ambang diubah" karena menentukan porsi bab terakhir (G3) dan penilaian
@@ -59,6 +61,7 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | A5 | ekor suara: fade ≤ 2,5 dtk, jatuh ≤ 6 LU (penurunan diukur dari P90 loudness momentary − 2 LU) | lihat kiri | fail |
 | L1 | `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` di halaman | nol temuan | **fail** (v1.22; warn di v1.21) |
 | L3 | keseragaman timing: porsi tween dengan pasangan (durasi, ease) terbanyak | ≤ 60% | warn |
+| L2 | teks DOM pada sampel tiap 1 dtk (≤ 60): terpotong tepi panggung/wadah `overflow` > 2 px, atau ukuran terlihat < 30 px @1080 (opsional, hanya dengan `--html`) | `l2.edgePx` 2, `l2.minTextFrac` 0,0278 | **warn** (v1.22, bagian (e)) |
 | G7 | variasi antar-episode (hanya dengan `--series`): jarak sidik jari ke ≤ 3 episode terakhir per dimensi; gagal bila dimensi berbeda < min(`minDifferent`, D) | hanya `palette` ≤ **0,014** dan `layout` ≤ **0,044** dinyalakan; `shots`, `energy`, `camera`, `loudness` **mati** (v1.22, bagian (d)) | **warn** (v1.22, bagian (d)) |
 
 Yang berubah dari nilai awal: `g6.minWindowShare`, `severity.G8` dan `severity.L1` (kalibrasi
@@ -575,3 +578,105 @@ Berurutan, mesin 20 inti tanpa beban lain: episode RustJunior per review (dengan
 `--chapters`; 65–124 dtk di ketiga putaran), klip 8–50 dtk 1–29 dtk. Satu putaran (16 video)
 ±10 menit; tiga putaran (pass 1 + verifikasi mode biasa dan mode seri) ±35 menit. Sidik jari
 identik byte demi byte antara pass 1 dan verifikasi (16/16 video).
+
+## (e) L2 — teks DOM terpotong/terlalu kecil (v1.22.0, Task 10)
+
+Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/review/browser.mjs`
+(pemuat), `scripts/review/gates-dom.mjs` (aturan + jalan browser).
+
+### Cara kerja
+
+- **Pemuat** (`loadBrowser`): env `REVIEW_PUPPETEER` (folder paket `puppeteer` atau
+  `puppeteer-core`), lalu `puppeteer`/`puppeteer-core` yang ter-resolve dari folder kerja lalu folder
+  skrip (pola `loadPuppeteer` di `snap.mjs`). `puppeteer-core` memakai `PUPPETEER_EXECUTABLE_PATH` atau
+  Chromium/Chrome pertama yang ada di daftar tetap (`/usr/bin/chromium`, …, path macOS/Windows
+  standar). Tidak ketemu → L2 `NA` "puppeteer/Chromium tidak ditemukan". Tidak pernah mengunduh.
+- **Isolasi**: satu Chromium per review (berurutan, tidak paralel), profil `user-data-dir` sementara
+  yang unik dan dihapus sesudahnya; browser ditutup di `finally` (galat, batas waktu, seek gagal),
+  dan bila `close()` macet prosesnya di-`SIGKILL`. **Tanpa jaringan**: semua http(s)/ws diarahkan ke
+  proxy mati `127.0.0.1:9` (loopback juga) dan DNS dikosongkan; yang jalan hanya `file://` dan
+  respons yang dipenuhi pemuat lewat request interception (shim kalibrasi yang melayani GSAP/three
+  dari salinan lokal). Akibatnya halaman yang memuat GSAP dari CDN, dengan `puppeteer` biasa tanpa
+  shim, berakhir `NA` "halaman tidak siap: CDN tak terjangkau? (gagal memuat: cdnjs.cloudflare.com…)"
+  — jujur `NA`, bukan vonis.
+- **Batas waktu**: siap (`OPENER.ready === true`, dan `clipsReady()` bila ada) dalam
+  `l2.readyTimeoutSec` 30 dtk; seluruh kerja browser dalam `l2.totalTimeoutSec` 120 dtk → lewat
+  batas `NA` "batas waktu 120 dtk habis (halaman macet?)". Halaman yang melempar galat saat
+  `seek(t)` → `NA` "halaman gagal di seek(t=…)"; tidak pernah vonis sebagian.
+- **Sampel**: `?clean=1`, viewport `OPENER.W×H`, `seek(t)` + dua rAF tiap `l2.sampleSec` (1 dtk)
+  dalam [0, durasi video), maksimal `l2.maxSamples` (60) merata.
+- **Teks yang dinilai**: node teks (TreeWalker `SHOW_TEXT`) di `body`, tanpa `script/style/noscript/
+  template`, `#dbg`, `[data-review-ignore]`; `visibility` terhitung `visible`; opasitas efektif
+  (perkalian leluhur, `display:none` = 0) ≥ 0,05. Kotak = `Range.getBoundingClientRect()` (kotak
+  baris, bukan tinta). `clipRect` = leluhur terdekat (di bawah `body`) dengan `overflow` ≠ `visible`.
+  `fontPx` = `font-size` terhitung × skala transform (tinggi `getBoundingClientRect` / `offsetHeight`;
+  SVG: determinan `getScreenCTM`).
+- **Terpotong**: kotak melewati tepi panggung > `edgePx` (2) px sementara sebagian masih di dalam,
+  atau melewati `clipRect` > 2 px. Tepat 2 px = utuh. Sepenuhnya di luar panggung atau di luar
+  `clipRect` = belum masuk/tersembunyi, tidak dinilai (juga tidak dinilai ukurannya).
+- **Terlalu kecil**: `fontPx` < round(`minTextFrac` × sisi pendek panggung) = 30 px pada 1920×1080
+  dan 1080×1920. `minTextFrac` 0,0278 adalah lantai Checklist SKILL.md (30 px @1080); spec menulis
+  0,04 H (43 px) yang akan menggagalkan label 34 px dan kredit 30 px yang diizinkan SKILL.
+  Pembulatan ke piksel utuh supaya 0,0278 (≈ 30/1080) tidak membuat teks 30 px tepat jadi "kecil";
+  sisi pendek supaya panggung 9:16 tidak menuntut 53 px.
+- **Nilai**: jumlah temuan unik (teks + jenis + tepi; kemunculan pertama), jumlah kejadian, lalu ≤ 5
+  temuan pertama urut waktu: "t=3,0 dtk: «kata…» terpotong di tepi kanan".
+- **Tidak diukur** (masuk `TIDAK DIUKUR` bila L2 mengukur): teks di canvas/WebGL, shadow DOM dan
+  iframe (tidak ditelusuri), teks yang dipotong `clip-path`/mask, warna teks sama dengan latar, dan
+  apa pun di antara detik sampel.
+
+### Kalibrasi kecil pada ketujuh starter
+
+Jalan: `domGate` langsung per starter (durasi dari tabel "Starter v1.22"), berurutan, pemuat = shim
+render Task 2 (`REVIEW_PUPPETEER` → shim; GSAP/three lokal, **Google Fonts diblokir** → font
+cadangan sistem, sama seperti render kalibrasi Task 2). Tiap temuan diperiksa pada potret di detik
+yang sama lewat shim yang sama (seek + dua rAF, kotak temuan digambar merah, `clipRect` biru),
+bukan dari angka. Lama jalan: 0,9–1,7 dtk per explainer, 13 dtk opener (memuat three).
+
+Kelas: **B** = benar dan cacat yang akan terlihat di video jadi; **SP-transit** = teks masuk/keluar
+bingkai karena geser/dorong kamera (disengaja); **SP-dekor** = angka tahun raksasa latar yang memang
+dibuat keluar bingkai; **SP-placeholder** = teks "GANTI: …" di slot foto yang akan diganti gambar
+(terpotong saat kamera mendorong ke slot, atau 28–30 px saat kamera menjauh). Semua SP di bawah
+**benar secara geometri** pada potret (teks memang terpotong/kecil di layar); salahnya ada di
+"apakah ini cacat", bukan di pengukuran.
+
+| Starter | Kotak teks | Vonis L2 | Temuan unik | B | SP-transit | SP-dekor | SP-placeholder |
+|---|---|---|---|---|---|---|---|
+| opener (8 dtk) | 0 | PASS | 0 | 0 | 0 | 0 | 0 |
+| explainer (22 dtk) | 18 | WARN | 3 | 0 | 3 («350» kanan/kiri, «km/jam» kiri) | 0 | 0 |
+| explainer-kartun (18 dtk) | 112 | WARN | 5 | 0 | 0 | 3 («1526») | 2 |
+| explainer-jurnalisme (18 dtk) | 132 | WARN | 8 | **3** | 0 | 3 («2026») | 2 |
+| explainer-katalog (18 dtk) | 116 | WARN | 10 | **1** | 0 | 3 («1972») | 6 (2 terpotong, 4 kecil 28,3–29,9 px) |
+| explainer-panggung (12 dtk) | 11 | PASS | 0 | 0 | 0 | 0 | 0 |
+| explainer-sketsa (18 dtk) | 115 | WARN | 4 | 0 | 0 | 2 («1769») | 2 |
+| **Jumlah** | | 5 WARN / 2 PASS | **30** | **4** | 3 | 11 | 12 |
+
+Benar-positif (4), semuanya cacat starter yang belum diketahui sebelumnya:
+- jurnalisme t = 6–10 dtk: «sorotan kuning» dan «.» melewati tepi bawah 10–22 px saat kamera
+  mendorong; ekor huruf "g" terpotong di potret.
+- jurnalisme t = 17 dtk (END, frame hold): titik di «Peringatan pakai merah.» melewati tepi kanan
+  11 px; terpotong di frame terakhir.
+- katalog t = 10 dtk: «SUMBER · TANGGAL · TEMPAT» 25 px (< 30 px lantai SKILL).
+
+Opener: 0 kotak teks pada `?clean=1` karena adegan teksnya hanya placeholder `?demo=1`; L2 PASS di
+sini berarti "tidak ada teks DOM", bukan "teks lolos". Panggung: 11 kotak, tidak ada temuan.
+
+Salah-positif ukur (di luar tabel karena tergabung oleh deduplikasi): sketsa t = 11 dtk «1769»
+"tepi atas 20 px" — kotak baris (ascent + `line-height`) melewati tepi, tinta angka jelas di dalam.
+Kotak `Range` bukan batas tinta; teks display raksasa bisa terbaca "terpotong" beberapa puluh piksel
+lebih awal. Mengukur tinta (mis. `measureText` di canvas) berada di luar aturan brief, jadi tidak
+dipasang.
+
+**Keputusan.** Ambang tidak diubah (2 px dan 30 px tetap), severity **`warn`**. 26 dari 30 temuan
+unik adalah salah-positif dengan sebab jelas: teks lewat saat kamera bergerak (aturan brief menilai
+"sebagian masih di dalam" sebagai terpotong, sesaat pun), angka dekoratif yang sengaja keluar
+bingkai, dan teks placeholder. Tidak ada aturan dalam brief yang menghapus kelas itu tanpa juga
+membuang benar-positif (sorotan jurnalisme juga terpotong karena dorong kamera). Opasitas dan
+`visibility` sudah dinilai sebelum kalibrasi dan tidak menghasilkan salah-positif. Jalan keluar yang
+tersedia sekarang: `data-review-ignore` pada angka dekoratif (bukan pada teks isi), dan membaca
+temuan bersama potret `snap.mjs` di detik yang disebut. Lima temuan pertama di nilai sering
+didominasi kelas dekor/placeholder (pada jurnalisme ketiga benar-positif ada setelah "…", dan
+`review.json` memuat nilai yang sama, bukan daftar lengkap): bila nilai berakhir "…", perbaiki atau
+tandai lima yang disebut lalu jalankan ulang, atau periksa potret di detik-detik lain.
+
+Video e2e menyusul di Task 18 Step 4.

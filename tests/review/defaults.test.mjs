@@ -6,9 +6,9 @@ import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 // Mengubah nilai-nilai ini berarti mengkalibrasi ulang dan memperbarui dokumen.
 const cfg = loadDefaults();
 
-test('severity default: G2, G7, G8, L3, S2 = warn; gerbang lain (termasuk L1) = fail', () => {
-  const warn = new Set(['G2', 'G7', 'G8', 'L3', 'S2']);
-  const ids = ['G0', 'G2', 'G3', 'G6', 'G7', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'L1', 'L3',
+test('severity default: G2, G7, G8, L2, L3, S2 = warn; gerbang lain (termasuk L1) = fail', () => {
+  const warn = new Set(['G2', 'G7', 'G8', 'L2', 'L3', 'S2']);
+  const ids = ['G0', 'G2', 'G3', 'G6', 'G7', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'L1', 'L2', 'L3',
     'T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'S1', 'S2'];
   assert.deepEqual(Object.keys(cfg.severity).sort(), [...ids].sort());
   for (const id of ids) {
@@ -85,4 +85,14 @@ test('g7 default dipakai seriesGates: kembar → WARN (tidak FAIL); identitas pa
   const [ser] = seriesGates({ ...base, series: { identity: ['palette', 'grid'], variable: {}, 'min-different-from-last': 3 } });
   assert.equal(ser.status, 'NA', ser.value);
   assert.match(ser.value, /semua dimensi dimatikan/);
+});
+
+// L2 opsional (v1.22 Task 10): 30 px @1080 = lantai Checklist SKILL.md (bukan 0,04 H dari spec);
+// totalTimeoutSec membatasi seluruh kerja browser supaya halaman macet tidak menggantung CLI.
+// severity warn: korpus kecil dan salah-positif starter dicatat di references/review.md "(e) L2".
+test('l2 default: ambang DOM, batas waktu, severity L2 = warn', () => {
+  assert.deepEqual(cfg.l2, {
+    sampleSec: 1, maxSamples: 60, edgePx: 2, minTextFrac: 0.0278, readyTimeoutSec: 30, totalTimeoutSec: 120,
+  });
+  assert.equal(cfg.severity.L2, 'warn');
 });

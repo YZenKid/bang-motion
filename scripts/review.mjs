@@ -12,6 +12,7 @@ import { videoHealthGates } from './review/gates-video.mjs';
 import { audioGates, isSilentAudio } from './review/gates-audio.mjs';
 import { analyzeMotion, cameraGate, rhythmGate, analysisSize, ANALYSIS_FPS } from './review/motion.mjs';
 import { htmlGates } from './review/gates-html.mjs';
+import { domGate } from './review/gates-dom.mjs';
 import { parseTreatment, treatmentGates } from './review/treatment.mjs';
 import { extractFingerprint } from './review/fingerprint.mjs';
 import { readLedger, appendEntry } from './review/ledger.mjs';
@@ -137,7 +138,9 @@ async function main(argv) {
   const audio = await audioGates(o.video, info, {
     mode: o.audio, allowSilence: o.allowSilence, onLoudness: (frames) => { loud = frames; },
   }, cfg);
-  const page = html != null ? htmlGates(html, cfg) : [];
+  // L2 (opsional) hanya dengan --html: browser dijalankan sekali, berurutan, sesudah gerbang lain; tanpa
+  // puppeteer/Chromium → NA. Tanpa --html tidak ada baris L2 sama sekali.
+  const page = html != null ? [...htmlGates(html, cfg), await domGate(o.html, chapters, info.duration, cfg)] : [];
 
   // Sidik jari selalu diekstrak (review.json.fingerprint). Gagal → hasil gerbang tetap, sidik jari
   // null, catatan di TIDAK DIUKUR, gerbang seri NA, dan tidak ada entri ledger.

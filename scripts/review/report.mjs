@@ -18,6 +18,10 @@ const SERIES_UNMEASURED = [
   'slot seri yang tidak terukur (opening-device, hero-moment, transition-set)',
 ];
 const SERIES_IDS = new Set(['G7', 'S1', 'S2']);
+// Ditambahkan ke TIDAK DIUKUR bila L2 benar-benar mengukur (tidak NA): batas penelusuran DOM-nya.
+const DOM_UNMEASURED = [
+  'L2: teks di shadow DOM dan iframe tidak ditelusuri; teks yang dipotong clip-path/mask, warna sama dengan latar, atau di luar detik sampel tidak dinilai',
+];
 const EYE_GATES = [
   ['G1', 'teks terbaca: ukuran, kontras, tidak terpotong, bertahan cukup lama di layar'],
   ['G4', 'satu hero per frame: mata tahu harus melihat ke mana'],
@@ -182,6 +186,7 @@ export function renderReport(r) {
   if (r.fingerprintError) md.push(`- sidik jari gagal diekstrak: ${r.fingerprintError}`);
   for (const t of FIXED_UNMEASURED) md.push(`- ${t}`);
   if (gates.some((g) => SERIES_IDS.has(g.id) && g.status !== 'NA')) for (const t of SERIES_UNMEASURED) md.push(`- ${t}`);
+  if (gates.some((g) => g.id === 'L2' && g.status !== 'NA')) for (const t of DOM_UNMEASURED) md.push(`- ${t}`);
   md.push('');
 
   const json = {

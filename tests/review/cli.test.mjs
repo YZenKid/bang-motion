@@ -134,6 +134,7 @@ test('--json mencetak JSON valid ke stdout dan tetap menulis berkas', async () =
     assert.equal(r.status, 0, r.stderr);
     const j = JSON.parse(r.stdout);
     assert.ok(Array.isArray(j.gates));
+    assert.ok(!j.gates.some((x) => x.id === 'L2'), 'tanpa --html tidak ada baris L2');
     assert.ok(fs.existsSync(path.join(out, 'REVIEW.md')));
   });
 });
@@ -150,6 +151,9 @@ test('flag ambang tercatat di "ambang diubah" dan --expect/--html dipakai', asyn
     assert.match(md, /ambang diubah: --end-hold-max 1.2, --allow-silence 7-8, --audio required, --chapters 0,4/);
     const j = JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8'));
     assert.ok(j.gates.some((x) => x.id === 'L1'));
+    const ids = j.gates.map((x) => x.id);
+    assert.equal(ids.indexOf('L2'), ids.indexOf('L3') + 1, 'L2 tepat setelah L3');
+    assert.equal(j.gates.find((x) => x.id === 'L2').status, 'NA', 'halaman tanpa OPENER → L2 NA');
     assert.equal(j.chapters.length, 2);
   });
 });
