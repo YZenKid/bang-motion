@@ -270,7 +270,7 @@ test('tamper: tukar entri 2 dan 3', () => withDir((dir) => {
   expectTamper(dir, 2);
 }));
 
-test('tamper: ubah episode entri terakhir, hapus entri terakhir tidak terdeteksi tetapi tetap rantai valid', () => withDir((dir) => {
+test('tamper: ubah episode entri terakhir', () => withDir((dir) => {
   build(dir, 3);
   rewrite(dir, (d) => { d.entries[2].episode = 'palsu'; });
   expectTamper(dir, 3);
@@ -510,5 +510,154 @@ test('balapan: banyak proses menambah bersamaan, tidak ada entri yang hilang, ra
     assert.deepEqual(listing(dir), ['LEDGER.json']);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- Fix round 1 ----
+
+test('BATAS: pemotongan entri terbaru, entries dikosongkan, berkas dihapus/diganti TIDAK terdeteksi rantai', () => {
+  withDir((dir) => {
+    build(dir, 3);
+    rewrite(dir, (d) => { d.entries.length = 2; }); // rollback ke N-1
+    const r = readLedger(dir);
+    assert.equal(r.entries.length, 2);
+    assert.deepEqual(verifyChain(r.entries), { ok: true });
+    // dan penulisan berikutnya menyambung dari ekor yang dipotong tanpa protes
+    assert.equal(appendEntry(dir, fields('ep09'), { now: fixedNow }).entry.seq, 3);
+  });
+  withDir((dir) => {
+    build(dir, 3);
+    rewrite(dir, (d) => { d.entries.length = 0; });
+    assert.equal(readLedger(dir).entries.length, 0);
+    assert.equal(appendEntry(dir, fields('ep09'), { now: fixedNow }).entry.seq, 1);
+  });
+  withDir((dir) => {
+    build(dir, 3);
+    fs.unlinkSync(ledgerPath(dir));
+    assert.equal(readLedger(dir).entries.length, 0);
+  });
+  withDir((dir) => { // berkas lama dikembalikan utuh
+    build(dir, 2);
+    const old = bytes(dir);
+    build(dir, 3);
+    fs.writeFileSync(ledgerPath(dir), old);
+    assert.equal(readLedger(dir).entries.length, 2);
+  });
+  withDir((dir) => { // symlink menggantung: dianggap tidak ada berkas
+    build(dir, 2);
+    fs.unlinkSync(ledgerPath(dir));
+    fs.symlinkSync(path.join(dir, 'tidak-ada'), ledgerPath(dir));
+    assert.equal(readLedger(dir).entries.length, 0);
+  });
+});
+
+test('opsi kunci divalidasi', () => withDir((dir) => {
+  for (const o of [{ lockTimeoutMs: 0 }, { lockTimeoutMs: -1 }, { lockTimeoutMs: NaN }, { lockTimeoutMs: Infinity },
+    { lockTimeoutMs: '5' }, { lockStaleMs: 0 }, { lockStaleMs: 999 }, { lockStaleMs: -5 }, { lockStaleMs: NaN },
+    { lockStaleMs: Infinity }]) {
+    assert.throws(() => appendEntry(dir, fields('ep01'), o), (e) => e instanceof LedgerError && /opsi lock/.test(e.message), JSON.stringify(o));
+  }
+  assert.deepEqual(listing(dir), []);
+}));
+
+test('kunci symlink menggantung tidak membuat putaran tanpa akhir; tautan diambil alih', () => withDir((dir) => {
+  const lock = path.join(dir, 'LEDGER.json.lock');
+  const target = path.join(dir, 'tidak-ada');
+  fs.symlinkSync(target, lock);
+  const t0 = Date.now();
+  const r = appendEntry(dir, fields('ep01'), { now: fixedNow, lockTimeoutMs: 200 });
+  assert.ok(Date.now() - t0 < 2000);
+  assert.equal(r.appended, true);
+  assert.equal(fs.existsSync(target), false, 'target tidak pernah dibuat');
+  assert.deepEqual(listing(dir), ['LEDGER.json']);
+}));
+
+test('kunci symlink ke berkas korban: korban tidak ditulis dan tidak dihapus', () => withDir((dir) => {
+  const victim = path.join(dir, 'korban.txt');
+  fs.writeFileSync(victim, 'asli');
+  fs.symlinkSync(victim, path.join(dir, 'LEDGER.json.lock'));
+  const r = appendEntry(dir, fields('ep01'), { now: fixedNow, lockTimeoutMs: 200 });
+  assert.equal(r.appended, true);
+  assert.equal(fs.readFileSync(victim, 'utf8'), 'asli');
+  assert.deepEqual(listing(dir), ['LEDGER.json', 'korban.txt']);
+}));
+
+test('kunci berupa folder → LedgerError dalam batas waktu, folder tidak disentuh', () => withDir((dir) => {
+  const lock = path.join(dir, 'LEDGER.json.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'x'), 'x');
+  const t0 = Date.now();
+  assert.throws(() => appendEntry(dir, fields('ep01'), { lockTimeoutMs: 200 }), (e) => e instanceof LedgerError && /bukan berkas biasa/.test(e.message));
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(fs.existsSync(path.join(lock, 'x')));
+}));
+
+test('kunci diambil proses lain sebelum rename → LedgerError, ledger tak berubah, kunci orang lain utuh', () => withDir((dir) => {
+  build(dir, 1);
+  const before = bytes(dir);
+  const lock = path.join(dir, 'LEDGER.json.lock');
+  const other = JSON.stringify({ pid: process.pid, token: 'orang-lain' });
+  assert.throws(() => appendEntry(dir, fields('ep02'), {
+    now: fixedNow, beforeRename: () => fs.writeFileSync(lock, other),
+  }), (e) => e instanceof LedgerError && /kunci/.test(e.message));
+  assert.deepEqual(bytes(dir), before);
+  assert.equal(fs.readFileSync(lock, 'utf8'), other, 'kunci milik orang lain tidak dihapus');
+  assert.deepEqual(listing(dir).filter((n) => n.includes('.tmp') || n.includes('.stale')), []);
+}));
+
+test('entri hilang setelah rename (ditimpa penulis lain) → LedgerError, bukan appended:true', () => withDir((dir) => {
+  build(dir, 1);
+  assert.throws(() => appendEntry(dir, fields('ep02'), {
+    now: fixedNow,
+    afterRename: (file) => fs.writeFileSync(file, '{"format":"bang-motion-ledger/1","entries":[]}\n'),
+  }), (e) => e instanceof LedgerError && /hilang/.test(e.message));
+}));
+
+test('balapan dari kunci basi (pid mati): 10 penambah serentak x 6 putaran, tidak ada entri yang dikabarkan lalu hilang', async () => {
+  const dead = spawnSync(process.execPath, ['-e', '0']);
+  const script = (dir) => `
+    import { appendEntry } from ${JSON.stringify(LEDGER_URL)};
+    import crypto from 'node:crypto';
+    const who = process.argv[1];
+    const sha = crypto.createHash('sha256').update('r' + who).digest('hex');
+    try {
+      const r = appendEntry(${JSON.stringify(dir)}, {
+        episode: 'ep-' + who, tool: {name:'t', version:'1'},
+        video: {name:'v.mp4', sha256: sha, duration: 1, width: 2, height: 2},
+        seriesSha256: null, declared: null, fingerprint: null, verdict: {},
+      }, { lockTimeoutMs: 30000 });
+      console.log(JSON.stringify({ ok: true, appended: r.appended, hash: r.entry.hash }));
+    } catch (e) { console.log(JSON.stringify({ ok: false, err: e.message })); }`;
+  for (let round = 0; round < 6; round++) {
+    const dir = tmpDir();
+    try {
+      fs.writeFileSync(path.join(dir, 'LEDGER.json.lock'), JSON.stringify({ pid: dead.pid, token: 'mati' }));
+      const run = (who) => new Promise((resolve) => {
+        const p = spawn(process.execPath, ['--input-type=module', '-e', script(dir), who], { stdio: ['ignore', 'pipe', 'pipe'] });
+        let out = '';
+        let err = '';
+        p.stdout.on('data', (d) => { out += d; });
+        p.stderr.on('data', (d) => { err += d; });
+        p.on('close', (code) => resolve({ code, out, err }));
+      });
+      const res = await Promise.all(Array.from({ length: 10 }, (_, i) => run(`w${i}`)));
+      const { entries } = readLedger(dir);
+      assert.deepEqual(verifyChain(entries), { ok: true });
+      const hashes = new Set(entries.map((e) => e.hash));
+      let reported = 0;
+      for (const r of res) {
+        assert.equal(r.code, 0, r.err);
+        const j = JSON.parse(r.out.trim());
+        if (j.ok && j.appended) {
+          reported++;
+          assert.ok(hashes.has(j.hash), `putaran ${round}: entri yang dikabarkan hilang dari ledger`);
+        }
+      }
+      assert.equal(reported, entries.length, `putaran ${round}: jumlah entri = jumlah laporan berhasil`);
+      assert.equal(reported, 10, `putaran ${round}: tanpa timeout, semua berhasil`);
+      assert.deepEqual(listing(dir), ['LEDGER.json']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
 });

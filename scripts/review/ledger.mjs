@@ -1,11 +1,17 @@
 // LEDGER.json: catatan episode seri, hanya-tambah, berantai hash (spec §11, v1.22.0).
 //
 // BATAS YANG DINYATAKAN JUJUR (kalimat yang sama dipakai di references/seri.md):
-//   Rantai hash mendeteksi entri lama yang diubah, dihapus, atau ditukar urutannya.
-//   Rantai TIDAK mencegah orang yang sengaja menghitung ulang hash untuk menambah
-//   atau menulis ulang entri palsu: itu hanya bisa dicegah oleh pertahanan kedua,
-//   yaitu brief pekerja yang melarang menyentuh berkas ini, REVIEW.md yang mencetak
-//   jumlah entri riwayat, dan folder seri yang sebaiknya disimpan di git.
+//   Rantai hash mendeteksi entri yang diubah isinya, entri yang dihapus atau disisipkan di
+//   tengah, dan entri yang ditukar urutannya, yaitu setiap perubahan pada entri yang masih
+//   punya entri sesudahnya. Rantai TIDAK mendeteksi: (a) pemotongan entri paling baru
+//   (rollback ke N-1 atau 0 entri tetap rantai yang valid), (b) berkas lama yang dikembalikan
+//   utuh, (c) "entries" yang dikosongkan, (d) LEDGER.json yang dihapus atau diganti (dianggap
+//   belum ada riwayat), dan (e) orang yang sengaja menghitung ulang hash untuk menulis ulang
+//   atau menambah entri palsu. Semua itu hanya tertangkap oleh pertahanan kedua: brief pekerja
+//   yang melarang menyentuh berkas ini, REVIEW.md yang mencetak jumlah entri riwayat (jumlah
+//   yang tiba-tiba turun terlihat), dan folder seri yang disimpan di git. Hak akses berkas
+//   bukan pertahanan: penulisan memakai rename, yang mengganti LEDGER.json walau berkasnya
+//   read-only selama foldernya bisa ditulis.
 //
 // Format berkas:
 //   {"format":"bang-motion-ledger/1","entries":[LedgerEntry, ...]}   (2 spasi + newline;
@@ -31,11 +37,18 @@
 //   yang tidak memakai kunci menyentuh berkas, jadi penulisan dibatalkan (tidak menimpa).
 //   Berkas sementara bernama unik (pid + acak dari crypto) di folder yang sama, di-fsync, lalu
 //   di-rename; tidak pernah tersisa bila gagal.
-//   Sisa balapan yang diketahui: (1) dua proses sama-sama menganggap satu kunci basi lalu
-//   mengambilnya bersamaan; (2) penulis tanpa kunci yang menyentuh berkas di antara pembacaan
-//   terakhir dan rename (jendela sangat sempit). Keduanya butuh proses lain yang sengaja
-//   berjalan bersamaan di folder yang sama; tanpa dependensi tidak ada kunci lintas-proses di
-//   atas sistem berkas biasa yang menutupnya sepenuhnya.
+//   Pengambilalihan kunci basi tidak menghapus begitu saja: kunci dipindah (rename) ke nama
+//   unik, lalu dipastikan inode dan isinya sama dengan yang tadi dinilai basi; bila ternyata
+//   kunci segar milik orang lain, dikembalikan (link tanpa menimpa). Kunci yang bukan berkas
+//   biasa (symlink) diperlakukan basi: yang dihapus tautannya, tidak pernah targetnya.
+//   Pemilik kunci yang pid-nya didaur ulang oleh proses lain hanya dianggap basi lewat umur
+//   (default 60 detik). Tepat sebelum dan sesudah rename LEDGER.json, kunci harus masih
+//   milik kita dan entri kita harus ada di berkas; bila tidak, hasilnya LedgerError, tidak
+//   pernah {appended:true} untuk entri yang hilang.
+//   Sisa balapan yang diketahui (jendela beberapa syscall, butuh banyak proses bersamaan di
+//   folder yang sama): pengambilalihan kunci basi yang berlapis dengan pengembalian kunci
+//   segar, dan penulis tanpa kunci. Tanpa dependensi tidak ada kunci lintas-proses di atas
+//   sistem berkas biasa yang menutupnya sepenuhnya.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -207,34 +220,85 @@ function writeFail(err) {
   return new LedgerError(`LEDGER.json tidak bisa ditulis: ${why}`);
 }
 
+function positive(name, v, min) {
+  if (v === undefined) return;
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min) {
+    throw new LedgerError(`opsi ${name} harus angka terhingga >= ${min}`);
+  }
+}
+
+function lockOptions(o) {
+  positive('lockTimeoutMs', o.lockTimeoutMs, 1);
+  positive('lockStaleMs', o.lockStaleMs, 1000); // 0 akan meniadakan saling-eksklusi
+  return { staleMs: o.lockStaleMs ?? 60_000, timeoutMs: o.lockTimeoutMs ?? 3000 };
+}
+
+/** Pindahkan kunci yang dinilai basi ke nama unik dan pastikan itu memang yang tadi dilihat. */
+function takeOver(lockPath, seen, token) {
+  const stalePath = `${lockPath}.${token}.stale`;
+  try {
+    try {
+      fs.renameSync(lockPath, stalePath);
+    } catch (err) {
+      if (err.code === 'ENOENT') return;
+      throw writeFail(err);
+    }
+    let moved;
+    try { moved = fs.lstatSync(stalePath); } catch { return; }
+    let same = moved.ino === seen.ino && moved.dev === seen.dev && moved.isFile() === seen.isFile;
+    if (same && seen.text !== null) {
+      try { same = fs.readFileSync(stalePath, 'utf8') === seen.text; } catch { same = false; }
+    }
+    if (!same && moved.isFile()) {
+      // Yang terambil ternyata kunci segar orang lain: kembalikan tanpa menimpa.
+      try { fs.linkSync(stalePath, lockPath); } catch { /* sudah ada kunci baru; pemilik lama akan melihatnya hilang */ }
+    }
+  } finally {
+    try { fs.unlinkSync(stalePath); } catch { /* sudah hilang */ }
+  }
+}
+
 function acquireLock(dir, o) {
+  const { staleMs, timeoutMs } = lockOptions(o);
   const lockPath = path.join(dir, LOCK_FILE);
   const token = crypto.randomBytes(8).toString('hex');
-  const staleMs = o.lockStaleMs ?? 60_000;
-  const deadline = Date.now() + (o.lockTimeoutMs ?? 3000);
-  for (;;) {
+  const deadline = Date.now() + timeoutMs;
+  for (let attempt = 0; ; attempt++) {
+    // Setiap jalur yang mengulang melewati pemeriksaan tenggat ini.
+    if (attempt > 0 && Date.now() >= deadline) {
+      throw new LedgerError('LEDGER.json sedang ditulis proses lain (berkas kunci LEDGER.json.lock ada); tunggu lalu jalankan ulang');
+    }
     let fd;
     try {
-      fd = fs.openSync(lockPath, 'wx', 0o644);
+      fd = fs.openSync(lockPath, 'wx', 0o644); // O_EXCL: tidak pernah mengikuti symlink
     } catch (err) {
       if (err.code !== 'EEXIST') throw writeFail(err);
-      // Kunci sudah ada: basi (pemilik mati / terlalu tua) atau masih dipakai.
-      let stale = false;
-      try {
-        const age = Date.now() - fs.statSync(lockPath).mtimeMs;
-        let pid = null;
-        try { pid = JSON.parse(fs.readFileSync(lockPath, 'utf8')).pid; } catch { /* isi rusak: hanya umur yang menentukan */ }
-        stale = age > staleMs || (pid !== null && !pidAlive(pid));
-      } catch (e2) {
+      let st;
+      try { st = fs.lstatSync(lockPath); } catch (e2) {
         if (e2.code === 'ENOENT') continue; // baru dilepas, coba lagi
         throw writeFail(e2);
       }
-      if (stale) {
-        try { fs.unlinkSync(lockPath); } catch (e3) { if (e3.code !== 'ENOENT') throw writeFail(e3); }
-        continue;
+      if (st.isDirectory() || !(st.isFile() || st.isSymbolicLink())) {
+        throw new LedgerError('LEDGER.json.lock bukan berkas biasa; hapus dengan tangan setelah memastikan tidak ada proses review yang berjalan');
       }
-      if (Date.now() >= deadline) {
-        throw new LedgerError('LEDGER.json sedang ditulis proses lain (berkas kunci LEDGER.json.lock ada); tunggu lalu jalankan ulang');
+      let text = null;
+      let stale;
+      if (st.isSymbolicLink()) {
+        stale = true; // kunci kita selalu berkas biasa
+      } else {
+        let pid = null;
+        try {
+          text = fs.readFileSync(lockPath, 'utf8');
+          pid = JSON.parse(text).pid;
+        } catch (e3) {
+          if (e3.code === 'ENOENT') continue;
+          /* isi rusak: hanya umur yang menentukan */
+        }
+        stale = Date.now() - st.mtimeMs > staleMs || (pid !== null && !pidAlive(pid));
+      }
+      if (stale) {
+        takeOver(lockPath, { ino: st.ino, dev: st.dev, isFile: st.isFile(), text }, token);
+        continue;
       }
       sleep(25);
       continue;
@@ -249,6 +313,14 @@ function acquireLock(dir, o) {
       if (fd !== undefined) fs.closeSync(fd);
     }
     return { lockPath, token };
+  }
+}
+
+function holdsLock({ lockPath, token }) {
+  try {
+    return JSON.parse(fs.readFileSync(lockPath, 'utf8')).token === token;
+  } catch {
+    return false;
   }
 }
 
@@ -285,8 +357,8 @@ function checkFields(fields) {
  * Tambah satu entri (kontrak: rencana v1.22 Task 6; catatan penulisan di atas berkas).
  * `fields` hanya divalidasi minimal: episode string tidak kosong, video.sha256 64 hex,
  * tidak memuat kunci yang diisi ledger, dan seluruhnya bisa di-canonicalJson.
- * Opsi: now; lockTimeoutMs; lockStaleMs; beforeRename (pengait uji: dipanggil dengan path berkas
- * sementara setelah ditulis dan sebelum rename).
+ * Opsi: now; lockTimeoutMs (>= 1); lockStaleMs (>= 1000); beforeRename dan afterRename (pengait
+ * uji: path berkas sementara sebelum rename, path LEDGER.json sesudahnya).
  */
 export function appendEntry(dir, fields, o = {}) {
   let st;
@@ -330,14 +402,24 @@ export function appendEntry(dir, fields, o = {}) {
         fs.closeSync(fd);
       }
       if (o.beforeRename) o.beforeRename(tmp);
+      if (!holdsLock(lock)) {
+        throw new LedgerError('kunci LEDGER.json.lock hilang atau diambil proses lain; tidak ditulis, jalankan ulang');
+      }
       // Baca ulang tepat sebelum rename: berubah sejak dibaca di atas → jangan menimpa.
       if (readText(file) !== before) {
         throw new LedgerError('LEDGER.json berubah saat sedang ditulis (ada penulis lain); tidak ditimpa, jalankan ulang');
       }
       fs.renameSync(tmp, file);
       tmp = null;
+      if (o.afterRename) o.afterRename(file);
     } catch (err) {
       throw writeFail(err);
+    }
+    // Entri yang dikabarkan berhasil harus benar-benar ada di berkas dan kunci masih milik kita.
+    const after = readText(file);
+    const written = after === null ? [] : parseLedger(after, file);
+    if (written[entry.seq - 1]?.hash !== entry.hash || !holdsLock(lock)) {
+      throw new LedgerError('entri baru hilang akibat balapan dengan penulis lain; jalankan ulang');
     }
     fsyncDir(dir);
     return { appended: true, entry: structuredClone(entry) };
