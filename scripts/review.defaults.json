@@ -1,4 +1,5 @@
 {
+  "g0": { "maxBlackShare": 0.5, "fpsTolerance": 0.5 },
   "g2": { "maxFreeze": 0.8 },
   "g3": { "holdMin": 0.6, "holdMax": 1.4, "lastChapterShareMax": 0.25 },
   "g6": {
