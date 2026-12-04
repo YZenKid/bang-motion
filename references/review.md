@@ -56,13 +56,14 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | A3 | suara pertama | ≤ 0,5 dtk | fail |
 | A4 | lubang senyap tak disengaja | ≤ 1,5 dtk | fail |
 | A5 | ekor suara: fade ≤ 2,5 dtk, jatuh ≤ 6 LU (penurunan diukur dari P90 loudness momentary − 2 LU) | lihat kiri | fail |
-| L1 | `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` di halaman | nol temuan | **warn** (sebelumnya fail) |
+| L1 | `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` di halaman | nol temuan | **fail** (v1.22; warn di v1.21) |
 | L3 | keseragaman timing: porsi tween dengan pasangan (durasi, ease) terbanyak | ≤ 60% | warn |
 
 Yang berubah dari nilai awal: `g6.minWindowShare`, `severity.G8` dan `severity.L1` (kalibrasi
 Task 7), lalu pada putaran konvergensi `severity.G2` → warn, `g0.pixTh` 0,05, porsi bab G3 hanya
 untuk bab eksplisit, dan trek senyap → NA. Alasannya di bagian (c), "Putaran konvergensi".
 v1.22 menambah `g6.minStillChapters` dan pemangkasan end hold di G6 (catatan di bawah).
+v1.22 juga mengembalikan `severity.L1` ke `fail` setelah ketujuh starter dibersihkan ("Starter v1.22").
 
 **G6 v1.22 — ekor end hold dan aturan dua bab.** Tinjauan akhir v1.21 menemukan cacat: end hold
 1 dtk yang sengaja diminta G3 membuat 2 dtk terakhir adegan penutup terbaca sebagai bab sendiri
@@ -204,12 +205,15 @@ opener kerangka (CV 0,04, hanya napas) dan opener `?demo=1` (CV 0,19: pintu teks
 1,7 dtk dengan tempo sama — rata, temuan masuk akal). Keduanya juga sudah ditangkap G6. Karena
 tidak terpisah, G8 menjadi peringatan, bukan gagal.
 
-**L1 — severity → `warn`.** Ketujuh starter masih gagal L1 pada kode sungguhan: semua punya
-`var to = setTimeout(res, 4000)` (cadangan bila klip tidak termuat) dan starter-opener.html
-memakai `Math.random` (posisi debu ditabur sekali saat setup, baris 223–224). Keduanya tidak
-membuat render tak deterministik dalam praktik, tetapi L1 memang mendeteksinya. **Tindak lanjut
-terpisah (bukan rencana ini):** bersihkan starter — PRNG berbenih untuk debu, hapus timeout
-cadangan pemuatan klip — lalu kembalikan L1 ke `fail`.
+**L1 — severity → `warn` (v1.21), kembali `fail` (v1.22).** Di v1.21 ketujuh starter gagal L1 pada
+kode sungguhan: semua punya `var to = setTimeout(res, 4000)` (cadangan bila klip tidak termuat) dan
+starter-opener.html memakai `Math.random` (posisi debu ditabur sekali saat setup). Keduanya tidak
+membuat render tak deterministik dalam praktik, tetapi L1 memang mendeteksinya, jadi severity
+diturunkan sementara. **v1.22 membersihkan starter** (lihat "Starter v1.22" di bawah): debu dari
+PRNG berbenih konstanta (`mulberry32(DUST_SEED)`), `seekClips` selesai pada `seeked`/`error` atau
+klip tanpa sumber dengan cadangan terbatas 240 frame `requestAnimationFrame` (bukan jam dinding).
+Ketujuh starter kini L1 PASS dengan severity `fail` (`tests/review/starters.test.mjs`), sehingga
+`severity.L1` kembali **`fail`**.
 
 **Gerbang lain (tidak dikalibrasi di rencana ini, dicatat jujur):**
 - G2 (freeze > 0,8 dtk) melewati ambang di hampir semua video bersuara, termasuk oltify (3,0) dan
@@ -282,6 +286,48 @@ lulus normal (lihat kekhawatiran di laporan Task 7). `node --test tests/review/`
 deteksi tetap memakai severity `fail` (`tests/review/gates-html.test.mjs` untuk L1,
 `tests/review/motion.test.mjs` untuk G8): tanpa itu enam uji yang menegaskan `FAIL` akan membaca
 `WARN` dari default baru. Uji "severity warn → WARN" yang sudah ada tetap menguji jalur warn.
+
+## Starter v1.22 (ketujuh starter dibersihkan)
+
+Kontrak starter sejak v1.22: `const HOLD = 1.0`, `END = DUR|DURATION − HOLD`; `OPENER.seek(t)` dan
+`OPENER.seekFrame(t)` menjepit `t` ke `END` (konten, kamera, loop `repeat:-1`, klip lewat
+`clipTime(c, min(t, END))`). Pemutaran langsung ditahan di `END` lewat ticker GSAP lalu loop dengan
+`gsap.delayedCall(HOLD, …)`. Catatan: `onComplete` lama tidak pernah terpanggil di keenam explainer
+karena tween `repeat:-1` membuat `tl.duration()` ≈ 1e10 (diukur di browser), jadi loop lama mati;
+penahanan di ticker juga memperbaikinya. `?demo=1` di opener ditahan di ujung timeline demo sendiri.
+Debu opener: `mulberry32(DUST_SEED)`. `seekClips`: tanpa timer; selesai pada `seeked`/`error`, langsung
+bila `v.error` atau `NETWORK_NO_SOURCE`, cadangan 240 frame rAF.
+
+Dua perbaikan starter dipaksa gerbang (cacat starter, bukan derau gerbang; ambang tidak diubah):
+- `starter-explainer.html` G3 **FAIL hold 2,0 dtk**: setelah `home()` selesai 19,4 dtk dan noteA 19,9 dtk
+  hanya ada ujung ayunan float yang lambat sampai END 21,0; freezedetect menggabungkannya ke hold.
+  Diperbaiki dengan napas kamera kolase 19,4 → DUR (pola `breath()` explainer lain) → hold 1,0.
+- `starter-opener.html` G6 **FAIL 0/1 (0%)** dengan dorongan `camZ` 13,2 → 12,0 (`sine.inOut`): terlalu
+  pelan untuk terbaca berarah (< 0,03 log-skala per detik). Uji 960×540: 11,0 `power2.inOut` → 23%,
+  10,0 → 42%. Dipakai 11,0 (paling kecil yang lulus); render 1080p → 19%. Dorongan ini placeholder
+  untuk diganti konsep (komentar di berkas).
+
+Render 1920×1080, 30 fps, berurutan; review `node scripts/review.mjs <mp4> --html assets/<f>`:
+
+| Starter | G0 | G2 | G3 | G6 | G8 | L1 | L3 | exit |
+|---|---|---|---|---|---|---|---|---|
+| opener (8 dtk) | PASS | PASS | PASS hold 1,0 | PASS 1/1 (19%) | PASS 0,39 | PASS | PASS 16% | 0 |
+| explainer (22 dtk) | PASS | WARN 1,8 di 13,0 | PASS hold 1,0 | PASS 2/2 (98, 63%) | PASS 0,98 | PASS | PASS 8% | 0 |
+| explainer-kartun (18 dtk) | PASS | PASS 0,3 | PASS hold 1,0 | PASS 2/2 (50, 52%) | PASS 1,00 | PASS | PASS 17% | 0 |
+| explainer-jurnalisme (18 dtk) | PASS | PASS 0,5 | PASS hold 1,0 | PASS 2/2 (43, 61%) | PASS 0,91 | PASS | PASS 17% | 0 |
+| explainer-katalog (18 dtk) | PASS | PASS 0,5 | PASS hold 1,0 | PASS 2/2 (52, 55%) | PASS 0,92 | PASS | PASS 14% | 0 |
+| explainer-panggung (12 dtk) | PASS | WARN 0,83 di 5,0 | PASS hold 1,0 | PASS 1/1 (45%) | PASS 1,30 | PASS | PASS 13% | 0 |
+| explainer-sketsa (18 dtk) | PASS | PASS 0,3 | PASS hold 1,0 | PASS 2/2 (39, 52%) | PASS 0,82 | PASS | PASS 17% | 0 |
+
+Lama (ef59fdb) vs baru, SSIM pada t = 1, tengah, END − 0,5: t = 1 dan tengah **1,000000** di keenam
+explainer. END − 0,5: explainer 0,982 (napas baru setelah 19,4 dtk, perubahan sah), kartun 0,997,
+jurnalisme 0,999, katalog 0,999, panggung 0,9996, sketsa **0,989**. Sketsa di bawah 0,99 bukan
+perbedaan kode: transform kamera DOM lama dan baru identik angka per angka di setiap t < END
+(diukur di browser), seek langsung ke 16,5 dtk menghasilkan tangkapan identik (SSIM 1,000000), dan
+render ulang berkas LAMA yang sama memberi SSIM 0,977 di frame 90 — jitter raster Chromium saat zoom
+bergantung riwayat render berurutan. Opener (debu dari PRNG baru + dorongan) dinilai mata dari
+contact sheet: komposisi sama, bintang ornamen bergeser keluar dan membesar pelan, tidak ada
+lompatan — dorongan diterima sebagai placeholder sederhana.
 
 ## Catatan render
 

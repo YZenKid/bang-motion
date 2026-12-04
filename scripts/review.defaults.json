@@ -31,7 +31,7 @@
     "A3": "fail",
     "A4": "fail",
     "A5": "fail",
-    "L1": "warn",
+    "L1": "fail",
     "L3": "warn"
   }
 }

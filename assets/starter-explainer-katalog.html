@@ -84,6 +84,7 @@ BARIS KETIK 2</pre><span class="stamp" id="stA">STEMPEL</span></div>
 <script>
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const W=1920,H=1080,DUR=18;
+const HOLD=1.0,END=DUR-HOLD;   // tahan frame akhir HOLD dtk (G3): konten, kamera, loop repeat:-1 dan klip berhenti di END
 function fit(){const s=Math.min(innerWidth/W,innerHeight/H);$('#stage').style.transform=`translate(-50%,-50%) scale(${s})`;}
 addEventListener('resize',fit);fit();
 
@@ -156,10 +157,13 @@ tl.to({},{duration:.01},DUR);
 
 /* ---------- kontrol: autoplay + loop tanpa player; ?debug=1 panel; ?clean=1 export ---------- */
 const q=new URLSearchParams(location.search),vo=$('#vo'),hasVO=!!vo.getAttribute('src');let audioOn=false;
-function start(){tl.play(0);if(hasVO){vo.currentTime=0;vo.play().then(()=>audioOn=true).catch(()=>{});}}
-tl.eventCallback('onComplete',()=>start());
+function start(){if(holdCall){holdCall.kill();holdCall=null;}tl.play(0);if(hasVO){vo.currentTime=0;vo.play().then(()=>audioOn=true).catch(()=>{});}}
+/* tahan di END selama HOLD dtk lalu loop. onComplete tidak dipakai: tween repeat:-1 membuat durasi timeline tak hingga.
+   Jepit di ticker + gsap.delayedCall (jam GSAP), tanpa timer atau jam dinding (L1). */
+let holdCall=null;
+gsap.ticker.add(()=>{if(tl.paused()||tl.time()<END)return;tl.pause(END,false);if(holdCall)holdCall.kill();holdCall=gsap.delayedCall(HOLD,start);});
 gsap.ticker.add(()=>{if(!audioOn||tl.paused())return;if(Math.abs(vo.currentTime-tl.time())>.12)vo.currentTime=tl.time();});
-window.OPENER={W,H,DURATION:DUR,tl,ready:false,seek(t){tl.pause(t,false);applyCam();if(gsap.ticker.tick)gsap.ticker.tick();}   /* pause(t,false): callback onUpdate ikut jalan saat scrub/snapshot */,play:start};
+window.OPENER={W,H,DURATION:DUR,tl,ready:false,seek(t){t=Math.min(t,END);tl.pause(t,false);applyCam();if(gsap.ticker.tick)gsap.ticker.tick();}   /* pause(t,false): callback onUpdate ikut jalan saat scrub/snapshot */,play:start};
 /* ================= FOOTAGE — layer video yang terikat timeline (seperti footage di After Effects) =================
    Markup : <div class="clipbox"><video class="clip" src="assets/klip.mp4" muted playsinline preload="auto"></video></div>
    Pasang : const k = clip($('#v1'), {at:4, in:1.5, out:6, rate:1, hold:false});
@@ -180,17 +184,24 @@ function syncClips(t, playing){ for (var i = 0; i < CLIPS.length; i++){ var c = 
   if (playing) { if (v.playbackRate !== c.rate) v.playbackRate = c.rate; if (v.paused) v.play().catch(function(){});
     if (Math.abs(v.currentTime - vt) > .2) v.currentTime = vt; }
   else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - vt) > 1/90) v.currentTime = vt; } } }
+/* selesai pada 'seeked' ATAU 'error'; klip rusak/tanpa sumber langsung selesai; cadangan dihitung dalam
+   frame rAF (bukan jam dinding) supaya klip hilang/offline tidak menggantung ekspor. Tanpa timer atau jam dinding (L1). */
+var CLIP_GUARD_FRAMES = 240;
 function seekClips(t){ return Promise.all(CLIPS.map(function(c){ return new Promise(function(res){
   var v = c.el, vt = clipTime(c, t); try { v.pause(); } catch(e) {}
   if (vt === null) return res();
-  var fin = function(){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); };
+  var done = false, n = 0;
+  var dead = function(){ return !!v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE; };
+  var fin = function(){ if (done) return; done = true; v.removeEventListener('seeked', fin); v.removeEventListener('error', fin);
+    requestAnimationFrame(function(){ requestAnimationFrame(res); }); };
+  if (dead()) return fin();
   if (Math.abs(v.currentTime - vt) < 1/240 && v.readyState >= 2) return fin();
-  var to = setTimeout(res, 4000);
-  v.addEventListener('seeked', function h(){ v.removeEventListener('seeked', h); clearTimeout(to); fin(); });
+  v.addEventListener('seeked', fin); v.addEventListener('error', fin);
+  (function guard(){ if (done) return; if (dead() || ++n > CLIP_GUARD_FRAMES) return fin(); requestAnimationFrame(guard); })();
   v.currentTime = vt; }); })); }
 gsap.ticker.add(function(){ if (CLIPS.length) syncClips(window.OPENER.tl.time(), !window.OPENER.tl.paused()); });
 window.OPENER.clipsReady = function(){ return CLIPS.every(function(c){ return c.el.readyState >= 2; }); };
-window.OPENER.seekFrame = function(t){ window.OPENER.seek(t); return seekClips(t); };   // ekspor/snap: tunggu frame klip
+window.OPENER.seekFrame = function(t){ t = Math.min(t, END); window.OPENER.seek(t); return seekClips(t); };   // ekspor/snap: tunggu frame klip; t >= END ditahan di END
 addEventListener('keydown',e=>{if(/^[rR]$/.test(e.key))start();if(e.code==='Space'){e.preventDefault();tl.paused()?tl.play():tl.pause();}});
 if(q.has('debug')){const dbg=$('#dbg');dbg.style.display='flex';const sc=$('#dScrub'),ck=$('#dClock');let drag=false;
   gsap.ticker.add(()=>{if(!drag)sc.value=String(tl.time()/DUR*1000);ck.textContent=tl.time().toFixed(2)+'s';$('#dPlay').textContent=tl.paused()?'Play':'Pause';});

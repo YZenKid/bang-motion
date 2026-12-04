@@ -74,6 +74,7 @@ html,body{margin:0;height:100%;background:#0a0f1e;overflow:hidden}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script>
 const W=1920,H=1080,DUR=22;
+const HOLD=1.0,END=DUR-HOLD;   // tahan frame akhir HOLD dtk (G3): konten, kamera, loop repeat:-1 dan klip berhenti di END
 const $=s=>document.querySelector(s), NS='http://www.w3.org/2000/svg';
 function S(tag,attrs={},parent){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
 const T=(txt,x,y,attrs,parent)=>{const e=S('text',{x,y,...attrs},parent);e.textContent=txt;return e;};
@@ -151,6 +152,7 @@ tl.set(C,{x:520,y:480,z:1.9,onUpdate:applyCam},15.3);
 fly(15.4,'#cutA',{from:'left'});
 look(16.6,1400,520,1.7,1.4);fly(16.9,'#cutB',{from:'right'});
 home(18.2,1.2);
+tl.to(C,{z:1.03,duration:DUR-19.4,ease:'sine.inOut',onUpdate:applyCam},19.4);   // napas setelah zoom out: masih bergerak saat END, jadi ekor diam = HOLD saja (G3)
 tl.fromTo('#noteA',{opacity:0,y:20},{opacity:1,y:0,duration:.4},19.5);   // teks setelah zoom out SELESAI
 tl.to({},{duration:.01},DUR);
 
@@ -163,14 +165,17 @@ function render(){const t=tl.time(),d=D(t);
   const rot=(d/18)*57.3;wheels.forEach(w=>{if(!w.__b)w.__b=w.getAttribute('transform');w.setAttribute('transform',`${w.__b} rotate(${rot%360})`);});
   const [z,cx,cy]=camAt(t);$('#sideCam').setAttribute('transform',`translate(960 540) scale(${z*(1+Math.sin(t*.9)*.006)}) translate(${-cx} ${-cy})`);
   renderMap(t);}
+/* tahan di END selama HOLD dtk lalu loop. onComplete tidak dipakai: tween repeat:-1 membuat durasi timeline tak hingga.
+   Jepit di ticker + gsap.delayedCall (jam GSAP), tanpa timer atau jam dinding (L1). */
+let holdCall=null;
+gsap.ticker.add(()=>{if(tl.paused()||tl.time()<END)return;tl.pause(END,false);if(holdCall)holdCall.kill();holdCall=gsap.delayedCall(HOLD,start);});
 gsap.ticker.add(render);
 
 /* ---------- kontrol: autoplay + loop, tanpa player. ?debug=1 = panel scrub, ?clean=1 = untuk export (tidak autoplay) ---------- */
 const q=new URLSearchParams(location.search),vo=$('#vo'),hasVO=!!vo.getAttribute('src');let audioOn=false;
-function start(){tl.play(0);if(hasVO){vo.currentTime=0;vo.play().then(()=>audioOn=true).catch(()=>{});}}
-tl.eventCallback('onComplete',()=>start());                 // loop
+function start(){if(holdCall){holdCall.kill();holdCall=null;}tl.play(0);if(hasVO){vo.currentTime=0;vo.play().then(()=>audioOn=true).catch(()=>{});}}
 gsap.ticker.add(()=>{if(!audioOn||tl.paused())return;if(Math.abs(vo.currentTime-tl.time())>.12)vo.currentTime=tl.time();});
-window.OPENER={W,H,DURATION:DUR,tl,ready:false,seek(t){tl.pause(t,false);applyCam();render();},play:start};
+window.OPENER={W,H,DURATION:DUR,tl,ready:false,seek(t){t=Math.min(t,END);tl.pause(t,false);applyCam();render();},play:start};
 /* ================= FOOTAGE — layer video yang terikat timeline (seperti footage di After Effects) =================
    Markup : <div class="clipbox"><video class="clip" src="assets/klip.mp4" muted playsinline preload="auto"></video></div>
    Pasang : const k = clip($('#v1'), {at:4, in:1.5, out:6, rate:1, hold:false});
@@ -191,17 +196,24 @@ function syncClips(t, playing){ for (var i = 0; i < CLIPS.length; i++){ var c = 
   if (playing) { if (v.playbackRate !== c.rate) v.playbackRate = c.rate; if (v.paused) v.play().catch(function(){});
     if (Math.abs(v.currentTime - vt) > .2) v.currentTime = vt; }
   else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - vt) > 1/90) v.currentTime = vt; } } }
+/* selesai pada 'seeked' ATAU 'error'; klip rusak/tanpa sumber langsung selesai; cadangan dihitung dalam
+   frame rAF (bukan jam dinding) supaya klip hilang/offline tidak menggantung ekspor. Tanpa timer atau jam dinding (L1). */
+var CLIP_GUARD_FRAMES = 240;
 function seekClips(t){ return Promise.all(CLIPS.map(function(c){ return new Promise(function(res){
   var v = c.el, vt = clipTime(c, t); try { v.pause(); } catch(e) {}
   if (vt === null) return res();
-  var fin = function(){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); };
+  var done = false, n = 0;
+  var dead = function(){ return !!v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE; };
+  var fin = function(){ if (done) return; done = true; v.removeEventListener('seeked', fin); v.removeEventListener('error', fin);
+    requestAnimationFrame(function(){ requestAnimationFrame(res); }); };
+  if (dead()) return fin();
   if (Math.abs(v.currentTime - vt) < 1/240 && v.readyState >= 2) return fin();
-  var to = setTimeout(res, 4000);
-  v.addEventListener('seeked', function h(){ v.removeEventListener('seeked', h); clearTimeout(to); fin(); });
+  v.addEventListener('seeked', fin); v.addEventListener('error', fin);
+  (function guard(){ if (done) return; if (dead() || ++n > CLIP_GUARD_FRAMES) return fin(); requestAnimationFrame(guard); })();
   v.currentTime = vt; }); })); }
 gsap.ticker.add(function(){ if (CLIPS.length) syncClips(window.OPENER.tl.time(), !window.OPENER.tl.paused()); });
 window.OPENER.clipsReady = function(){ return CLIPS.every(function(c){ return c.el.readyState >= 2; }); };
-window.OPENER.seekFrame = function(t){ window.OPENER.seek(t); return seekClips(t); };   // ekspor/snap: tunggu frame klip
+window.OPENER.seekFrame = function(t){ t = Math.min(t, END); window.OPENER.seek(t); return seekClips(t); };   // ekspor/snap: tunggu frame klip; t >= END ditahan di END
 addEventListener('keydown',e=>{if(/^[rR]$/.test(e.key))start();if(e.code==='Space'){e.preventDefault();tl.paused()?tl.play():tl.pause();}});
 if(q.has('debug')){const dbg=$('#dbg');dbg.style.display='flex';const sc=$('#dScrub'),ck=$('#dClock');let drag=false;
   gsap.ticker.add(()=>{if(!drag)sc.value=String(tl.time()/DUR*1000);ck.textContent=tl.time().toFixed(2)+'s';$('#dPlay').textContent=tl.paused()?'Play':'Pause';});

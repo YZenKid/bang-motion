@@ -218,10 +218,14 @@ const camera=new THREE.PerspectiveCamera(50,W/H,.1,400);
 const S={ grid:.3, dust:.5, stars:0, camX:0,camY:0,camZ:16,camRoll:0,
           bloom:.85, shake:0, heroO:0,heroS:1,heroX:0,heroY:0,heroZ:6 };
 
-/* debu: kelip via sinus per-seed — bukan random per frame */
-{const N=1200,pos=new Float32Array(N*3),seed=new Float32Array(N);
- for(let i=0;i<N;i++){pos[i*3]=(Math.random()-.5)*90;pos[i*3+1]=(Math.random()-.5)*52;
-   pos[i*3+2]=-Math.random()*60+8;seed[i]=Math.random()*6.283;}
+/* debu: kelip via sinus per-seed — bukan random per frame. Posisi & seed dari PRNG BERBENIH konstanta:
+   setiap muat/render menghasilkan debu yang sama (L1). Ganti DUST_SEED untuk sebaran lain. */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const DUST_SEED=0x5EED;
+{const N=1200,pos=new Float32Array(N*3),seed=new Float32Array(N),rnd=mulberry32(DUST_SEED);
+ for(let i=0;i<N;i++){pos[i*3]=(rnd()-.5)*90;pos[i*3+1]=(rnd()-.5)*52;
+   pos[i*3+2]=-rnd()*60+8;seed[i]=rnd()*6.283;}
  const g=new THREE.BufferGeometry();
  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
  g.setAttribute('aSeed',new THREE.BufferAttribute(seed,1));
@@ -297,6 +301,7 @@ function render(t){ // t = tl.time(); TIDAK ADA jam lain di file ini
 /* ============ TIMELINE — satu-satunya tempat waktu ditulis ============ */
 const Q=new URLSearchParams(location.search);
 const DURATION=8.0;                       // GANTI: dari rundown konsep
+const HOLD=1.0,END=DURATION-HOLD;         // tahan frame akhir HOLD dtk (G3): konten & kamera berhenti di END
 const tl=gsap.timeline({paused:true});
 const rig=$('#world'), leak=$('#leak');
 
@@ -360,6 +365,10 @@ const popDot=(el,at)=>tl.fromTo(el,{opacity:0,yPercent:60},{opacity:1,yPercent:0
 tl.set('#paper',{autoAlpha:0},0); tl.set(['#gl','.vignette','.bgfx'],{opacity:1},0);
 tl.set(S,{grid:.25,dust:.6,stars:.85,heroO:0,camZ:13.2,camRoll:0,bloom:.85},0);
 breathe(0,DURATION);
+/* PLACEHOLDER — ganti dengan gerak kamera dari KONSEP. Kamera yang hanya napas dianggap slop (G6),
+   jadi starter memberi satu dorongan maju pelan dan sederhana sepanjang konten (camZ 13,2 → 11,0, 0 → END).
+   Catatan ukur: 13,2 → 12,0 (sine) terlalu pelan untuk terbaca berarah oleh G6 (0% jendela); 11,0 → 23%. */
+tl.to(S,{camZ:11.0,duration:END,ease:'power2.inOut'},0);
 
 /* ================= RUNDOWN — tulis adegan dari KONSEP di sini =================
    Tidak ada adegan contoh supaya tidak ada kerangka yang bisa ditiru. Bentuk panggilannya:
@@ -392,28 +401,35 @@ addEventListener('resize',fit); fit();
 
 const clock=$('#clock'),scrub=$('#scrub'),btn=$('#btn-play');
 let scrubbing=false;
-(function frame(){ const t=tl.time(); render(t);
+/* tahan di END selama HOLD dtk lalu loop (jam GSAP, tanpa timer atau jam dinding — L1).
+   ?demo=1 (katalog pintu, lebih panjang dari DURATION) ditahan di ujung timeline-nya sendiri. */
+let holdCall=null;
+const LIVE_END=Q.has('demo')?tl.duration():END;
+const unhold=()=>{if(holdCall){holdCall.kill();holdCall=null;}};
+const holdEnd=()=>{if(tl.paused()||tl.time()<LIVE_END)return;tl.pause(LIVE_END);unhold();
+  holdCall=gsap.delayedCall(HOLD,()=>{holdCall=null;tl.play(0);});};
+(function frame(){ holdEnd(); const t=tl.time(); render(t);
   clock.textContent=t.toFixed(2)+'s';
   if(!scrubbing)scrub.value=String(t/DURATION*1000);
   requestAnimationFrame(frame); })();
 
-const toggle=()=>{ if(tl.paused()||tl.progress()>=1){
-    if(tl.progress()>=1)tl.progress(0); tl.play(); btn.textContent='Pause';}
+const toggle=()=>{ unhold(); if(tl.paused()||tl.time()>=LIVE_END){
+    if(tl.time()>=LIVE_END)tl.time(0); tl.play(); btn.textContent='Pause';}
   else{tl.pause();btn.textContent='Play';} };
 btn.onclick=toggle;
-$('#btn-restart').onclick=()=>{tl.pause(0);tl.play();btn.textContent='Pause';};
-scrub.addEventListener('pointerdown',()=>{scrubbing=true;tl.pause();btn.textContent='Play';});
+$('#btn-restart').onclick=()=>{unhold();tl.pause(0);tl.play();btn.textContent='Pause';};
+scrub.addEventListener('pointerdown',()=>{scrubbing=true;unhold();tl.pause();btn.textContent='Play';});
 addEventListener('pointerup',()=>scrubbing=false);
 scrub.addEventListener('input',()=>{tl.pause();tl.time(scrub.value/1000*DURATION);});
 addEventListener('keydown',e=>{ if(e.code==='Space'){e.preventDefault();toggle();}
-  if(/^[rR]$/.test(e.key)){tl.pause(0);tl.play();}
+  if(/^[rR]$/.test(e.key)){unhold();tl.pause(0);tl.play();}
   if(/^[hH]$/.test(e.key))$('#ui').classList.toggle('on'); });
 if(Q.has('debug'))$('#ui').classList.add('on');            // default: TANPA player
-tl.eventCallback('onComplete',()=>{tl.play(0);});           // default: loop
+// default: loop — lewat holdEnd() di frame loop (tahan HOLD dtk di END, lalu mulai lagi)
 
 /* split diukur SETELAH font termuat — fallback memberi lebar salah */
 /* seek sinkron: paksa GSAP menulis gaya + gambar kanvas sekarang (rAF bisa dithrottle) */
-const seek=t=>{tl.pause();tl.time(t,false);if(gsap.ticker.tick)gsap.ticker.tick();render(t);};
+const seek=t=>{t=Math.min(t,END);tl.pause();tl.time(t,false);if(gsap.ticker.tick)gsap.ticker.tick();render(t);};
 window.OPENER={W,H,tl,DURATION,seek,ready:false};   // dipakai konsol & skrip export
 /* ================= FOOTAGE — layer video yang terikat timeline (seperti footage di After Effects) =================
    Markup : <div class="clipbox"><video class="clip" src="assets/klip.mp4" muted playsinline preload="auto"></video></div>
@@ -435,17 +451,24 @@ function syncClips(t, playing){ for (var i = 0; i < CLIPS.length; i++){ var c = 
   if (playing) { if (v.playbackRate !== c.rate) v.playbackRate = c.rate; if (v.paused) v.play().catch(function(){});
     if (Math.abs(v.currentTime - vt) > .2) v.currentTime = vt; }
   else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - vt) > 1/90) v.currentTime = vt; } } }
+/* selesai pada 'seeked' ATAU 'error'; klip rusak/tanpa sumber langsung selesai; cadangan dihitung dalam
+   frame rAF (bukan jam dinding) supaya klip hilang/offline tidak menggantung ekspor. Tanpa timer atau jam dinding (L1). */
+var CLIP_GUARD_FRAMES = 240;
 function seekClips(t){ return Promise.all(CLIPS.map(function(c){ return new Promise(function(res){
   var v = c.el, vt = clipTime(c, t); try { v.pause(); } catch(e) {}
   if (vt === null) return res();
-  var fin = function(){ requestAnimationFrame(function(){ requestAnimationFrame(res); }); };
+  var done = false, n = 0;
+  var dead = function(){ return !!v.error || v.networkState === HTMLMediaElement.NETWORK_NO_SOURCE; };
+  var fin = function(){ if (done) return; done = true; v.removeEventListener('seeked', fin); v.removeEventListener('error', fin);
+    requestAnimationFrame(function(){ requestAnimationFrame(res); }); };
+  if (dead()) return fin();
   if (Math.abs(v.currentTime - vt) < 1/240 && v.readyState >= 2) return fin();
-  var to = setTimeout(res, 4000);
-  v.addEventListener('seeked', function h(){ v.removeEventListener('seeked', h); clearTimeout(to); fin(); });
+  v.addEventListener('seeked', fin); v.addEventListener('error', fin);
+  (function guard(){ if (done) return; if (dead() || ++n > CLIP_GUARD_FRAMES) return fin(); requestAnimationFrame(guard); })();
   v.currentTime = vt; }); })); }
 gsap.ticker.add(function(){ if (CLIPS.length) syncClips(window.OPENER.tl.time(), !window.OPENER.tl.paused()); });
 window.OPENER.clipsReady = function(){ return CLIPS.every(function(c){ return c.el.readyState >= 2; }); };
-window.OPENER.seekFrame = function(t){ window.OPENER.seek(t); return seekClips(t); };   // ekspor/snap: tunggu frame klip
+window.OPENER.seekFrame = function(t){ t = Math.min(t, END); window.OPENER.seek(t); return seekClips(t); };   // ekspor/snap: tunggu frame klip; t >= END ditahan di END
 document.fonts.ready.then(()=>{window.OPENER.ready=true;if(!Q.has('clean'))tl.play(0);});   // autoplay; ?clean=1 (export) tidak autoplay
 </script>
 </body>
