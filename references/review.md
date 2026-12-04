@@ -39,7 +39,7 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | G6 | gerak kamera berarah per bab: jendela 1 dtk dianggap berarah bila geser searah ≥ 2% bingkai atau ≥ 0,03 log-skala dengan keterarahan ≥ 0,6; bab "bergerak" bila pangsa jendela berarah ≥ `minWindowShare` | `minWindowShare` **0,113** (sebelumnya 0,2); gagal bila bab diam ≥ 50% bab | fail |
 | G8 | ritme: koefisien variasi (std/mean) energi gerak per detik | CV ≥ 0,25 | **warn** (sebelumnya fail) |
 | A1 | loudness terintegrasi | −16…−12 LUFS | fail |
-| A2 | true peak | > 0 dBTP gagal; > −1 peringatan | fail |
+| A2 | true peak (`ebur128=peak=true`; alat mencetaknya dalam dBFS, skala yang sama dengan dBTP) | > 0 dBFS gagal; > −1 dBFS peringatan | fail |
 | A3 | suara pertama | ≤ 0,5 dtk | fail |
 | A4 | lubang senyap tak disengaja | ≤ 1,5 dtk | fail |
 | A5 | ekor suara: fade ≤ 2,5 dtk, jatuh ≤ 6 LU (penurunan diukur dari P90 loudness momentary − 2 LU) | lihat kiri | fail |
@@ -65,7 +65,7 @@ Keluaran HyperFrames/Remotion dari uji handoff (`scripts/handoff/test`) tidak te
 
 ### Tabel (berkas × gerbang × nilai × status), dengan default AKHIR
 
-| Berkas | Kel. | G0 | G2 | G3 | G6 (pangsa jendela berarah per bab) | G8 CV | A1 LUFS | A2 dBTP | A3 | A4 | A5 | L1 | L3 |
+| Berkas | Kel. | G0 | G2 | G3 | G6 (pangsa jendela berarah per bab) | G8 CV | A1 LUFS | A2 true peak (dBFS) | A3 | A4 | A5 | L1 | L3 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | ep02 | mono | PASS | FAIL 3,4 dtk | FAIL bab akhir 32% | FAIL 0/3 (1,1,1%) | PASS 2,70 | PASS −14,3 | WARN −0,5 | PASS | PASS | PASS 1,5 dtk/0,1 LU | – | – |
 | ep03 | mono | PASS | FAIL 4,0 | FAIL ekor tak diam, 42% | FAIL 0/4 (1,0,0,1%) | PASS 2,37 | PASS −14,5 | WARN −0,6 | PASS | PASS | PASS 1,4/0,5 | – | – |
@@ -98,6 +98,23 @@ bab 1). Titik tengah celah (0,0775 + 0,1493) / 2 = 0,1134 → `minWindowShare` *
 0,2 berada di tepi celah: oltify bab 3 (0,204) lolos hanya dengan selisih 0,004 dan oltify bab 1
 dihitung diam.
 
+Pada tingkat video, rentang `minWindowShare` yang memisahkan kedua kelompok adalah sekitar
+**0,01–0,199**. Batas bawah: di bawah ±0,01 sebagian besar bab episode monoton (kebanyakan bernilai ≤ 0,01) tidak lagi
+dihitung diam dan video monoton lolos. Batas atas: oltify punya tiga bab (0,149, 0,204, dan yang
+tertinggi sekitar 0,33); di atas ±0,2 dua dari tiga babnya dihitung diam dan video bervariasi itu
+gagal. Nilai lama 0,2 berada tepat di tepi atas rentang itu, sedangkan 0,113 dan 0,115 sama-sama
+jauh di dalamnya, sehingga selisih keduanya tidak berarti. Ini argumen yang lebih kuat daripada celah
+tingkat bab (0,0775–0,1493), yang hanya menunjukkan bab mana yang paling dekat dengan ambang.
+
+Dua batas kejujuran atas klaim "terpisah":
+- Pemisahan bergantung pada **memindahkan starter-opener `?demo=1` keluar dari kelompok bervariasi**.
+  Pemindahan itu dibenarkan oleh kodenya: di `assets/starter-opener.html` baris 362 kamera hanya
+  menjalankan `breathe(0, DURATION)`, yaitu napas dari detik 0 sampai akhir, persis pola yang
+  ingin ditangkap G6. Bila video itu tetap dihitung bervariasi, G6 tidak lagi terpisah penuh.
+- Korpus kecil dan mengelompok: keenam episode monoton berasal dari satu seri (RustJunior), dan empat
+  dari tujuh video bervariasi berasal dari satu keluarga (starter). Ambang ini dikalibrasi pada
+  korpus itu, bukan bukti untuk semua video.
+
 Kasus yang bertentangan dengan dugaan:
 - ep08 bab 2 (164–233 dtk) bernilai **0,69**. Ini bukan salah ukur: bab itu rekaman layar editor
   yang dimiringkan dan digeser perlahan (dilihat dari frame), jadi memang gerak berarah. ep08 tetap
@@ -108,7 +125,10 @@ Kasus yang bertentangan dengan dugaan:
   hanya napas" yang ingin ditangkap G6 (spesifikasi §6.3), jadi FAIL ini benar dan video itu
   dipindah ke kelompok pembanding. Gerak teks tidak dihitung sebagai gerak kamera, sesuai desain.
 - Chapter yang mendekati ambang baru: content-edu dan laravel punya beberapa jendela sintetis
-  0,1087 (tetap diam pada 0,113).
+  0,1087 (tetap diam pada 0,113). Jendela sintetis laravel-rust-taylor jatuh di kedua sisi
+  ambang: tepat di bawahnya (0,0870–0,1087) dan di atasnya (0,1304–0,1957). Karena itu G6 laravel
+  bergerak dari 2/37 (ambang 0,2) menjadi 10/37 (ambang 0,113) bersama ambang yang baru;
+  verdict-nya tidak berubah (tetap FAIL, 27 dari 37 jendela sintetis diam pada tabel akhir).
 
 `maxStillShare` 0,5 ("≥ setengah bab diam", aturan spesifikasi) tidak diubah: rentang yang memisahkan
 kedua kelompok adalah 0,34–0,74 dan 0,5 ada di dalamnya.
@@ -137,7 +157,7 @@ cadangan pemuatan klip — lalu kembalikan L1 ke `fail`.
   sesuai fungsi starter sebagai kerangka.
 - A1: dua render Remotion −24,6/−25,2 LUFS dan oltify −7,8 LUFS — temuan benar (terlalu pelan /
   terlalu keras), bukan salah ukur.
-- A2: semua episode RustJunior WARN (−0,3…−0,7 dBTP): headroom kurang dari 1 dB, temuan benar.
+- A2: semua episode RustJunior WARN (−0,3…−0,7 dBFS): headroom kurang dari 1 dB, temuan benar.
 
 ### Verifikasi (Step 4)
 
@@ -149,7 +169,7 @@ mentah per bab, tidak ada satu bab pun di korpus yang bernilai di antara 0,113 d
 status semua berkas sama untuk kedua nilai. Pada jalan ulang paralel (11 proses sekaligus dengan
 Chromium), ffmpeg di dalam review tiga kali mati oleh sinyal (ep08 di `scdet`, ep10 di
 `freezedetect`, content-edu di contact sheet) → exit 2; ketiganya diulang sendiri-sendiri dan
-lulus normal (lihat kekhawatiran di laporan Task 7). `node --test tests/review/` → 111 lulus. Dua berkas uji diubah agar uji logika
+lulus normal (lihat kekhawatiran di laporan Task 7). `node --test tests/review/` → 113 lulus (111 + dua uji default di `tests/review/defaults.test.mjs`). Dua berkas uji diubah agar uji logika
 deteksi tetap memakai severity `fail` (`tests/review/gates-html.test.mjs` untuk L1,
 `tests/review/motion.test.mjs` untuk G8): tanpa itu enam uji yang menegaskan `FAIL` akan membaca
 `WARN` dari default baru. Uji "severity warn → WARN" yang sudah ada tetap menguji jalur warn.

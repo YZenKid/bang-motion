@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.21.0 — 2026-12-04
+
+**Peninjau Mekanis — gerbang review (`scripts/review.mjs`)**
+- Satu perintah mengukur MP4 jadi dengan ffmpeg + Node (tanpa unduhan, tanpa paket baru):
+  `node scripts/review.mjs hasil.mp4 [--html index.html]`. Keluaran: `REVIEW.md` (tiga blok tetap
+  DIUKUR / DINILAI MATA / TIDAK DIUKUR), `review.json`, `contact-sheet.jpg`. Kode keluar `0` tidak ada
+  FAIL, `1` ada FAIL, `2` tidak bisa mengukur.
+- Gerbang: G0 (berkas, resolusi/fps, hitam penuh), G2 (frame mati), G3 (end hold, bab terakhir), G6 (gerak
+  kamera berarah per bab, menolak napas), G8 (ritme), A1–A5 (loudness, true peak, suara pertama, lubang
+  senyap, ekor suara), dan dengan `--html` L1 (kode tak deterministik) serta L3 (keseragaman tween).
+- Anti-curang: ambang di `scripts/review.defaults.json`; opsi `--end-hold-max`, `--allow-silence`,
+  `--audio`, `--camera off` hanya boleh lewat CLI dan **dicatat** di `REVIEW.md`.
+- `SKILL.md` langkah 5b "Gerbang review (wajib)": `0` boleh menyerahkan; `1` perbaiki semua temuan lalu
+  jalankan sekali lagi, masih `1` → serahkan dengan `REVIEW.md` apa adanya; `2` perbaiki masalah ukur.
+  Butir Checklist yang kini terukur dialihkan ke satu baris rujukan; butir yang tetap dinilai mata ditandai.
+
+**Kalibrasi pada korpus nyata** (`references/review.md`)
+- Enam episode monoton, tujuh video bervariasi, dan empat pembanding. Hanya tiga nilai yang berubah dari
+  tebakan awal: `g6.minWindowShare` 0,2 → **0,113**; severity G8 `fail` → **warn** (tidak memisahkan
+  kelompok, arahnya terbalik); severity L1 `fail` → **warn** (semua starter memakai `setTimeout` cadangan
+  dan `Math.random` untuk debu). L3 juga `warn`; gerbang lain `fail`.
+- Batas yang dinyatakan terus terang: pemisahan G6 bergantung pada memindahkan starter-opener `?demo=1`
+  dari kelompok bervariasi; korpus kecil dan mengelompok (enam episode satu seri, empat dari tujuh
+  video bervariasi dari keluarga starter).
+
+**Batas yang diketahui**
+- Bab dari `scdet` kasar pada video panjang; pakai `--chapters`.
+- G0 bisa salah-gagal pada render sangat gelap.
+- Lama jalan: menit untuk video 8–11 menit.
+- Peninjau mengukur lantai, bukan selera: blok DINILAI MATA tetap butuh mata.
+- L2 (teks terpotong, DOM) **tidak** ada di rilis ini; digeser ke v1.22.0 bersama lapisan sutradara
+  dan variasi. Panduan suara (`suara.md`) menyusul di rilis berikutnya.
+
+**Uji**
+- `node --test tests/review/` — 113 uji (klip sintetis dari ffmpeg; termasuk uji yang mengunci default
+  terkirim).
+
+**Terinspirasi dari**
+- motionmaxxing (Apache-2.0): gerbang berskrip dan laporan jujur yang memisahkan terukur dari tidak.
+- motion-anything (Apache-2.0): memperlakukan ragam durasi/easing sebagai hal yang bisa diperiksa.
+- lemo-opuscar (lisensi khusus): **metode saja**, ditulis ulang dengan kata-kata kami, tanpa kode atau
+  teks yang disalin — penilaian mata atas contact sheet dan satu putaran perbaikan.
+- earshot (MIT, opsional, tidak dibundel): profil film launch terukur menjadi rujukan awal rentang A1–A5
+  (sampel kecil); panduan suara menyusul.
+
 ## 1.20.0 — 2026-11-28
 
 **Handoff ke HyperFrames, Remotion, dan ArtCraft**

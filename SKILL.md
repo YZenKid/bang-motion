@@ -5,14 +5,14 @@ license: MIT
 metadata:
   author: Bang Tutorial
   author_url: https://youtube.com/bangtutorial
-  version: "1.20.0"
-  updated: "2026-11-28"
+  version: "1.21.0"
+  updated: "2026-12-04"
   homepage: https://github.com/YZenKid/bang-motion
 ---
 
 # Bang Motion — motion graphic web yang bukan PPT
 
-**v1.20.0 · by [Bang Tutorial](https://youtube.com/bangtutorial) · MIT.** Riwayat perubahan di `CHANGELOG.md`;
+**v1.21.0 · by [Bang Tutorial](https://youtube.com/bangtutorial) · MIT.** Riwayat perubahan di `CHANGELOG.md`;
 cara pasang di `README.md`.
 
 Skill ini untuk AI coding agent apa pun (format Agent Skills terbuka).
@@ -368,6 +368,24 @@ bagian 1 dan 1b. Ringkasnya:
    JANGAN merender semua frame untuk mengecek — itu ribuan gambar dan bukan
    verifikasi; render penuh hanya untuk export MP4 (langkah 6) bila user
    memintanya. Tanpa Node: buka `?debug=1`, scrub manual, screenshot.
+5b. **Gerbang review (wajib bila MP4 ada).** Bila ada hasil MP4 (export langkah 6
+   atau milik user), sebelum menyerahkan jalankan:
+   `node <skill>/scripts/review.mjs hasil.mp4 [--html index.html]` (ffmpeg + Node; tanpa
+   unduhan). Ia mengukur gambar, suara, dan kode halaman, lalu menulis `REVIEW.md`,
+   `review.json`, `contact-sheet.jpg` ke `./review/`. Arti gerbang, ambang, dan opsi
+   (`--chapters` untuk video panjang, `--audio`, `--allow-silence`, `--camera off`)
+   ada di `references/review.md`. Kode keluar:
+   - `0` — tidak ada gagal (peringatan boleh): boleh menyerahkan.
+   - `1` — ada gagal: perbaiki **semua** temuan, lalu jalankan sekali lagi. Bila masih
+     `1`, serahkan dengan `REVIEW.md` apa adanya dan nyatakan sisa temuan; jangan
+     menjalankan putaran ketiga dan jangan menyunting `scripts/review.defaults.json`
+     supaya lulus.
+   - `2` — alat tidak bisa mengukur (berkas rusak, ffmpeg hilang, argumen salah):
+     perbaiki masalah ukurnya, bukan videonya.
+
+   Salin `REVIEW.md` ke pesan penutup dan **isi blok "DINILAI MATA"** setelah melihat
+   `contact-sheet.jpg`. Peninjau hanya mengukur lantai, bukan selera: ukuran shot yang
+   bercerita dan isi blok "TIDAK DIUKUR" tetap butuh mata.
 6. **Serahkan sebagai SATU `index.html` yang bisa diklik dua kali.** Output
    akhir tidak boleh butuh server/Node: CSS dan JS ditulis INLINE di dalam
    berkas (module lokal `<script type="module" src="…">` diblokir CORS saat
@@ -443,9 +461,13 @@ bagian 1 dan 1b. Ringkasnya:
       peristiwa dapat memuat beberapa beat dan objek yang saling berhubungan.
 - [ ] Kamera, cut, dan gerak objek dipilih sesuai konteks; tidak ada keharusan
       menggerakkan kamera di tiap segmen. Saat kamera bergerak, seluruh dunia ikut.
-- [ ] Tidak ada hold panjang yang mati: babak tanpa aksi objek yang besar mendapat
-      perubahan ukuran shot ke elemen (wide ↔ medium close-up ↔ close-up) atau push pelan;
-      napas kamera saja tidak dihitung. Label layar di luar rig, tidak terpotong zoom
+- [ ] Terukur oleh `scripts/review.mjs` (langkah 5b, `references/review.md`) bila MP4
+      ada: frame mati (G2), end hold (G3), gerak kamera berarah (G6), loudness dan true
+      peak (A1–A5); `--html` menambah Math.random/Date.now/timer (L1) dan keseragaman
+      tween (L3). Tanpa MP4, gerbang ini tidak jalan — katakan terus terang
+- [ ] Dinilai mata: babak tanpa aksi objek yang besar mendapat perubahan ukuran shot
+      ke elemen (wide ↔ medium close-up ↔ close-up) atau push pelan; napas kamera saja
+      tidak dihitung. Label layar di luar rig, tidak terpotong zoom
 - [ ] Motion blur berarah pada semua teks masuk/keluar
 - [ ] Latar lahir dari tema (tidak otomatis gelap; terang bisa gradien,
       warna lembut, blok warna, kertas), punya kedalaman (bukan satu warna
@@ -456,8 +478,8 @@ bagian 1 dan 1b. Ringkasnya:
 - [ ] Font display ≠ font mockup UI; mockup memakai font produk aslinya
       (konsep klaim → cara → hasil: seluruh teks memakai font UI produk)
 - [ ] Nol pemakaian `Date.now()` / `Math.random()` di jalur render
-- [ ] Sudah dipotret di detik kunci (snap.mjs / ?debug=1) dan dilihat dengan
-      mata — bukan render penuh; MP4 hanya bila diminta
+- [ ] Dinilai mata: sudah dipotret di detik kunci (snap.mjs / ?debug=1) dan dilihat
+      dengan mata — bukan render penuh; MP4 hanya bila diminta
 - [ ] Ada suara? Halaman menahan di frame awal bila autoplay diblokir dan mulai
       bersama suara pada gestur pertama — tidak pernah mulai tanpa suara; tanpa
       file peluncur (`.cmd`/`.bat`)
@@ -560,4 +582,6 @@ bukan build native di tujuan (tidak ada sinkron balik ke `index.html`).
 | `scripts/serve.py` | dev server no-cache (opsional, butuh Python; hanya bila memakai module lokal) |
 | `scripts/snap.mjs` | VERIFIKASI: potret detik kunci → lembar kontak (opsional, butuh Node + puppeteer) |
 | `scripts/vo-pauses.html` | deteksi jeda VO di browser (pengganti ffmpeg silencedetect, tanpa instal) |
+| `references/review.md` | REVIEW: cara pakai `scripts/review.mjs`, arti gerbang G0/G2/G3/G6/G8/A1–A5/L1/L3, ambang akhir, hasil kalibrasi pada korpus nyata |
+| `scripts/review.mjs` (+ `scripts/review/`, `review.defaults.json`, `tests/review/`) | REVIEW: peninjau video (ffmpeg + Node, tanpa unduhan) → `REVIEW.md`, `review.json`, `contact-sheet.jpg`; uji `node --test tests/review/` |
 | `scripts/export-frames.mjs` | EXPORT: render semua frame → MP4, hanya bila diminta (opsional, butuh Node + puppeteer + ffmpeg) |

@@ -286,7 +286,7 @@ TREATMENT → bukti tampilan → bangun → `review.mjs` → **satu** putaran pe
 ## 7. Anti-curang
 
 - Ambang ada di `scripts/review.defaults.json` di dalam skill, di luar folder kerja
-  pekerja; CLI hanya mengizinkan `--end-hold-max`, `--allow-silence`, `--audio` dan
+  pekerja; CLI hanya mengizinkan `--end-hold-max`, `--allow-silence`, `--audio`, `--camera off` dan
   **mencatat** perubahan di `REVIEW.md` ("ambang diubah: ...").
 - G6 butuh akumulasi gerak searah, bukan amplitudo sesaat.
 - `--allow-silence` dihitung: > 20 % durasi senyap yang diizinkan → peringatan.
@@ -339,4 +339,4 @@ Tiap rilis lewat siklus rencana → implementasi sendiri.
 - Format tepat `episode.brief.json`, hash-chain `LEDGER.json`, dan heuristik kemiripan
   teks untuk pemeriksa treatment.
 - Daftar slop final setelah audit korpus.
-- Apakah L2 (DOM) masuk v1.21.0 atau digeser.
+- Apakah L2 (DOM) masuk v1.21.0 atau digeser. **L2 digeser ke v1.22.0.**
