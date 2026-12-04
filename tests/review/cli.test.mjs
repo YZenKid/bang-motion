@@ -342,11 +342,14 @@ test('cli seri: episode pertama, kembar, berbeda, jalan ulang', async (t) => {
       assert.equal(readLedgerFile(ser).entries[0].fingerprint.duration, j.fingerprint.duration);
     });
 
+    // Sejak kalibrasi G7 (v1.22 Task 9) severity.G7 default = warn: kembar terdeteksi ("terlalu
+    // mirip") tetapi tidak menggagalkan exit. Jalur FAIL diuji di series.test.mjs (cfg logika).
     await t.test('cli kembar', () => {
       const { r, out, md } = run(clipB, 'b');
-      assert.equal(r.status, 1, r.stdout + r.stderr);
-      assert.equal(gateOf(out, 'G7').status, 'FAIL');
-      assert.match(r.stdout, /^G7\s+FAIL/m);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.equal(gateOf(out, 'G7').status, 'WARN');
+      assert.match(gateOf(out, 'G7').value, /terlalu mirip: a: /);
+      assert.match(r.stdout, /^G7\s+WARN/m);
       assert.equal(readLedgerFile(ser).entries.length, 2);
       assert.match(md, /riwayat 1 entri/);
     });
@@ -361,7 +364,7 @@ test('cli seri: episode pertama, kembar, berbeda, jalan ulang', async (t) => {
 
     await t.test('cli jalan ulang', () => {
       const { r, out, md } = run(clipB, 'b');
-      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
       assert.equal(readLedgerFile(ser).entries.length, 3);
       assert.match(md, /tidak ditambah \(video sama dengan #2\)/);
       assert.match(md, /· revisi 1$/m);

@@ -17,12 +17,12 @@
     "minDifferentFloor": 2,
     "breathMinAbsFactor": 0.5,
     "dims": {
-      "shots": { "maxDistance": 0.15, "enabled": true },
-      "energy": { "maxDistance": 0.12, "enabled": true },
-      "camera": { "maxDistance": 0.15, "enabled": true },
-      "palette": { "maxDistance": 0.2, "enabled": true },
-      "layout": { "maxDistance": 0.15, "enabled": true },
-      "loudness": { "maxDistance": 0.12, "enabled": true }
+      "shots": { "maxDistance": 0.15, "enabled": false },
+      "energy": { "maxDistance": 0.12, "enabled": false },
+      "camera": { "maxDistance": 0.15, "enabled": false },
+      "palette": { "maxDistance": 0.014, "enabled": true },
+      "layout": { "maxDistance": 0.044, "enabled": true },
+      "loudness": { "maxDistance": 0.12, "enabled": false }
     }
   },
   "s2": { "minSignatureShare": 0.15, "cutOnlyMax": 0.1, "flatCv": 0.25, "risingRatio": 1.2, "peakRatio": 1.2, "peakGap": 3 },
@@ -47,7 +47,7 @@
     "G2": "warn",
     "G3": "fail",
     "G6": "fail",
-    "G7": "fail",
+    "G7": "warn",
     "G8": "warn",
     "A1": "fail",
     "A2": "fail",

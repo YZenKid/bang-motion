@@ -3,7 +3,8 @@
 Peninjau video bang-motion: mengukur apa yang bisa diukur mesin (gambar, gerak, suara, kode
 halaman), lalu menyerahkan sisanya ke mata lewat `contact-sheet.jpg`. Dokumen ini berisi
 (a) cara pakai, (b) arti tiap gerbang dan ambang akhir, (c) hasil kalibrasi pada korpus nyata
-(v1.21.0, Task 7), serta catatan render dan jawaban pertanyaan terbuka.
+(v1.21.0, Task 7), serta catatan render dan jawaban pertanyaan terbuka, dan (d) kalibrasi G7
+(v1.22.0, Task 9).
 
 ## (a) Cara pakai
 
@@ -58,6 +59,7 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | A5 | ekor suara: fade ≤ 2,5 dtk, jatuh ≤ 6 LU (penurunan diukur dari P90 loudness momentary − 2 LU) | lihat kiri | fail |
 | L1 | `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` di halaman | nol temuan | **fail** (v1.22; warn di v1.21) |
 | L3 | keseragaman timing: porsi tween dengan pasangan (durasi, ease) terbanyak | ≤ 60% | warn |
+| G7 | variasi antar-episode (hanya dengan `--series`): jarak sidik jari ke ≤ 3 episode terakhir per dimensi; gagal bila dimensi berbeda < min(`minDifferent`, D) | hanya `palette` ≤ **0,014** dan `layout` ≤ **0,044** dinyalakan; `shots`, `energy`, `camera`, `loudness` **mati** (v1.22, bagian (d)) | **warn** (v1.22, bagian (d)) |
 
 Yang berubah dari nilai awal: `g6.minWindowShare`, `severity.G8` dan `severity.L1` (kalibrasi
 Task 7), lalu pada putaran konvergensi `severity.G2` → warn, `g0.pixTh` 0,05, porsi bab G3 hanya
@@ -407,3 +409,169 @@ terakhir G3 menjadi kasar. Video tanpa potongan terdeteksi (optiva, content-edu,
 explainer starter) jatuh ke jendela sintetis 10 dtk — itu bekerja (laravel 37 jendela) tetapi
 bukan bab. Saran: pakai `--chapters` dari rundown untuk video panjang. Sejak putaran
 konvergensi porsi bab terakhir G3 hanya dinilai untuk bab dari `--chapters`.
+
+## (d) Kalibrasi G7 (v1.22.0, Task 9)
+
+G7 dikalibrasi pada video nyata, bukan sintetis. Ambang awal (`shots` 0,15, `energy` 0,12,
+`camera` 0,15, `palette` 0,20, `layout` 0,15, `loudness` 0,12) adalah tebakan rencana. Aturan
+kalibrasi: tiap dimensi diputuskan dari jarak pasangan **kembar** (dua episode satu seri) dibanding
+pasangan **bervariasi** (dua video dari keluarga berbeda). Rentang tidak bertumpuk → `maxDistance` =
+titik tengah celah. Bertumpuk → `enabled:false` dengan alasan. Ambang tidak digeser supaya
+RustJunior gagal atau supaya kelompok bervariasi lulus.
+
+### Korpus dan jalan
+
+| Kelompok | Berkas | Catatan |
+|---|---|---|
+| kembar | RustJunior ep02, ep03, ep04, ep07, ep08, ep10 `video/out/final.mp4` (486–644 dtk, bersuara), urutan itu | `--chapters` dari `epNN/video/src/plan.json` (`plan[].start`, 6–8 bab). Dibaca saja. |
+| bervariasi (starter) | ketujuh starter v1.22 (opener, explainer, -kartun, -jurnalisme, -katalog, -panggung, -sketsa), 8–22 dtk, bisu | render Task 2 dipakai ulang: HTML render identik byte demi byte dengan `assets/` sekarang, kecuali komentar di `starter-opener.html` (7e1a431). Bab dari scdet/jendela sintetis. |
+| bervariasi (render lama) | oltify-motion-ad-delivery (30 dtk), Remotion idempotency-v2 (50 dtk), Remotion optiva-revamp (36 dtk), bersuara | sama dengan v1.21; ketiganya ditemukan |
+
+Jalan: (a) RustJunior mode biasa (folder seri tanpa `SERIES.json`); (b) RustJunior mode seri dengan
+`SERIES.json` yang mencerminkan `RustJunior/SERIES-STYLE.md`: `identity` palette, font, grid,
+wordmark, end-card (kertas krem + aksen vermilion, judul serif, komposisi tetap §3, watermark,
+kartu penutup), `variable` seperti spec §6.4, `min-different-from-last` 3; (c) kelompok
+bervariasi dalam satu folder seri, mode biasa, urutan tetap (tujuh starter, lalu oltify,
+idempotency, optiva). Tanpa `episode.brief.json` (S1 FAIL "tidak ada"; G7 tidak bergantung padanya).
+Pasangan dalam jalan (≤ 3 pembanding): 12 kembar, 24 bervariasi. Untuk rentang, semua pasangan
+dihitung dari sidik jari di `LEDGER.json` dengan `fingerprintDistance` yang sama: 15 kembar,
+84 lintas-keluarga (RustJunior × lain dan lain × lain kecuali starter × starter), 21 starter × starter.
+
+### Data: jarak per dimensi
+
+Rentang (min–maks) semua pasangan:
+
+| Dimensi | kembar (n=15) | lintas-keluarga (n=84) | starter × starter (n=21) | Terpisah? |
+|---|---|---|---|---|
+| shots | 0,000–0,200 | 0,000–1,000 | 0,000–1,000 | tidak (RustJunior × optiva = 0) |
+| energy | 0,106–0,291 | 0,126–0,700 | 0,092–0,521 | tidak |
+| camera | 0,006–0,136 | 0,089–0,960 | 0,059–0,600 | tidak (5 pasangan lintas < 0,136) |
+| palette | **0,000–0,000** | 0,029–1,000 | 0,042–1,000 | ya, celah 0–0,029 |
+| layout | **0,000–0,000** | 0,088–0,510 | 0,156–0,410 | ya, celah 0–0,088 |
+| loudness | 0,028–0,071 | 0,033–0,684 (n=21, hanya video bersuara) | – (starter bisu) | tidak |
+
+Pasangan dalam jalan (episode × pembanding ≤ 3; shots | energy | camera | palette | layout | loudness):
+
+| Episode | Pembanding | shots | energy | camera | palette | layout | loudness |
+|---|---|---|---|---|---|---|---|
+| ep03 | ep02 | 0,000 | 0,161 | 0,008 | 0,000 | 0,000 | 0,028 |
+| ep04 | ep02 | 0,000 | 0,181 | 0,006 | 0,000 | 0,000 | 0,037 |
+| ep04 | ep03 | 0,000 | 0,288 | 0,006 | 0,000 | 0,000 | 0,047 |
+| ep07 | ep02 | 0,200 | 0,199 | 0,056 | 0,000 | 0,000 | 0,029 |
+| ep07 | ep03 | 0,200 | 0,141 | 0,059 | 0,000 | 0,000 | 0,050 |
+| ep07 | ep04 | 0,200 | 0,291 | 0,053 | 0,000 | 0,000 | 0,061 |
+| ep08 | ep03 | 0,000 | 0,249 | 0,136 | 0,000 | 0,000 | 0,069 |
+| ep08 | ep04 | 0,000 | 0,246 | 0,130 | 0,000 | 0,000 | 0,056 |
+| ep08 | ep07 | 0,200 | 0,243 | 0,081 | 0,000 | 0,000 | 0,064 |
+| ep10 | ep04 | 0,000 | 0,146 | 0,067 | 0,000 | 0,000 | 0,046 |
+| ep10 | ep07 | 0,200 | 0,219 | 0,025 | 0,000 | 0,000 | 0,061 |
+| ep10 | ep08 | 0,000 | 0,106 | 0,095 | 0,000 | 0,000 | 0,071 |
+| st-explainer | st-opener | 1,000 | 0,293 | 0,600 | 1,000 | 0,227 | – |
+| st-explainer-kartun | st-opener | 1,000 | 0,291 | 0,299 | 1,000 | 0,270 | – |
+| st-explainer-kartun | st-explainer | 0,000 | 0,354 | 0,301 | 0,384 | 0,371 | – |
+| st-explainer-jurnalisme | st-opener | 1,000 | 0,211 | 0,319 | 0,042 | 0,254 | – |
+| st-explainer-jurnalisme | st-explainer | 0,000 | 0,343 | 0,301 | 0,996 | 0,316 | – |
+| st-explainer-jurnalisme | st-explainer-kartun | 0,000 | 0,129 | 0,118 | 0,993 | 0,410 | – |
+| st-explainer-katalog | st-explainer | 0,000 | 0,359 | 0,266 | 0,304 | 0,238 | – |
+| st-explainer-katalog | st-explainer-kartun | 0,000 | 0,092 | 0,106 | 0,552 | 0,297 | – |
+| st-explainer-katalog | st-explainer-jurnalisme | 0,000 | 0,124 | 0,153 | 0,990 | 0,375 | – |
+| st-explainer-panggung | st-explainer-kartun | 1,000 | 0,355 | 0,169 | 0,506 | 0,371 | – |
+| st-explainer-panggung | st-explainer-jurnalisme | 1,000 | 0,281 | 0,216 | 0,984 | 0,309 | – |
+| st-explainer-panggung | st-explainer-katalog | 1,000 | 0,300 | 0,128 | 0,159 | 0,238 | – |
+| st-explainer-sketsa | st-explainer-jurnalisme | 0,000 | 0,189 | 0,129 | 0,985 | 0,402 | – |
+| st-explainer-sketsa | st-explainer-katalog | 0,000 | 0,134 | 0,165 | 0,975 | 0,375 | – |
+| st-explainer-sketsa | st-explainer-panggung | 1,000 | 0,383 | 0,216 | 0,928 | 0,355 | – |
+| oltify | st-explainer-katalog | 1,000 | 0,443 | 0,435 | 0,134 | 0,290 | – |
+| oltify | st-explainer-panggung | 0,500 | 0,518 | 0,306 | 0,131 | 0,141 | – |
+| oltify | st-explainer-sketsa | 1,000 | 0,495 | 0,423 | 0,864 | 0,439 | – |
+| idempotency | st-explainer-panggung | 0,278 | 0,363 | 0,541 | 0,855 | 0,088 | – |
+| idempotency | st-explainer-sketsa | 0,889 | 0,245 | 0,325 | 0,916 | 0,397 | – |
+| idempotency | oltify | 0,667 | 0,399 | 0,714 | 0,841 | 0,206 | 0,614 |
+| optiva | st-explainer-sketsa | 1,000 | 0,592 | 0,135 | 0,957 | 0,357 | – |
+| optiva | oltify | 1,000 | 0,528 | 0,363 | 0,161 | 0,245 | 0,668 |
+| optiva | idempotency | 1,000 | 0,452 | 0,460 | 0,756 | 0,201 | 0,106 |
+
+### Keputusan per dimensi
+
+- **shots → mati.** Sidik jari shot satu-panas di hampir semua video: `scdet` menemukan 2–3
+  potongan per episode RustJunior (semua shot ≥ 32 dtk, ep07 satu shot pendek), 0 potongan di
+  starter dan optiva. Jarak jadi biner (0 / 0,2 / 1): RustJunior × optiva = 0, starter × starter
+  sering 0. `--chapters` tidak mengubahnya: dimensi ini memakai titik potong, bukan bab.
+- **energy → mati.** Kembar 0,106–0,291, lintas mulai 0,126 (ep10 × opener), starter × starter
+  0,092. Kurva energi per sepersepuluh durasi bergeser cukup besar antar-episode satu seri; tidak
+  ada celah. Tebakan 0,12 berada di bawah derau kembar.
+- **camera → mati.** Kembar 0,006–0,136 (≈ 85–98% jendela "diam"), tetapi lima pasangan lintas
+  jatuh di 0,089–0,135: optiva × panggung/kartun/katalog/sketsa dan **ep08 × oltify 0,111**.
+  Sinyal nyata (median kembar 0,067 vs median lintas 0,550), tetapi tidak terpisah. Histogram
+  empat jenis gerak terlalu kasar untuk membedakan dua video yang sama-sama "kebanyakan diam".
+- **palette → nyala, 0,014** (titik tengah 0 dan 0,0286). **layout → nyala, 0,044** (titik tengah
+  0 dan 0,0879). Celah palette sempit: pembanding lintas terdekat starter-katalog (0,029).
+- **loudness → mati.** Kembar 0,028–0,071, RustJunior × optiva 0,033–0,075 dan × idempotency
+  0,098–0,129: narasi rata dan musik latar rata punya kurva loudness per sepersepuluh yang mirip.
+
+**Peringatan penting tentang palette dan layout.** Keduanya terpisah karena cara mengambil
+sampel, bukan karena isi. Frame diambil di awal bab dan 0,2 dtk sesudahnya. Pada RustJunior,
+dengan `--chapters` dari `plan.json` sekalipun, kedua frame itu **kertas krem kosong** sebelum
+elemen bab masuk: dHash ke-44 awal bab di keenam episode sama persis (`030f0f0f0f07070f`) dan
+histogram warnanya identik, jadi jarak kembar tepat 0. Percobaan (tidak dikirim): sampel di
+**tengah** bab memberi palette kembar 0,043–0,114 vs lintas 0,085–1,000, layout kembar
+0,245–0,341 vs lintas 0,264–0,500 — **bertumpuk**. Jadi yang terdeteksi adalah "bab dibuka dengan
+frame kosong yang sama", bukan "isi bab sama".
+
+### Vonis
+
+Dengan default akhir (dijalankan ulang lewat CLI: mode biasa, mode seri, kelompok bervariasi):
+- **Mode biasa:** D = 2 (palette, layout), perlu = min(3, 2) = 2, artinya G7 terpicu hanya bila
+  **keduanya** mirip. ep03, ep04, ep07, ep08, ep10 terpicu terhadap setiap pembanding (0/2
+  berbeda); kelompok bervariasi tidak terpicu (semua 2/2 berbeda). Semua pasangan: 15/15 kembar
+  terpicu, 0/84 lintas, 0/21 starter × starter. CLI: ep03–ep10 G7 **WARN** "terlalu mirip";
+  kesepuluh video bervariasi G7 PASS (opener NA, episode pertama).
+- **Mode seri (SERIES-STYLE):** palette dan grid adalah identitas → tidak dibandingkan; empat
+  dimensi lain mati → G7 `NA` "tidak dibandingkan: semua dimensi dimatikan" untuk semua episode.
+  Mode seri dengan default lama (dihitung dari sidik jari yang sama): D = 4 (shots, energy, camera,
+  loudness), perlu 3, semua episode FAIL. Harapan rencana "ep03…ep10 FAIL juga di mode seri"
+  dengan default akhir **tidak terpenuhi**, dan tidak bisa dipenuhi dengan jujur dari data ini.
+- **`severity.G7` = warn.** Alasan: (1) di mode seri, yang memang dimaksud untuk seri, G7 tidak
+  mengukur apa pun; (2) di mode biasa pemisahan di tingkat vonis seluruhnya bersandar pada satu
+  sumber ukur (frame awal bab), yang pada isi tengah bab tidak memisahkan; (3) seri lain yang
+  isinya sungguh bervariasi tetapi membuka bab dengan latar kosong yang sama akan terpicu juga —
+  salah-gagal yang belum bisa diuji di korpus ini. G7 tetap dilaporkan ("terlalu mirip: …") supaya
+  terlihat, tetapi tidak menggagalkan exit.
+
+Sebagai pembanding, default lama (tebakan) memisahkan juga di tingkat vonis pada korpus ini
+(mode biasa: kembar FAIL, bervariasi lintas-keluarga PASS, satu starter × starter FAIL:
+katalog × kartun 2/5), tetapi lewat dimensi yang tidak terpisah per dimensi (shots biner, camera
+dan loudness bertumpuk) — itu kebetulan korpus, bukan bukti.
+
+### Yang TIDAK dibuktikan
+
+- Korpus kecil: satu seri (6 episode, satu pembuat, satu rig), 7 starter dari **satu keluarga**
+  (rig kolase sama; kemiripan antar-starter adalah temuan, bukan galat), 3 render lama. Tidak
+  ada seri kedua yang sungguh bervariasi antar-episode, jadi salah-gagal pada seri bervariasi
+  tidak terukur.
+- Kelompok bervariasi pendek (8–50 dtk) dan kembar panjang (8–11 menit): sebagian jarak
+  mungkin mencerminkan durasi/jumlah bab, bukan gaya.
+- Loudness hanya terukur pada 9 dari 16 video (starter bisu → `null`).
+- Ambang palette 0,014 sangat dekat dengan nol; derau encode atau satu elemen yang masuk lebih
+  awal di awal bab bisa membuat kembar "berbeda". Tidak diuji.
+- Tidak ada uji mata bahwa episode RustJunior "terlalu mirip" dalam arti yang dimaksud spec
+  (komposisi tetap memang aturan seri itu, SERIES-STYLE §2–3, §7.9).
+
+### Kalibrasi ulang
+
+1. Kumpulkan sedikitnya dua seri (kembar) dan satu kelompok video lintas-keluarga yang bukan dari
+   rig yang sama; beri `--chapters` dari rundown untuk video panjang.
+2. Jalankan berurutan, satu folder seri per kelompok:
+   `node scripts/review.mjs <mp4> --series <dir> --episode <id> --chapters <…> --out <dir>/out-<id> --json`.
+3. Hitung semua pasangan dari `<dir>/LEDGER.json` dengan `fingerprintDistance`
+   (`scripts/review/fingerprint.mjs`); bandingkan rentang kembar vs lintas per dimensi.
+4. Terpisah → `maxDistance` = titik tengah celah; bertumpuk → `enabled:false`. Lalu cek vonis
+   per episode di mode biasa dan mode seri; bila tidak terpisah → `severity.G7` tetap `warn`.
+5. Perbarui `tests/review/defaults.test.mjs` dan bagian ini.
+
+### Lama jalan
+
+Berurutan, mesin 20 inti tanpa beban lain: episode RustJunior per review (dengan
+`--chapters`; 65–124 dtk di ketiga putaran), klip 8–50 dtk 1–29 dtk. Satu putaran (16 video)
+±10 menit; tiga putaran (pass 1 + verifikasi mode biasa dan mode seri) ±35 menit. Sidik jari
+identik byte demi byte antara pass 1 dan verifikasi (16/16 video).

@@ -10,7 +10,26 @@ import {
 import { ReviewError } from '../../scripts/review/ffmpeg.mjs';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 
-const cfg = loadDefaults();
+// Uji ini menguji LOGIKA G7/S1/S2, bukan default kiriman. Sejak kalibrasi G7 (v1.22 Task 9,
+// references/review.md "(d) Kalibrasi G7") default mematikan shots/energy/camera/loudness dan
+// severity.G7 = warn; di sini keenam dimensi dinyalakan dengan ambang pra-kalibrasi dan G7 = fail
+// supaya jalur "dibandingkan/gagal" tetap teruji. Default kiriman disematkan di defaults.test.mjs.
+const shipped = loadDefaults();
+const cfg = {
+  ...shipped,
+  g7: {
+    ...shipped.g7,
+    dims: {
+      shots: { maxDistance: 0.15, enabled: true },
+      energy: { maxDistance: 0.12, enabled: true },
+      camera: { maxDistance: 0.15, enabled: true },
+      palette: { maxDistance: 0.2, enabled: true },
+      layout: { maxDistance: 0.15, enabled: true },
+      loudness: { maxDistance: 0.12, enabled: true },
+    },
+  },
+  severity: { ...shipped.severity, G7: 'fail' },
+};
 const DIMS = ['shots', 'energy', 'camera', 'palette', 'layout', 'loudness'];
 
 // Sidik jari sintetis. `far(d)` memberi nilai yang jaraknya ke BASE >= 0,9 pada dimensi d.

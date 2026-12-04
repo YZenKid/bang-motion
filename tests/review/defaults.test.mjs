@@ -6,8 +6,8 @@ import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 // Mengubah nilai-nilai ini berarti mengkalibrasi ulang dan memperbarui dokumen.
 const cfg = loadDefaults();
 
-test('severity default: G2, G8, L3, S2 = warn; gerbang lain (termasuk L1) = fail', () => {
-  const warn = new Set(['G2', 'G8', 'L3', 'S2']);
+test('severity default: G2, G7, G8, L3, S2 = warn; gerbang lain (termasuk L1) = fail', () => {
+  const warn = new Set(['G2', 'G7', 'G8', 'L3', 'S2']);
   const ids = ['G0', 'G2', 'G3', 'G6', 'G7', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'L1', 'L3',
     'T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'S1', 'S2'];
   assert.deepEqual(Object.keys(cfg.severity).sort(), [...ids].sort());
@@ -39,18 +39,26 @@ test('treatment default: ambang dan severity T0–T8 = fail', () => {
   for (let i = 0; i <= 8; i++) assert.equal(cfg.severity[`T${i}`], 'fail', `severity T${i}`);
 });
 
-// g7.dims.*.maxDistance adalah TEBAKAN awal (belum dikalibrasi; kalibrasi nyata di Task 9 v1.22,
-// references/review.md). review.defaults.json adalah JSON murni tanpa komentar, jadi catatan itu
-// ada di sini. Mengubahnya berarti mengkalibrasi ulang dan memperbarui dokumen.
-test('g7 default: lastN, minDifferent, lantai, dims dan severity G7/S1 = fail, S2 = warn', () => {
-  const d = (maxDistance) => ({ maxDistance, enabled: true });
+// G7 dikalibrasi pada korpus nyata (v1.22 Task 9, references/review.md "(d) Kalibrasi G7"):
+// hanya palette dan layout yang terpisah (kembar RustJunior 0 vs lintas-keluarga >= 0,029 / 0,088,
+// ambang = titik tengah celah); shots, energy, camera, loudness tumpang tindih -> enabled:false
+// (maxDistance tebakan lama dibiarkan, tidak dipakai). severity.G7 = warn: pemisahan di tingkat
+// vonis hanya bersandar pada frame awal bab (kertas kosong) dan mode seri RustJunior jadi NA.
+// review.defaults.json adalah JSON murni tanpa komentar, jadi catatan itu ada di sini. Mengubahnya
+// berarti mengkalibrasi ulang dan memperbarui dokumen.
+test('g7 default: hasil kalibrasi (palette/layout saja), severity G7 = warn, S1 = fail, S2 = warn', () => {
   assert.deepEqual(cfg.g7, {
     lastN: 3, minDifferent: 3, minDifferentFloor: 2, breathMinAbsFactor: 0.5,
     dims: {
-      shots: d(0.15), energy: d(0.12), camera: d(0.15), palette: d(0.2), layout: d(0.15), loudness: d(0.12),
+      shots: { maxDistance: 0.15, enabled: false },
+      energy: { maxDistance: 0.12, enabled: false },
+      camera: { maxDistance: 0.15, enabled: false },
+      palette: { maxDistance: 0.014, enabled: true },
+      layout: { maxDistance: 0.044, enabled: true },
+      loudness: { maxDistance: 0.12, enabled: false },
     },
   });
-  assert.equal(cfg.severity.G7, 'fail');
+  assert.equal(cfg.severity.G7, 'warn');
   assert.equal(cfg.severity.S1, 'fail');
   assert.equal(cfg.severity.S2, 'warn');
 });
@@ -59,4 +67,22 @@ test('s2 default: ambang heuristik deklarasi ↔ terukur', () => {
   assert.deepEqual(cfg.s2, {
     minSignatureShare: 0.15, cutOnlyMax: 0.1, flatCv: 0.25, risingRatio: 1.2, peakRatio: 1.2, peakGap: 3,
   });
+});
+
+test('g7 default dipakai seriesGates: kembar → WARN (tidak FAIL); identitas palette+grid → NA semua dimensi mati', async () => {
+  const { seriesGates } = await import('../../scripts/review/series.mjs');
+  const fp = {
+    v: 1, duration: 600, chapters: 7, shots: [0, 0, 0, 0, 0, 1], energy: Array(10).fill(0.1),
+    camera: [0, 0, 0, 1], palette: Array.from({ length: 64 }, (_, i) => (i === 63 ? 1 : 0)),
+    layout: ['030f0f0f0f07070f'], loudness: Array(10).fill(0.1),
+  };
+  const entries = [{ seq: 1, episode: 'ep02', revision: 1, fingerprint: fp }];
+  const base = { fingerprint: fp, entries, episode: 'ep03', seriesSha256: null, brief: null, cfg };
+  const [plain] = seriesGates({ ...base, series: null });
+  assert.equal(plain.status, 'WARN', plain.value);
+  assert.match(plain.value, /0\/2 berbeda/);
+  assert.match(plain.value, /dimati di defaults: shots, energy, camera, loudness/);
+  const [ser] = seriesGates({ ...base, series: { identity: ['palette', 'grid'], variable: {}, 'min-different-from-last': 3 } });
+  assert.equal(ser.status, 'NA', ser.value);
+  assert.match(ser.value, /semua dimensi dimatikan/);
 });
