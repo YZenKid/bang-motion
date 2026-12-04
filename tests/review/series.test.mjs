@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {
-  DIM_ASPECT, readSeries, validateSeries, readBrief, validateBrief, seriesGates,
+  DIM_ASPECT, INVALID_SERIES, seriesNotes, readSeries, validateSeries, readBrief, validateBrief, seriesGates,
 } from '../../scripts/review/series.mjs';
 import { ReviewError } from '../../scripts/review/ffmpeg.mjs';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
@@ -415,4 +415,103 @@ test('seriesGates murni: tidak mengubah masukan', () => {
   const snap = JSON.stringify(input);
   seriesGates(input);
   assert.equal(JSON.stringify(input), snap);
+});
+
+// --- Fix round 1: visibilitas anti-curang ---------------------------------------------------
+
+const OLD = 'o'.repeat(64);
+const NEW = 'n'.repeat(64);
+
+test('SERIES.json dihapus/dikosongkan setelah mode seri → S1 FAIL "hilang/kosong", G7 menyebutnya', () => {
+  const entries = [entry('ep01', fp(DIMS), { seriesSha256: OLD, declared: DECL_A })];
+  for (const sha of [null, NEW]) {
+    const g = run({ entries, episode: 'ep02', series: null, seriesSha256: sha, fingerprint: fp() });
+    assert.equal(g.S1.status, 'FAIL', `sha ${sha}`);
+    assert.match(g.S1.value, /SERIES\.json hilang\/kosong sejak ep01/);
+    assert.notEqual(g.S1.advice, '');
+    assert.match(g.G7.value, /SERIES\.json hilang\/kosong sejak ep01/);
+    assert.match(g.G7.value, /SERIES\.json berubah sejak ep01/);
+  }
+  // tanpa riwayat mode seri: tetap NA biasa
+  const plain = run({ entries: [entry('ep01', fp(DIMS))], episode: 'ep02', series: null });
+  assert.equal(plain.S1.status, 'NA');
+  assert.doesNotMatch(plain.G7.value, /hilang|berubah/);
+});
+
+test('readSeries: isi null/0/false/""/[]/string → ada tapi tidak sah (S1 FAIL), bukan mode biasa', () => {
+  const dir = tmp();
+  try {
+    for (const text of ['null', '0', 'false', '""', '[]', '"seri"']) {
+      fs.writeFileSync(path.join(dir, 'SERIES.json'), text);
+      const r = readSeries(dir);
+      assert.notEqual(r.series, null, text);
+      assert.ok(r.sha256, text);
+      assert.ok(r.problems.some((p) => /harus objek JSON/.test(p)), text);
+      assert.ok(Object.hasOwn(r.series, INVALID_SERIES), text);
+      const g = run({ entries: [], series: r.series, seriesSha256: r.sha256, brief: brief(DECL_A) });
+      assert.equal(g.S1.status, 'FAIL', text);
+      assert.match(g.S1.value, /harus objek JSON/);
+      // ambang tidak turun: mode seri, minDiff = max(lantai, minDifferent)
+      const g7 = run({ entries: [entry('ep02', fp())], series: r.series, fingerprint: fp(['shots', 'energy']), brief: brief(DECL_A) });
+      assert.equal(g7.G7.status, 'FAIL', text);
+    }
+    // berkas hilang → tanpa seri
+    fs.rmSync(path.join(dir, 'SERIES.json'));
+    assert.equal(readSeries(dir).series, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // nilai falsy langsung dari pemanggil juga dianggap ada-tapi-tidak-sah
+  for (const series of [0, false, '']) {
+    const g = run({ entries: [], series, brief: brief(DECL_A) });
+    assert.equal(g.S1.status, 'FAIL', JSON.stringify(series));
+  }
+});
+
+test('"SERIES.json berubah" tetap terlihat di putaran perbaikan dan episode berikutnya', () => {
+  const series = { identity: [], variable: {} };
+  const base = { series, seriesSha256: NEW, fingerprint: fp(['shots', 'energy', 'camera']), brief: brief({}, 'ep02') };
+  const e1 = entry('ep01', fp(), { seriesSha256: OLD });
+  const e2 = entry('ep02', fp(), { seriesSha256: NEW });
+  // putaran perbaikan ep02 (entri ep02 sudah membawa sha baru)
+  const rerun = run({ ...base, entries: [e1, e2], episode: 'ep02' });
+  assert.match(rerun.G7.value, /SERIES\.json berubah sejak ep01 \(revisi 1\)/);
+  assert.match(rerun.S1.value, /SERIES\.json berubah sejak ep01/);
+  // episode berikutnya
+  const next = run({ ...base, entries: [e1, e2], episode: 'ep03', brief: brief({}, 'ep03') });
+  assert.match(next.G7.value, /SERIES\.json berubah sejak ep01/);
+  // revisi pertama episode ini sendiri sebagai pembanding
+  const own = run({ ...base, entries: [entry('ep02', fp(), { seriesSha256: OLD })], episode: 'ep02' });
+  assert.match(own.G7.value, /SERIES\.json berubah sejak ep02 \(revisi 1\)/);
+  // sha sama di semua pembanding → tidak ada catatan
+  const same = run({ ...base, entries: [entry('ep01', fp(), { seriesSha256: NEW })], episode: 'ep02' });
+  assert.doesNotMatch(same.G7.value, /berubah sejak/);
+});
+
+test('id episode dipakai ulang (bukan episode terbaru) → catatan di G7 dan S1', () => {
+  const entries = [entry('ep01', fp(DIMS)), entry('ep02', fp()), entry('ep03', fp(DIMS))];
+  const g = run({ entries, episode: 'ep02', fingerprint: fp(), series: SPEC_SERIES, brief: brief(DECL_A, 'ep02') });
+  const note = 'episode ep02 sudah ada (revisi 1); dibandingkan hanya dengan episode lain';
+  assert.ok(g.G7.value.includes(note), g.G7.value);
+  assert.ok(g.S1.value.includes(note), g.S1.value);
+  assert.ok(seriesNotes({ entries, episode: 'ep02', seriesSha256: null, series: null }).includes(note));
+  // putaran perbaikan episode terbaru: tidak ada catatan
+  const rerun = run({ entries, episode: 'ep03', fingerprint: fp(DIMS) });
+  assert.doesNotMatch(rerun.G7.value, /sudah ada/);
+  assert.deepEqual(seriesNotes({ entries: [], episode: 'ep01' }), []);
+});
+
+test('S2: nilai deklarasi dinormalisasi (huruf besar/spasi) sama seperti S1', () => {
+  const g = run({ series: SPEC_SERIES, brief: brief({ 'camera-signature': ' LATERAL-SWEEP ' }), fingerprint: fp([], { camera: [0, 0, 0.3, 0.7] }) });
+  assert.equal(g.S2.status, 'WARN', g.S2.value);
+  const ok = run({ series: SPEC_SERIES, brief: brief({ 'pacing-curve': 'Flat' }), fingerprint: fp() });
+  assert.equal(ok.S2.status, 'PASS');
+  assert.doesNotMatch(ok.S2.value, /tidak terukur/);
+});
+
+test('S2 rising: rasio tepat 1,2× lulus (epsilon); energi awal dan akhir nol → tidak terukur', () => {
+  const at = (energy) => run({ series: SPEC_SERIES, brief: brief({ 'pacing-curve': 'rising' }), fingerprint: fp([], { energy }) }).S2;
+  const exact = at([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.06, 0.12, 0.12, 0.12]);
+  assert.equal(exact.status, 'PASS', exact.value);
+  const zero = at([0, 0, 0, 0.3, 0.4, 0.3, 0, 0, 0, 0]);
+  assert.equal(zero.status, 'PASS');
+  assert.match(zero.value, /tidak terukur/);
 });

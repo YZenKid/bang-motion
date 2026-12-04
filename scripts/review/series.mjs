@@ -24,6 +24,14 @@ import { history } from './ledger.mjs';
 
 export const SERIES_FILE = 'SERIES.json';
 
+/**
+ * Kunci simbol untuk SERIES.json yang ADA tetapi isinya bukan objek (null, 0, false, "", [],
+ * string). readSeries membungkusnya menjadi `{[INVALID_SERIES]: isi}` supaya tetap dianggap
+ * "ada tapi tidak sah" (S1 FAIL), tidak pernah jatuh diam-diam ke mode biasa. Hanya berkas
+ * yang benar-benar tidak ada (ENOENT) berarti "tanpa seri".
+ */
+export const INVALID_SERIES = Symbol('invalid SERIES.json');
+
 /** Dimensi terukur → aspek SERIES.json (keputusan rencana v1.22). */
 export const DIM_ASPECT = Object.freeze({
   shots: 'transition-set',
@@ -49,6 +57,8 @@ const MAX_ADVICE = 3;
 const SERIES_KEYS = ['identity', 'variable', 'min-different-from-last'];
 const BRIEF_KEYS = ['episode', 'declared', 'chapters'];
 const PLACEHOLDERS = new Set(['', 'tbd', '-', '—', '…', '...', 'isi', '?', 'todo', 'n/a']);
+
+const EPS = 1e-9; // toleransi pembulatan floating point untuk perbandingan rasio
 
 const TITLES = { G7: 'Variasi antar-episode', S1: 'Deklarasi episode', S2: 'Deklarasi ↔ terukur' };
 
@@ -81,8 +91,9 @@ function readJson(file, label) {
 export function readSeries(dir) {
   const r = readJson(path.join(dir, SERIES_FILE), SERIES_FILE);
   if (!r) return { series: null, sha256: null, problems: [] };
+  const series = isPlainObject(r.value) ? r.value : { [INVALID_SERIES]: r.value };
   return {
-    series: r.value,
+    series,
     sha256: crypto.createHash('sha256').update(r.buf).digest('hex'),
     problems: validateSeries(r.value),
   };
@@ -97,7 +108,10 @@ export function readBrief(file) {
 // --- Validasi ------------------------------------------------------------------------------
 
 export function validateSeries(s) {
-  if (!isPlainObject(s)) return ['SERIES.json harus objek JSON {"identity", "variable", "min-different-from-last"}'];
+  if (!isPlainObject(s) || Object.hasOwn(s, INVALID_SERIES)) {
+    const raw = isPlainObject(s) ? s[INVALID_SERIES] : s;
+    return [`SERIES.json harus objek JSON {"identity", "variable", "min-different-from-last"} (isinya: ${JSON.stringify(raw ?? null).slice(0, 40)})`];
+  }
   const problems = [];
   for (const k of Object.keys(s)) {
     if (!SERIES_KEYS.includes(k)) problems.push(`SERIES.json: kunci tak dikenal "${k}" (yang boleh: ${SERIES_KEYS.join(', ')})`);
@@ -169,7 +183,7 @@ export function validateBrief(brief, series, episode) {
 /** minDiff efektif dan catatan untuk value. */
 function minDifferent(series, cfg) {
   const g7 = cfg.g7;
-  if (!series) return { minDiff: g7.minDifferent, note: '' };
+  if (series == null) return { minDiff: g7.minDifferent, note: '' };
   const req = isPlainObject(series) ? series['min-different-from-last'] : undefined;
   if (!isNonNegInt(req)) return { minDiff: Math.max(g7.minDifferentFloor, g7.minDifferent), note: '' };
   if (req < g7.minDifferentFloor) {
@@ -197,14 +211,44 @@ function comparable(f) {
     && (f[d] === null || (d === 'layout' ? isHashArray(f[d]) : isNumArray(f[d]))));
 }
 
+// --- Catatan seri (juga untuk "ambang diubah" di CLI) --------------------------------------
+
+/**
+ * Catatan yang harus terlihat (tidak menggagalkan sendiri) tentang perubahan mode seri.
+ * Substring stabil yang bisa dipakai CLI:
+ *   "SERIES.json berubah sejak <ep> (revisi N)" — sha256 sekarang berbeda dari entri pembanding
+ *     tertua yang berbeda: entri terbaru tiap episode lain di jendela G7 (lastN) dan revisi
+ *     pertama episode ini sendiri (jadi tetap muncul di putaran perbaikan dan episode berikutnya);
+ *   "SERIES.json hilang/kosong sejak <ep> (revisi N)" — sekarang tanpa SERIES.json padahal ada
+ *     entri sebelumnya yang direkam dalam mode seri (seriesSha256 atau declared tidak null);
+ *   "episode <ep> sudah ada (revisi N); dibandingkan hanya dengan episode lain" — id episode
+ *     dipakai ulang padahal bukan episode terbaru di ledger.
+ * @returns {string[]}
+ */
+export function seriesNotes({ entries, episode, seriesSha256 = null, series = null, lastN = 3 }) {
+  if (!Array.isArray(entries) || !entries.length) return [];
+  const notes = [];
+  const sha = seriesSha256 ?? null;
+  const own = entries.filter((e) => e?.episode === episode);
+  const refs = [...history(entries, episode, lastN), ...(own.length ? [own[0]] : [])]
+    .sort((a, b) => a.seq - b.seq);
+  const changed = refs.find((e) => (e.seriesSha256 ?? null) !== sha);
+  const rev = (e) => `${e.episode} (revisi ${e.revision ?? '?'})`;
+  if (series == null) {
+    const seriesMode = entries.filter((e) => e && ((e.seriesSha256 ?? null) !== null || (e.declared ?? null) !== null));
+    if (seriesMode.length) notes.push(`SERIES.json hilang/kosong sejak ${rev(seriesMode[seriesMode.length - 1])}: mode seri dimatikan`);
+  }
+  if (changed) notes.push(`SERIES.json berubah sejak ${rev(changed)}`);
+  if (own.length && entries[entries.length - 1]?.episode !== episode) {
+    notes.push(`episode ${episode} sudah ada (revisi ${own[own.length - 1].revision ?? own.length}); dibandingkan hanya dengan episode lain`);
+  }
+  return notes;
+}
+
 // --- G7 ------------------------------------------------------------------------------------
 
 function gateG7({ fingerprint, entries, episode, series, seriesSha256, cfg }) {
-  const notes = [];
-  const last = entries.length ? entries[entries.length - 1] : null;
-  if (series && last && (last.seriesSha256 ?? null) !== (seriesSha256 ?? null)) {
-    notes.push(`SERIES.json berubah sejak ${last.episode}`);
-  }
+  const notes = seriesNotes({ entries, episode, seriesSha256, series, lastN: cfg.g7.lastN });
   const { minDiff, note } = minDifferent(series, cfg);
   if (note) notes.push(note);
   const withNotes = (s) => [s, ...notes].join('; ');
@@ -270,7 +314,15 @@ function gateG7({ fingerprint, entries, episode, series, seriesSha256, cfg }) {
 
 // --- S1 ------------------------------------------------------------------------------------
 
-function gateS1({ entries, episode, series, brief, cfg }) {
+function gateS1({ entries, episode, series, seriesSha256, brief, cfg }) {
+  const notes = seriesNotes({ entries, episode, seriesSha256, series, lastN: cfg.g7.lastN });
+  if (series == null) {
+    const lost = notes.find((n) => n.startsWith('SERIES.json hilang/kosong'));
+    const base = 'tidak dibandingkan: tanpa SERIES.json (mode "berbeda dari sebelumnya")';
+    if (!lost) return na('S1', [base, ...notes].join('; '));
+    return gate('S1', TITLES.S1, true, cfg, notes.join('; '),
+      'kembalikan SERIES.json seri ini (dari git) dan episode.brief.json; mode seri tidak boleh dimatikan dengan menghapus/mengosongkan SERIES.json');
+  }
   const problems = validateSeries(series);
   if (brief == null) {
     problems.push('episode.brief.json tidak ada');
@@ -291,7 +343,8 @@ function gateS1({ entries, episode, series, brief, cfg }) {
     }
   }
   const n = isPlainObject(brief?.declared) ? Object.keys(brief.declared).length : 0;
-  const value = problems.length ? problems.join('; ') : `${n} aspek dideklarasikan, sah dan berbeda dari episode sebelumnya`;
+  const value = [problems.length ? problems.join('; ') : `${n} aspek dideklarasikan, sah dan berbeda dari episode sebelumnya`,
+    ...notes].join('; ');
   const advice = 'tulis/perbaiki episode.brief.json: {"episode": "<--episode>", "declared": {aspek: nilai dari daftar'
     + ' variable SERIES.json}}; ganti nilai yang sama dengan episode sebelumnya; jangan menyunting SERIES.json';
   return gate('S1', TITLES.S1, problems.length > 0, cfg, value, advice);
@@ -322,6 +375,7 @@ function countPeaks(energy, s2) {
 
 /** {ok: boolean|null, text}; ok null = tidak terukur. */
 function checkCamera(sig, camera, s2) {
+  sig = norm(sig);
   if (!['push-in', 'lateral-sweep', 'cut-rhythm-only'].includes(sig)) return { ok: null, text: `camera-signature ${sig}: tidak terukur` };
   if (!isNumArray(camera) || camera.length < 2) return { ok: null, text: `camera-signature ${sig}: tidak terukur (kamera tidak terukur)` };
   const [sweep, zoom] = camera;
@@ -336,6 +390,7 @@ function checkCamera(sig, camera, s2) {
 }
 
 function checkPacing(curve, energy, s2) {
+  curve = norm(curve);
   if (!['flat', 'rising', 'two-peaks'].includes(curve)) return { ok: null, text: `pacing-curve ${curve}: tidak terukur` };
   if (!isNumArray(energy) || energy.length < 6) return { ok: null, text: `pacing-curve ${curve}: tidak terukur (energi tidak terukur)` };
   if (curve === 'flat') {
@@ -346,7 +401,8 @@ function checkPacing(curve, energy, s2) {
   if (curve === 'rising') {
     const head = mean(energy.slice(0, 3));
     const tail = mean(energy.slice(-3));
-    const ok = head > 0 ? tail >= s2.risingRatio * head : tail > 0;
+    if (!(head > 0) && !(tail > 0)) return { ok: null, text: 'pacing-curve rising: tidak terukur (energi awal dan akhir nol)' };
+    const ok = tail >= s2.risingRatio * head - EPS;
     return { ok, text: `pacing-curve rising: 3 bin akhir ${fixed2(tail)} vs awal ${fixed2(head)} (perlu ≥ ${fixed2(s2.risingRatio)}×)` };
   }
   const n = countPeaks(energy, s2);
@@ -354,7 +410,7 @@ function checkPacing(curve, energy, s2) {
 }
 
 function gateS2({ fingerprint, series, brief, cfg }) {
-  if (!series) return na('S2', 'tidak dibandingkan: tanpa SERIES.json tidak ada deklarasi');
+  if (series == null) return na('S2', 'tidak dibandingkan: tanpa SERIES.json tidak ada deklarasi');
   if (!isPlainObject(brief?.declared)) return na('S2', 'tidak ada deklarasi untuk dicek (episode.brief.json tidak ada/salah bentuk)');
   const d = brief.declared;
   const f = isPlainObject(fingerprint) ? fingerprint : {};
@@ -384,7 +440,7 @@ export function seriesGates(o) {
   const input = { ...o, series: o.series ?? null, brief: o.brief ?? null };
   return [
     gateG7(input),
-    input.series ? gateS1(input) : na('S1', 'tidak dibandingkan: tanpa SERIES.json (mode "berbeda dari sebelumnya")'),
+    gateS1(input),
     gateS2(input),
   ];
 }
