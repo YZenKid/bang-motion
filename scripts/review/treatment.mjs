@@ -404,7 +404,9 @@ function gateT7(t, cfg) {
   let best = 0;
   for (const line of body(t, 'sidik').split('\n')) {
     if (!line.includes('·')) continue;
-    best = Math.max(best, line.replace(/^\s*[-*+]\s+/, '').split('·').filter(filled).length);
+    // Label "struktur:" dibuang dulu agar "struktur: <…>" terhitung kosong.
+    const fields = line.replace(/^\s*[-*+]\s+/, '').split('·').map((f) => f.replace(/^\s*[^:·]{1,30}:\s*/, ''));
+    best = Math.max(best, fields.filter(filled).length);
   }
   const advice = 'tulis satu baris sidik jari dengan ≥ 5 bidang dipisah "·" (struktur · pembuka · shot khas · kamera · suara · penutup)';
   return gate('T7', 'Sidik jari', best < 5, cfg, `${best} bidang`, advice);
@@ -414,8 +416,10 @@ function gateT8(t, cfg) {
   const tab = tableCols(parseTable(body(t, 'cue')), ['bab', 'detik', 'gambar', 'suara', 'jenis']);
   const problems = [];
   if (tab.missing.length) problems.push(`tabel cue tanpa kolom ${tab.missing.join(', ')}: pakai bab | detik | gambar | suara | jenis`);
-  if (!tab.rows.length) problems.push('cue map belum punya baris: tulis minimal satu cue per bagian (ambience/foley/musik/hening)');
-  return gate('T8', 'Cue map', problems.length > 0, cfg, `${tab.rows.length} baris cue`, problems.join('; '));
+  // Baris dihitung hanya bila gambar, suara, dan jenis terisi (angka bab/detik saja tidak cukup).
+  const rows = tab.rows.filter((r) => ['gambar', 'suara', 'jenis'].every((c) => filled(tab.cell(r, c))));
+  if (!rows.length) problems.push('cue map belum punya baris terisi (gambar, suara, jenis): tulis minimal satu cue per bagian (ambience/foley/musik/hening)');
+  return gate('T8', 'Cue map', problems.length > 0, cfg, `${rows.length} baris cue`, problems.join('; '));
 }
 
 /** Gerbang T0–T8 berurutan; tidak pernah melempar untuk treatment aneh/kosong. */

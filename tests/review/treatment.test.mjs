@@ -311,7 +311,33 @@ test('templat di references/treatment.md gagal tanpa crash', () => {
   let gates;
   assert.doesNotThrow(() => { gates = treatmentGates(parseTreatment(text), cfg); });
   assert.deepEqual(gates.map((g) => g.id), IDS);
-  assert.equal(byId(gates, 'T1').status, 'FAIL');
+  // Templat yang belum diisi gagal di SEMUA gerbang: placeholder tidak boleh lolos di mana pun.
+  for (const g of gates) assert.equal(g.status, 'FAIL', `${g.id} ${g.value}`);
   // Struktur templat lengkap: delapan bagian dikenali.
   assert.equal(Object.keys(parseTreatment(text).sections).length, Object.keys(SECTIONS).length);
+});
+
+test('T7: sidik jari berlabel dengan isi placeholder gagal', () => {
+  const sidik = 'struktur: <…> · pembuka: <…> · shot khas: <…> · kamera: <…> · suara: <…> · penutup: <…>';
+  const g = byId(run(GOOD.replace(/^struktur: satu ruang berubah.*$/m, sidik)), 'T7');
+  assert.equal(g.status, 'FAIL');
+  assert.equal(g.value, '0 bidang');
+  // Label dengan isi nyata tetap dihitung.
+  assert.equal(byId(run(GOOD), 'T7').value, '6 bidang');
+});
+
+test('T8: baris cue dengan gambar/suara/jenis placeholder gagal', () => {
+  const cue = `## 5. Cue map
+
+| bab | detik | gambar | suara | jenis |
+|---|---|---|---|---|
+| 1 | 0 | <gambar> | <bunyi> | <ambience/foley/musik/hening> |
+| 2 | 4.5 | … | TBD | isi |
+`;
+  const text = GOOD.replace(/## 5\. Cue map[\s\S]*?(?=## 6\.)/, cue);
+  assert.notEqual(text, GOOD);
+  const g = byId(run(text), 'T8');
+  assert.equal(g.status, 'FAIL');
+  assert.equal(g.value, '0 baris cue');
+  assert.equal(byId(run(GOOD), 'T8').value, '3 baris cue');
 });

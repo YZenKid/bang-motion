@@ -64,7 +64,8 @@ tidak bisa digabung dengan video (exit 2): jalankan pemeriksa treatment dan revi
 ## (3) Templat
 
 Salin isi blok ini ke `TREATMENT.md`, lalu ganti semua `<…>`. Templat apa adanya sengaja gagal
-(T0, T1, dan lainnya) — itu tanda belum diisi, bukan kerusakan.
+di semua gerbang T0–T8 — itu tanda belum diisi, bukan kerusakan. Placeholder `<…>` (juga sesudah
+label seperti `struktur: <…>`), `…`, `TBD`, dan `isi` dihitung kosong.
 
 <!-- templat:mulai -->
 ````markdown
