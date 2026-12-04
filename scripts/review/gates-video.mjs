@@ -1,17 +1,9 @@
 // Gerbang kesehatan video: G0 (berkas/ukuran/hitam), G2 (freeze di tengah), G3 (end hold + bab terakhir).
 import { run, ReviewError } from './ffmpeg.mjs';
+import { gate } from './gate.mjs';
 
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 const fmt2 = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
-
-function status(id, failing, cfg) {
-  if (!failing) return 'PASS';
-  return cfg.severity?.[id] === 'warn' ? 'WARN' : 'FAIL';
-}
-
-function gate(id, title, failing, cfg, value, advice) {
-  return { id, title, status: status(id, failing, cfg), value, advice: failing ? advice : '' };
-}
 
 /** Satu lintasan freezedetect + blackdetect; mengembalikan segmen beku dan segmen hitam. */
 async function detect(path, duration) {
