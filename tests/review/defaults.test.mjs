@@ -22,3 +22,7 @@ test('g6.minWindowShare default = 0.113', () => {
 test('g0.pixTh default = 0.05', () => {
   assert.equal(cfg.g0.pixTh, 0.05);
 });
+
+test('g6.minStillChapters default = 2', () => {
+  assert.equal(cfg.g6.minStillChapters, 2);
+});

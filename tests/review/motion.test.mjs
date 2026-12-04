@@ -90,10 +90,11 @@ test('G6: static 8 dtk → FAIL', async () => {
   assert.equal(r.gate.status, 'FAIL', r.gate.value);
 });
 
-test('G6: sweep-then-static 2 bab → FAIL; 3 bab dengan 2 bergerak → PASS', async () => {
+// v1.22 aturan dua bab: 1 dari 2 bab diam tidak lagi otomatis FAIL (butuh ≥ g6.minStillChapters bab diam).
+test('G6: sweep-then-static 2 bab → PASS (1/2); 3 bab dengan 2 bergerak → PASS', async () => {
   const { pairs } = await motionOf('m-sts12', { seconds: 12, video: 'sweep-then-static', audio: null });
   const two = cameraGate(pairs, [{ start: 0, end: 6 }, { start: 6, end: 12 }], cfg, { cameraOff: false });
-  assert.equal(two.gate.status, 'FAIL', two.gate.value);
+  assert.equal(two.gate.status, 'PASS', two.gate.value);
   assert.deepEqual(two.perChapter.map((c) => c.moves), [true, false]);
   const three = cameraGate(pairs, [{ start: 0, end: 3 }, { start: 3, end: 6 }, { start: 6, end: 12 }], cfg,
     { cameraOff: false });
@@ -135,6 +136,91 @@ test('analyzeMotion: pasangan di sekitar titik potong dibuang', () => {
   const cut = analyzeMotion(fr, 96, 54, 5, [1.1]).pairs;
   assert.equal(cut.length, 7);
   assert.ok(cut.every((p) => p.t < 0.8 || p.t > 1.4), cut.map((p) => p.t).join(','));
+});
+
+/**
+ * Pasangan sintetis 5 fps: tiap segmen {from, to, moving}; bergerak = geser searah 1% bingkai per pasangan
+ * (5% per jendela 1 dtk, jauh di atas minShiftPct 2%), diam = nol.
+ */
+function synthPairs(segments, fps = 5) {
+  const pairs = [];
+  for (const s of segments) {
+    for (let i = Math.round(s.from * fps); i < Math.round(s.to * fps); i++) {
+      const fx = s.moving ? 0.01 : 0;
+      pairs.push({ t: (i + 0.5) / fps, dx: fx * 96, dy: 0, ds: 0, energy: s.moving ? 1 : 0, fx, fy: 0 });
+    }
+  }
+  return pairs;
+}
+
+/** n bab 10 dtk; `moving[i]` menentukan bab ke-i bergerak atau diam. */
+function chaptersOf(moving) {
+  const pairs = synthPairs(moving.map((m, i) => ({ from: i * 10, to: (i + 1) * 10, moving: m })));
+  const chapters = moving.map((_, i) => ({ start: i * 10, end: (i + 1) * 10 }));
+  return { pairs, chapters };
+}
+
+test('G6: hold dikeluarkan dari bab terakhir (sisa < minLen digabung ke bab sebelumnya)', () => {
+  const pairs = synthPairs([{ from: 0, to: 10, moving: true }, { from: 10, to: 13, moving: false }]);
+  const chapters = [{ start: 0, end: 10 }, { start: 10, end: 13 }];
+  const before = cameraGate(pairs, chapters, cfg, { cameraOff: false });
+  assert.equal(before.perChapter.length, 2);
+  const r = cameraGate(pairs, chapters, cfg, { cameraOff: false, holdSeconds: 1, duration: 13 });
+  assert.equal(r.perChapter.length, 1, JSON.stringify(r.perChapter));
+  assert.equal(r.perChapter[0].start, 0);
+  assert.equal(r.perChapter[0].end, 12);
+  assert.equal(r.perChapter[0].merged, true);
+  assert.equal(r.gate.status, 'PASS', r.gate.value);
+});
+
+test('G6: bab yang mulai di dalam hold dibuang; bab sisa ≥ minLen tidak digabung', () => {
+  const pairs = synthPairs([{ from: 0, to: 10, moving: true }, { from: 10, to: 20, moving: true },
+    { from: 20, to: 22, moving: false }]);
+  const chapters = [{ start: 0, end: 10 }, { start: 10, end: 19.5 }, { start: 19.5, end: 22 }];
+  const r = cameraGate(pairs, chapters, cfg, { cameraOff: false, holdSeconds: 3, duration: 22 });
+  assert.deepEqual(r.perChapter.map((c) => [c.start, c.end, Boolean(c.merged)]), [[0, 10, false], [10, 19, false]]);
+  assert.equal(r.gate.status, 'PASS', r.gate.value);
+});
+
+test('G6: hold menutupi seluruh video → bab tidak dipangkas (tidak jadi NA diam-diam)', () => {
+  const pairs = synthPairs([{ from: 0, to: 8, moving: false }]);
+  const r = cameraGate(pairs, [{ start: 0, end: 8 }], cfg, { cameraOff: false, holdSeconds: 8, duration: 8 });
+  assert.equal(r.gate.status, 'FAIL', r.gate.value);
+  assert.equal(r.perChapter.length, 1);
+});
+
+test('G6: satu dari dua bab diam tidak otomatis FAIL', () => {
+  const { pairs, chapters } = chaptersOf([true, false]);
+  const r = cameraGate(pairs, chapters, cfg, { cameraOff: false });
+  assert.equal(r.gate.status, 'PASS', r.gate.value);
+  assert.match(r.gate.value, /1\/2/);
+});
+
+test('G6: dua dari dua bab diam FAIL', () => {
+  const { pairs, chapters } = chaptersOf([false, false]);
+  assert.equal(cameraGate(pairs, chapters, cfg, { cameraOff: false }).gate.status, 'FAIL');
+});
+
+test('G6: satu dari satu bab diam FAIL', () => {
+  const { pairs, chapters } = chaptersOf([false]);
+  assert.equal(cameraGate(pairs, chapters, cfg, { cameraOff: false }).gate.status, 'FAIL');
+});
+
+test('G6: dua dari tiga bab diam FAIL', () => {
+  const { pairs, chapters } = chaptersOf([true, false, false]);
+  assert.equal(cameraGate(pairs, chapters, cfg, { cameraOff: false }).gate.status, 'FAIL');
+});
+
+test('G6: satu dari tiga bab diam PASS', () => {
+  const { pairs, chapters } = chaptersOf([false, true, true]);
+  assert.equal(cameraGate(pairs, chapters, cfg, { cameraOff: false }).gate.status, 'PASS');
+});
+
+test('G6: tanpa holdSeconds bab tidak dipangkas (perilaku lama)', () => {
+  const pairs = synthPairs([{ from: 0, to: 10, moving: true }, { from: 10, to: 13, moving: false }]);
+  const chapters = [{ start: 0, end: 10 }, { start: 10, end: 13 }];
+  const r = cameraGate(pairs, chapters, cfg, { cameraOff: false, duration: 13 });
+  assert.deepEqual(r.perChapter.map((c) => [c.start, c.end, Boolean(c.merged)]), [[0, 10, false], [10, 13, false]]);
 });
 
 test('G8: static → FAIL "datar" tanpa NaN', async () => {

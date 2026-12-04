@@ -49,7 +49,7 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | G0 | berkas terdekode, resolusi/fps (bila `--expect`), frame hitam (`blackdetect d=0.5 pix_th=g0.pixTh`) | porsi hitam ≤ 0,5; `g0.pixTh` **0,05** (sebelumnya 0,1 tertanam di kode); fps ±0,5 | fail |
 | G2 | freeze beruntun terpanjang (`freezedetect -60dB d=0.25`) di luar end hold | ≤ 0,8 dtk | **warn** (sebelumnya fail) |
 | G3 | end hold di ekor; porsi bab terakhir (hanya bab dari `--chapters`) | hold 0,6–1,4 dtk (tetap fail); bab terakhir ≤ 25% | fail |
-| G6 | gerak kamera berarah per bab: jendela 1 dtk dianggap berarah bila geser searah ≥ 2% bingkai atau ≥ 0,03 log-skala dengan keterarahan ≥ 0,6; bab "bergerak" bila pangsa jendela berarah ≥ `minWindowShare` | `minWindowShare` **0,113** (sebelumnya 0,2); gagal bila bab diam ≥ 50% bab | fail |
+| G6 | gerak kamera berarah per bab: jendela 1 dtk dianggap berarah bila geser searah ≥ 2% bingkai atau ≥ 0,03 log-skala dengan keterarahan ≥ 0,6; bab "bergerak" bila pangsa jendela berarah ≥ `minWindowShare` | `minWindowShare` **0,113** (sebelumnya 0,2); end hold tidak dinilai (v1.22); gagal bila bab diam ≥ 50% bab **dan** ≥ min(`minStillChapters` **2**, n) bab (v1.22) | fail |
 | G8 | ritme: koefisien variasi (std/mean) energi gerak per detik | CV ≥ 0,25 | **warn** (sebelumnya fail) |
 | A1 | loudness terintegrasi | −16…−12 LUFS | fail |
 | A2 | true peak (`ebur128=peak=true`; alat mencetaknya dalam dBFS, skala yang sama dengan dBTP) | > 0 dBFS gagal; > −1 dBFS peringatan | fail |
@@ -62,6 +62,41 @@ pelanggaran jadi `FAIL` atau `WARN`.
 Yang berubah dari nilai awal: `g6.minWindowShare`, `severity.G8` dan `severity.L1` (kalibrasi
 Task 7), lalu pada putaran konvergensi `severity.G2` → warn, `g0.pixTh` 0,05, porsi bab G3 hanya
 untuk bab eksplisit, dan trek senyap → NA. Alasannya di bagian (c), "Putaran konvergensi".
+v1.22 menambah `g6.minStillChapters` dan pemangkasan end hold di G6 (catatan di bawah).
+
+**G6 v1.22 — ekor end hold dan aturan dua bab.** Tinjauan akhir v1.21 menemukan cacat: end hold
+1 dtk yang sengaja diminta G3 membuat 2 dtk terakhir adegan penutup terbaca sebagai bab sendiri
+yang diam, lalu "1 dari 2 bab diam" = 50% → FAIL. Aturan sekarang (hanya untuk G6; bab di G3,
+contact sheet, dan laporan tidak berubah):
+
+1. Rentang `[durasi − hold, durasi]` (hold dari G3) dikeluarkan: bab yang mulai di dalam hold
+   dibuang, bab yang menimpanya dipotong. Bila hold menutupi seluruh video, bab tidak dipangkas
+   (video diam total tetap FAIL, bukan NA).
+2. Bab hasil potong yang lebih pendek dari `chapters.minLen` (3 dtk) digabung ke bab sebelumnya
+   (bab pertama yang pendek digabung ke berikutnya); `perChapter` menandainya `merged: true`.
+3. FAIL bila bab diam ≥ `maxStillShare` × n **dan** ≥ min(`minStillChapters`, n). Jadi 1 dari 2
+   bab diam tidak otomatis FAIL; 1 dari 1, 2 dari 2, dan 2 dari 3 tetap FAIL.
+
+Nilai G6 menambahkan "; end hold X dtk tidak dinilai" bila pemangkasan dipakai. Aturan 3 juga
+berlaku tanpa hold: uji lama "sweep-then-static 2 bab (6 + 6 dtk)" kini PASS 1/2, bukan FAIL.
+
+Verifikasi pada data nyata (sebelum = v1.21, sesudah = CLI v1.22 dijalankan ulang):
+
+| Video | Hold (G3) | G6 v1.21 | G6 v1.22 |
+|---|---|---|---|
+| starter explainer-panggung + hold | 1,0 dtk | **FAIL** 1/2 (50%, 0%) | **PASS** 1/1 (41%) — sisa bab penutup 2 dtk digabung |
+| starter explainer-kartun + hold | 1,2 dtk | PASS 2/2 (50%, 40%) | PASS 2/2 (50%, 46%) |
+| ep02 / ep04 / ep07 / ep10 | 1,1 / 0,3 / 1,5 / 0,5 | FAIL 0/3, 0/4, 0/4, 0/5 | FAIL, pangsa per bab sama |
+| ep08 | 1,7 dtk | FAIL 1/4 | FAIL 1/4 |
+| content-edu 20-58-19 | 2,1 dtk | FAIL 0/9 | FAIL 0/9 |
+| oltify-ad | 0,9 dtk | PASS 3/3 (…, 20%) | PASS 3/3 (…, 22%) |
+| remotion idempotency-v2 | 0,8 dtk | PASS 4/4 (…, 45%) | PASS 4/4 (…, 41%) |
+| remotion optiva-revamp | 2,0 dtk | PASS 4/4 (…, 36%) | PASS 4/4 (…, 56%) |
+
+Delapan video korpus lain tidak punya end hold (pemangkasan tidak berlaku); aturan 3 dihitung
+ulang dari pangsa per bab di JSON kalibrasi v1.21. Hasil: **ke-17 vonis G6 korpus tidak
+berubah** — video monoton punya ≥ 3 bab diam (atau 1/1 pada opener), video bervariasi 0 bab diam.
+Yang berubah hanya pangsa bab terakhir pada video ber-hold (frame hold tidak lagi ikut dinilai).
 
 Teks G3: nilai menyebut keadaannya ("ekor tidak diam", "end hold 2,1 dtk"), saran tidak
 mengulanginya ("tahan frame terakhir 0,6-1,4 dtk agar akhir terasa selesai"). Pada klip < 3 dtk

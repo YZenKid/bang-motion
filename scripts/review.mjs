@@ -43,14 +43,16 @@ async function main(argv) {
   const cuts = await sceneCuts(o.video, cfg);
   const chapters = chapterBounds(info.duration, cuts, o.chapters, cfg);
 
-  const { gates: video } = await videoHealthGates(o.video, info, chapters, cfg, {
+  const { gates: video, holdSeconds } = await videoHealthGates(o.video, info, chapters, cfg, {
     endHoldMax: o.endHoldMax ?? undefined, expect: o.expect,
   });
 
   const { w, h } = analysisSize(info.width, info.height);
   const frames = await grayFrames(o.video, { fps: ANALYSIS_FPS, w, h });
   const { pairs } = analyzeMotion(frames, w, h, ANALYSIS_FPS, cuts);
-  const camera = cameraGate(pairs, chapters, cfg, { cameraOff: o.cameraOff }).gate;
+  const camera = cameraGate(pairs, chapters, cfg, {
+    cameraOff: o.cameraOff, holdSeconds, duration: info.duration,
+  }).gate;
   const rhythm = rhythmGate(pairs, cuts, info.duration, cfg);
 
   const audio = await audioGates(o.video, info, { mode: o.audio, allowSilence: o.allowSilence }, cfg);

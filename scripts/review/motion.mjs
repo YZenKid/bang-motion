@@ -195,8 +195,45 @@ function chapterShare(pairs, ch, c, fps) {
 }
 
 /**
- * G6: gerak kamera berarah per bab.
- * @returns {{gate: object, perChapter: {start:number,end:number,moves:boolean,windowShare:number}[]}}
+ * Bab untuk G6 saja: end hold [duration − holdSeconds, duration] dikeluarkan. Bab yang mulai di dalam
+ * hold dibuang; bab yang menimpanya dipotong; bab hasil potong yang lebih pendek dari minLen digabung
+ * ke bab sebelumnya (atau ke bab berikutnya bila ia bab pertama) dan ditandai `merged: true`.
+ * Tanpa hold, atau bila hold menutupi seluruh video, bab dikembalikan apa adanya (`excluded: false`).
+ * @returns {{list: object[], excluded: boolean}}
+ */
+function chaptersWithoutHold(chapters, holdSeconds, duration, minLen) {
+  const list = (chapters || []).map((ch) => ({ ...ch }));
+  const asIs = { list, excluded: false };
+  if (!(holdSeconds > 0) || !(duration > 0)) return asIs;
+  const cut = duration - holdSeconds;
+  if (!(cut > 0)) return asIs;
+  const kept = [];
+  for (const ch of list) {
+    if (ch.start >= cut) continue;
+    if (ch.end > cut) kept.push({ ...ch, end: cut, trimmed: true });
+    else kept.push(ch);
+  }
+  if (!kept.length) return asIs;
+  const out = [];
+  for (let i = 0; i < kept.length; i++) {
+    const ch = kept[i];
+    const short = ch.trimmed && ch.end - ch.start < minLen;
+    delete ch.trimmed;
+    if (short && out.length) {
+      out[out.length - 1] = { ...out[out.length - 1], end: ch.end, merged: true };
+    } else if (short && i + 1 < kept.length) {
+      kept[i + 1] = { ...kept[i + 1], start: ch.start, merged: true };
+    } else {
+      out.push(ch);
+    }
+  }
+  return { list: out, excluded: true };
+}
+
+/**
+ * G6: gerak kamera berarah per bab. End hold (`o.holdSeconds`, butuh `o.duration`) tidak dinilai.
+ * FAIL bila bab diam ≥ maxStillShare × n **dan** ≥ min(minStillChapters, n).
+ * @returns {{gate: object, perChapter: {start:number,end:number,moves:boolean,windowShare:number,merged?:true}[]}}
  */
 export function cameraGate(pairs, chapters, cfg, o = {}) {
   const id = 'G6', title = 'Gerak kamera berarah per bab';
@@ -205,11 +242,14 @@ export function cameraGate(pairs, chapters, cfg, o = {}) {
   }
   const c = cfg.g6;
   const fps = inferFps(pairs || []);
+  const { list: judged, excluded } = chaptersWithoutHold(chapters, o.holdSeconds, o.duration, cfg.chapters.minLen);
   const perChapter = [];
-  for (const ch of chapters || []) {
+  for (const ch of judged) {
     const share = chapterShare(pairs || [], ch, c, fps);
     if (share == null) continue;
-    perChapter.push({ start: ch.start, end: ch.end, moves: share >= c.minWindowShare, windowShare: share });
+    const row = { start: ch.start, end: ch.end, moves: share >= c.minWindowShare, windowShare: share };
+    if (ch.merged) row.merged = true;
+    perChapter.push(row);
   }
   if (!perChapter.length) {
     return {
@@ -218,9 +258,11 @@ export function cameraGate(pairs, chapters, cfg, o = {}) {
     };
   }
   const still = perChapter.filter((p) => !p.moves);
-  const failing = still.length >= c.maxStillShare * perChapter.length;
-  const value = `bab bergerak ${perChapter.length - still.length}/${perChapter.length}`
-    + ` (jendela berarah ${perChapter.map((p) => pct(p.windowShare)).join(', ')})`;
+  const n = perChapter.length;
+  const failing = still.length >= c.maxStillShare * n && still.length >= Math.min(c.minStillChapters, n);
+  const value = `bab bergerak ${n - still.length}/${n}`
+    + ` (jendela berarah ${perChapter.map((p) => pct(p.windowShare)).join(', ')})`
+    + (excluded ? `; end hold ${fmt(o.holdSeconds)} dtk tidak dinilai` : '');
   const where = still.map((p) => `${fmt(p.start)}–${fmt(p.end)} dtk`).join(', ');
   const advice = `kamera cuma diam/napas di bab ${where}: beri sapuan, tilt atau zoom searah`
     + ` (≥ ${fmt2(c.minShiftPct)}% bingkai atau ≥ ${fmt2(c.minLogScale)} log-skala per ${fmt2(c.windowSec)} dtk)`
