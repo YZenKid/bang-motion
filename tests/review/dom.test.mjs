@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loadBrowser } from '../../scripts/review/browser.mjs';
-import { judgeTextBoxes, domGate } from '../../scripts/review/gates-dom.mjs';
+import { judgeTextBoxes, domGate, domVerdict, isAllowedRequest, CDN_HOSTS } from '../../scripts/review/gates-dom.mjs';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 
 // Logika deteksi diuji dengan severity 'fail'; default v1.22 = warn (diuji di defaults.test.mjs).
@@ -66,6 +66,56 @@ test('judgeTextBoxes: panggung 9:16 (1080×1920) memakai sisi pendek, label 34 p
   assert.equal(r.small.length, 0);
 });
 
+test('isAllowedRequest: allowCdn → GET https ke host daftar boleh, sisanya diblokir', () => {
+  const env = {};
+  assert.equal(cfg.l2.allowCdn, true);
+  assert.deepEqual([...CDN_HOSTS].sort(), ['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com']);
+  assert.equal(isAllowedRequest('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js', cfg, env), true);
+  assert.equal(isAllowedRequest('https://fonts.gstatic.com/s/inter/v1/x.woff2', cfg, env), true);
+  assert.equal(isAllowedRequest('https://FONTS.googleapis.com/css2?family=Sora', cfg, env), true);
+  assert.equal(isAllowedRequest('https://example.com/x.js', cfg, env), false, 'host lain');
+  assert.equal(isAllowedRequest('https://unpkg.com/gsap', cfg, env), false, 'unpkg tidak dipakai skill');
+  assert.equal(isAllowedRequest('https://evil.cdnjs.cloudflare.com/x.js', cfg, env), false, 'tanpa wildcard subdomain');
+  assert.equal(isAllowedRequest('https://cdnjs.cloudflare.com.evil.net/x.js', cfg, env), false);
+  assert.equal(isAllowedRequest('http://cdnjs.cloudflare.com/x.js', cfg, env), false, 'hanya https');
+  assert.equal(isAllowedRequest('https://cdnjs.cloudflare.com:8443/x.js', cfg, env), false, 'port lain');
+  assert.equal(isAllowedRequest('https://cdnjs.cloudflare.com/x', cfg, env, 'POST'), false, 'hanya GET');
+  assert.equal(isAllowedRequest('wss://cdn.jsdelivr.net/x', cfg, env), false);
+  assert.equal(isAllowedRequest('file:///tmp/a.html', cfg, env), true);
+  assert.equal(isAllowedRequest('data:text/plain,x', cfg, env), true);
+  assert.equal(isAllowedRequest('bukan url', cfg, env), false);
+});
+
+test('isAllowedRequest: REVIEW_NO_NETWORK=1 atau allowCdn:false → tanpa jaringan sama sekali', () => {
+  const gsap = 'https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js';
+  assert.equal(isAllowedRequest(gsap, cfg, { REVIEW_NO_NETWORK: '1' }), false);
+  assert.equal(isAllowedRequest(gsap, { ...cfg, l2: { ...cfg.l2, allowCdn: false } }, {}), false);
+  assert.equal(isAllowedRequest('file:///tmp/a.html', cfg, { REVIEW_NO_NETWORK: '1' }), true);
+});
+
+test('domVerdict: terpotong sebelum terlalu kecil, ≤ 5 di nilai + "dan N lainnya", daftar lengkap di details', () => {
+  const r = (x) => ({ x, y: 100, w: 200, h: 40 });
+  const boxes = [
+    { t: 0, text: 'kecil-a', rect: r(100), clipRect: null, fontPx: 20 },
+    { t: 0, text: 'kecil-b', rect: r(400), clipRect: null, fontPx: 22 },
+    ...Array.from({ length: 5 }, (_, i) => ({ t: 5 - i, text: `potong-${i}`, rect: { x: 1800, y: 100 + i * 60, w: 200, h: 40 }, clipRect: null, fontPx: 60 })),
+    { t: 6, text: 'potong-0', rect: { x: 1800, y: 100, w: 200, h: 40 }, clipRect: null, fontPx: 60 },
+  ];
+  const g = domVerdict({ boxes, stage, samples: 7 }, cfg);
+  assert.equal(g.status, 'FAIL');
+  const f = g.details.findings;
+  assert.equal(f.length, 7, 'unik: potong-0 kedua kali tidak dihitung lagi');
+  assert.deepEqual(f.map((x) => x.kind), ['clipped', 'clipped', 'clipped', 'clipped', 'clipped', 'small', 'small']);
+  assert.deepEqual(f.slice(0, 5).map((x) => x.t), [1, 2, 3, 4, 5]);
+  assert.deepEqual(f[0], { kind: 'clipped', t: 1, text: 'potong-4', where: 'tepi kanan', px: 80, rect: { x: 1800, y: 340, w: 200, h: 40 } });
+  assert.deepEqual(f[5], { kind: 'small', t: 0, text: 'kecil-a', fontPx: 20, minPx: 30, rect: { x: 100, y: 100, w: 200, h: 40 } });
+  assert.match(g.value, /… dan 2 lainnya \(lihat review\.json\)$/);
+  assert.doesNotMatch(g.value, /kecil-a/);
+  const ok = domVerdict({ boxes: [boxes[2]], stage, samples: 1 }, cfg);
+  assert.doesNotMatch(ok.value, /lainnya/);
+  assert.equal(ok.details.findings.length, 1);
+});
+
 test('tanpa browser: loadBrowser({candidates:[]}) → null', async () => {
   assert.equal(await loadBrowser({ candidates: [] }), null);
 });
@@ -111,12 +161,12 @@ function leftovers(parent) {
   } catch { return ''; }
 }
 
-async function run(name, page, duration, over = {}) {
+async function run(name, page, duration, over = {}, env = {}) {
   const { f, dir } = pageFile(name, page);
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `bm-dom-prof-${name}-`));
   try {
     const c = { ...cfg, l2: { ...cfg.l2, ...over } };
-    const g = await domGate(f, [], duration, c, { tmpDir });
+    const g = await domGate(f, [], duration, c, { tmpDir, env });
     return { g, left: leftovers(tmpDir), profiles: fs.readdirSync(tmpDir) };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -205,4 +255,13 @@ test('integrasi: tanpa jaringan — permintaan http(s) tidak keluar', { skip }, 
       + '<div class="t" style="font-size:60px;left:200px;top:400px">Ok</div>',
   }, 2, { totalTimeoutSec: 20 });
   assert.equal(g.status, 'PASS', g.value);
+});
+
+test('integrasi: REVIEW_NO_NETWORK=1 → tetap jalan offline, permintaan luar gagal cepat', { skip }, async () => {
+  const { g, left } = await run('offline', {
+    body: '<script src="https://cdnjs.cloudflare.com/ajax/libs/tidak-ada/0/x.js"></script>'
+      + '<div class="t" style="font-size:60px;left:200px;top:400px">Ok</div>',
+  }, 2, { totalTimeoutSec: 20 }, { REVIEW_NO_NETWORK: '1' });
+  assert.equal(g.status, 'PASS', g.value);
+  assert.equal(left, '');
 });

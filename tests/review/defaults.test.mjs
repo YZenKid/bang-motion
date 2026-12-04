@@ -90,9 +90,9 @@ test('g7 default dipakai seriesGates: kembar → WARN (tidak FAIL); identitas pa
 // L2 opsional (v1.22 Task 10): 30 px @1080 = lantai Checklist SKILL.md (bukan 0,04 H dari spec);
 // totalTimeoutSec membatasi seluruh kerja browser supaya halaman macet tidak menggantung CLI.
 // severity warn: korpus kecil dan salah-positif starter dicatat di references/review.md "(e) L2".
-test('l2 default: ambang DOM, batas waktu, severity L2 = warn', () => {
+test('l2 default: ambang DOM, batas waktu, allowCdn, severity L2 = warn', () => {
   assert.deepEqual(cfg.l2, {
-    sampleSec: 1, maxSamples: 60, edgePx: 2, minTextFrac: 0.0278, readyTimeoutSec: 30, totalTimeoutSec: 120,
+    sampleSec: 1, maxSamples: 60, edgePx: 2, minTextFrac: 0.0278, readyTimeoutSec: 30, totalTimeoutSec: 120, allowCdn: true,
   });
   assert.equal(cfg.severity.L2, 'warn');
 });

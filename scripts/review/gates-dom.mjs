@@ -1,6 +1,7 @@
 // L2 (opsional): teks DOM terpotong atau terlalu kecil, diukur di browser pada beberapa detik timeline.
 // Tanpa puppeteer/Chromium → NA. Browser selalu ditutup (juga saat galat/batas waktu), profilnya dihapus,
-// dan tidak ada jaringan: hanya file:// dan apa yang dilayani pemuat (mis. shim yang mencegat CDN).
+// Jaringan: hanya GET https ke CDN_HOSTS (l2.allowCdn, default true); REVIEW_NO_NETWORK=1 atau allowCdn:false →
+// sama sekali tanpa jaringan (hanya file:// dan apa yang dilayani pemuat, mis. shim yang mencegat CDN).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,15 +15,46 @@ const firstLine = (err) => String(err?.message ?? err).split('\n')[0].slice(0, 1
 const na = (value) => ({ id: 'L2', title: TITLE, status: 'NA', value, advice: '' });
 const clip = (s, n = 24) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-/** Semua lalu lintas http(s)/ws ke proxy mati + DNS kosong: tidak ada yang keluar mesin. Respons yang
- *  dipenuhi lewat request interception (shim) tidak menyentuh jaringan, jadi tetap jalan. */
-const NO_NETWORK = [
-  '--proxy-server=http://127.0.0.1:9',
-  '--proxy-bypass-list=<-loopback>',
-  '--host-resolver-rules=MAP * ~NOTFOUND',
-];
+/**
+ * Host yang dipakai halaman skill untuk pustaka dan font (dibaca dari assets/*.html dan SKILL.md:
+ * GSAP/three dari cdnjs/jsdelivr, Google Fonts css + berkas font). unpkg tidak dipakai di mana pun, jadi
+ * tidak diizinkan. Bukan ambang; daftar tetap tanpa wildcard.
+ */
+export const CDN_HOSTS = Object.freeze(['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com']);
 
-/** Ambang ukuran teks dalam piksel utuh: minTextFrac × sisi pendek panggung, dibulatkan (0,0278 × 1080 = 30). */
+/** Tanpa jaringan sama sekali: l2.allowCdn false atau env REVIEW_NO_NETWORK=1. */
+export const offline = (cfg, env = process.env) => cfg.l2.allowCdn !== true || env.REVIEW_NO_NETWORK === '1';
+
+/**
+ * Predikat murni: boleh permintaan ini keluar? Skema lokal (file/data/blob/about) selalu boleh. Jaringan
+ * hanya bila tidak offline, metode GET, https, port bawaan, dan host persis salah satu CDN_HOSTS.
+ */
+export function isAllowedRequest(url, cfg, env = process.env, method = 'GET') {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (['file:', 'data:', 'blob:', 'about:'].includes(u.protocol)) return true;
+  if (offline(cfg, env)) return false;
+  return String(method).toUpperCase() === 'GET' && u.protocol === 'https:' && u.port === ''
+    && u.username === '' && u.password === '' && CDN_HOSTS.includes(u.hostname.toLowerCase());
+}
+
+/** Bendera Chromium: tanpa lalu lintas latar; offline → semua http(s)/ws ke proxy mati + DNS kosong; dengan
+ *  CDN → DNS hanya menjawab CDN_HOSTS (pertahanan kedua di luar filter permintaan halaman). Respons yang
+ *  dipenuhi lewat request interception (shim) tidak menyentuh jaringan, jadi tetap jalan. */
+function networkArgs(cfg, env) {
+  const quiet = ['--disable-background-networking', '--disable-component-update', '--disable-sync',
+    '--disable-domain-reliability', '--no-pings', '--disable-default-apps'];
+  if (offline(cfg, env)) {
+    return [...quiet, '--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND'];
+  }
+  return [...quiet, `--host-resolver-rules=MAP * ~NOTFOUND, ${CDN_HOSTS.map((h) => `EXCLUDE ${h}`).join(', ')}`];
+}
+
+/**
+ * Ambang ukuran teks dalam piksel utuh: minTextFrac × sisi PENDEK panggung, dibulatkan (0,0278 × 1080 = 30).
+ * Sisi pendek: panggung 9:16 (1080×1920) tetap 30 px, bukan 53 px. Pembulatan: 0,0278 ≈ 30/1080, jadi teks
+ * 30 px tepat (dan tepat minTextFrac × H) tidak dihitung kecil. Keputusan controller v1.22 Task 10.
+ */
 export const minTextPx = (stage, cfg) => Math.round(cfg.l2.minTextFrac * Math.min(stage.W, stage.H));
 
 /** Seberapa jauh kotak `r` melewati tiap tepi wadah `c` (px, positif = keluar). */
@@ -42,7 +74,7 @@ const outside = (r, c) => r.x >= c.x + c.w || r.x + r.w <= c.x || r.y >= c.y + c
  * Fungsi murni. Terpotong: kotak memotong tepi panggung > edgePx sementara sebagian masih di dalam, atau
  * memotong clipRect (wadah overflow ≠ visible terdekat) > edgePx. Sepenuhnya di luar panggung atau di luar
  * clipRect = belum masuk/tersembunyi: tidak dinilai sama sekali. Terlalu kecil: fontPx < minTextPx.
- * @returns {{clipped: {t:number,text:string,where:string,px:number}[], small: {t:number,text:string,fontPx:number,minPx:number}[]}}
+ * @returns {{clipped: {t,text,where,px,rect}[], small: {t,text,fontPx,minPx,rect}[]}}
  */
 export function judgeTextBoxes(boxes, stage, cfg) {
   const edge = cfg.l2.edgePx;
@@ -59,8 +91,8 @@ export function judgeTextBoxes(boxes, stage, cfg) {
       return px > edge ? { where: label ? `${side} wadahnya` : side, px } : null;
     };
     const hit = cut(st, false) ?? (b.clipRect ? cut(b.clipRect, true) : null);
-    if (hit) clipped.push({ t: b.t, text: b.text, ...hit });
-    if (b.fontPx < minPx) small.push({ t: b.t, text: b.text, fontPx: b.fontPx, minPx });
+    if (hit) clipped.push({ t: b.t, text: b.text, ...hit, rect: r });
+    if (b.fontPx < minPx) small.push({ t: b.t, text: b.text, fontPx: b.fontPx, minPx, rect: r });
   }
   return { clipped, small };
 }
@@ -141,16 +173,28 @@ async function shutdown(browser) {
 
 class NaError extends Error {}
 
-async function measure(state, b, htmlPath, duration, cfg) {
+async function measure(state, b, htmlPath, duration, cfg, env) {
   const browser = await b.launch({
     headless: true,
     userDataDir: state.profile,
     defaultViewport: { width: 1920, height: 1080, deviceScaleFactor: 1 },
-    args: [...NO_NETWORK, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio'],
+    args: [...networkArgs(cfg, env), '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--mute-audio'],
   });
   state.browser = browser;
   if (state.cancelled) throw new NaError('dibatalkan');
   const page = await browser.newPage();
+  // Unduhan ditolak (tidak ada yang ditulis ke disk oleh kita). Filter permintaan: handler pemuat (shim) yang
+  // sudah menjawab didahulukan; sisanya hanya lewat bila isAllowedRequest.
+  try {
+    const cdp = await page.createCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' });
+  } catch { /* versi tanpa dukungan: halaman review tidak mengunduh */ }
+  await page.setRequestInterception(true);
+  page.on('request', (r) => {
+    if (r.isInterceptResolutionHandled && r.isInterceptResolutionHandled()) return;
+    const ok = isAllowedRequest(r.url(), cfg, env, r.method());
+    (ok ? r.continue() : r.abort('blockedbyclient')).catch(() => {});
+  });
   const failed = [];
   const errors = [];
   page.on('requestfailed', (r) => failed.push(r.url()));
@@ -199,37 +243,62 @@ async function measure(state, b, htmlPath, duration, cfg) {
   return { boxes, stage: { W, H }, samples: times.length };
 }
 
-/** Rangkai vonis dari kotak terukur: ≤ 5 temuan unik pertama (urut waktu) di nilai. */
+const round1 = (n) => Math.round(n * 10) / 10;
+const rect1 = (r) => ({ x: round1(r.x), y: round1(r.y), w: round1(r.w), h: round1(r.h) });
+
+/**
+ * Daftar LENGKAP temuan unik (teks + jenis + tepi; kemunculan pertama): terpotong dulu, lalu terlalu kecil,
+ * masing-masing urut waktu. Dipakai untuk nilai (≤ 5) dan untuk gate.details.findings di review.json.
+ */
+export function domFindings(clipped, small) {
+  const byT = (a, z) => a.t - z.t;
+  const items = [
+    ...[...clipped].sort(byT).map((c) => ({
+      key: `c|${c.text}|${c.where}`,
+      f: { kind: 'clipped', t: c.t, text: c.text, where: c.where, px: round1(c.px), rect: rect1(c.rect ?? { x: 0, y: 0, w: 0, h: 0 }) },
+      s: `«${clip(c.text)}» terpotong di ${c.where}`,
+    })),
+    ...[...small].sort(byT).map((c) => ({
+      key: `s|${c.text}`,
+      f: { kind: 'small', t: c.t, text: c.text, fontPx: round1(c.fontPx), minPx: c.minPx, rect: rect1(c.rect ?? { x: 0, y: 0, w: 0, h: 0 }) },
+      s: `«${clip(c.text)}» terlalu kecil (${Math.round(c.fontPx)} px < ${c.minPx} px)`,
+    })),
+  ];
+  const seen = new Set();
+  return items.filter((x) => (seen.has(x.key) ? false : seen.add(x.key)));
+}
+
+/** Rangkai vonis dari kotak terukur: ≤ 5 temuan unik pertama di nilai, daftar lengkap di details. */
 export function domVerdict({ boxes, stage, samples }, cfg) {
   const { clipped, small } = judgeTextBoxes(boxes, stage, cfg);
   const minPx = minTextPx(stage, cfg);
-  const items = [
-    ...clipped.map((c) => ({ t: c.t, key: `c|${c.text}|${c.where}`, s: `«${clip(c.text)}» terpotong di ${c.where}` })),
-    ...small.map((c) => ({ t: c.t, key: `s|${c.text}`, s: `«${clip(c.text)}» terlalu kecil (${Math.round(c.fontPx)} px < ${c.minPx} px)` })),
-  ].sort((a, z) => a.t - z.t);
-  const seen = new Set();
-  const uniq = items.filter((x) => (seen.has(x.key) ? false : seen.add(x.key)));
+  const uniq = domFindings(clipped, small);
   const failing = uniq.length > 0;
+  const rest = uniq.length - 5;
   const value = failing
     ? `${uniq.length} temuan unik (${clipped.length}× terpotong, ${small.length}× terlalu kecil dalam ${samples} sampel): `
-      + `${uniq.slice(0, 5).map((x) => `t=${fmt(x.t)} dtk: ${x.s}`).join('; ')}${uniq.length > 5 ? '; …' : ''}`
+      + `${uniq.slice(0, 5).map((x) => `t=${fmt(x.f.t)} dtk: ${x.s}`).join('; ')}`
+      + `${rest > 0 ? `; … dan ${rest} lainnya (lihat review.json)` : ''}`
     : `${samples} sampel, ${boxes.length} kotak teks: tidak ada yang terpotong atau di bawah ${minPx} px`;
   const advice = `geser atau perkecil teks supaya utuh di dalam panggung dan wadahnya, dan besarkan teks ke ≥ ${minPx} px; `
     + 'periksa detik yang disebut di snap. Teks dekoratif yang memang sengaja terpotong boleh ditandai data-review-ignore';
-  return gate('L2', TITLE, failing, cfg, value, advice);
+  const g = gate('L2', TITLE, failing, cfg, value, advice);
+  g.details = { samples, boxes: boxes.length, minPx, findings: uniq.map((x) => x.f) };
+  return g;
 }
 
 /**
  * @param {string} htmlPath  @param {object[]} chapters (tidak dipakai; sampel merata di seluruh durasi)
  * @param {number} duration detik  @param {object} cfg
- * @param {{loadBrowser?: Function, tmpDir?: string, onMeasured?: Function}} [opts]  tmpDir: induk folder profil
- *   Chromium sementara; onMeasured({boxes, stage, samples}): kotak mentah (kalibrasi)
+ * @param {{loadBrowser?: Function, tmpDir?: string, onMeasured?: Function, env?: object}} [opts]  tmpDir: induk
+ *   folder profil Chromium sementara; onMeasured({boxes, stage, samples}): kotak mentah (kalibrasi);
+ *   env: pengganti process.env (REVIEW_NO_NETWORK)
  */
 export async function domGate(htmlPath, chapters, duration, cfg, opts = {}) {
   const b = await (opts.loadBrowser ?? loadBrowser)();
   if (!b) return na('puppeteer/Chromium tidak ditemukan; L2 tidak diukur');
   const state = { profile: fs.mkdtempSync(path.join(opts.tmpDir ?? os.tmpdir(), 'bm-review-l2-')), browser: null, cancelled: false };
-  const work = measure(state, b, htmlPath, duration, cfg);
+  const work = measure(state, b, htmlPath, duration, cfg, opts.env ?? process.env);
   work.catch(() => {});
   let timer;
   const limit = cfg.l2.totalTimeoutSec;

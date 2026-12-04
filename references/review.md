@@ -593,12 +593,25 @@ Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/rev
   standar). Tidak ketemu → L2 `NA` "puppeteer/Chromium tidak ditemukan". Tidak pernah mengunduh.
 - **Isolasi**: satu Chromium per review (berurutan, tidak paralel), profil `user-data-dir` sementara
   yang unik dan dihapus sesudahnya; browser ditutup di `finally` (galat, batas waktu, seek gagal),
-  dan bila `close()` macet prosesnya di-`SIGKILL`. **Tanpa jaringan**: semua http(s)/ws diarahkan ke
-  proxy mati `127.0.0.1:9` (loopback juga) dan DNS dikosongkan; yang jalan hanya `file://` dan
-  respons yang dipenuhi pemuat lewat request interception (shim kalibrasi yang melayani GSAP/three
-  dari salinan lokal). Akibatnya halaman yang memuat GSAP dari CDN, dengan `puppeteer` biasa tanpa
-  shim, berakhir `NA` "halaman tidak siap: CDN tak terjangkau? (gagal memuat: cdnjs.cloudflare.com…)"
-  — jujur `NA`, bukan vonis.
+  dan bila `close()` macet prosesnya di-`SIGKILL`; unduhan ditolak (`Browser.setDownloadBehavior deny`).
+- **Apa yang dihubungi L2, dan kapan.** Hanya saat `--html` diberikan dan browser ditemukan, hanya
+  dari halaman itu sendiri:
+  - `l2.allowCdn: true` (default): permintaan **GET https** (port bawaan) ke empat host ini saja,
+    tanpa wildcard — `cdnjs.cloudflare.com`, `cdn.jsdelivr.net` (GSAP/three di starter),
+    `fonts.googleapis.com`, `fonts.gstatic.com` (Google Fonts di starter). Daftar dibaca dari
+    `assets/*.html` dan `SKILL.md`; `unpkg.com` tidak dipakai di mana pun, jadi tidak diizinkan.
+    Semua yang lain (host lain, http, POST, ws, port lain) di-abort oleh filter permintaan halaman
+    (`isAllowedRequest`, fungsi murni yang diuji), dan DNS Chromium hanya menjawab keempat host itu
+    (pertahanan kedua). Lalu lintas latar Chromium dimatikan (`--disable-background-networking`,
+    `--disable-component-update`, …). Tidak ada yang kami simpan ke disk selain profil sementara
+    yang dihapus.
+  - `REVIEW_NO_NETWORK=1` atau `l2.allowCdn: false`: **tanpa jaringan sama sekali** (proxy mati
+    `127.0.0.1:9` termasuk loopback, DNS kosong); yang jalan hanya `file://` dan respons yang
+    dipenuhi pemuat lewat request interception (shim kalibrasi yang melayani GSAP/three lokal).
+    Halaman yang memuat GSAP dari CDN tanpa shim lalu `NA` "halaman tidak siap: CDN tak terjangkau?
+    (gagal memuat: cdnjs.cloudflare.com…)" — jujur `NA`, bukan vonis.
+  - Handler pemuat (shim) yang sudah menjawab sebuah permintaan didahulukan; filter L2 tidak
+    menimpanya.
 - **Batas waktu**: siap (`OPENER.ready === true`, dan `clipsReady()` bila ada) dalam
   `l2.readyTimeoutSec` 30 dtk; seluruh kerja browser dalam `l2.totalTimeoutSec` 120 dtk → lewat
   batas `NA` "batas waktu 120 dtk habis (halaman macet?)". Halaman yang melempar galat saat
@@ -618,9 +631,13 @@ Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/rev
   dan 1080×1920. `minTextFrac` 0,0278 adalah lantai Checklist SKILL.md (30 px @1080); spec menulis
   0,04 H (43 px) yang akan menggagalkan label 34 px dan kredit 30 px yang diizinkan SKILL.
   Pembulatan ke piksel utuh supaya 0,0278 (≈ 30/1080) tidak membuat teks 30 px tepat jadi "kecil";
-  sisi pendek supaya panggung 9:16 tidak menuntut 53 px.
+  sisi pendek supaya panggung 9:16 tidak menuntut 53 px (diterima controller, Task 10 putaran 1).
 - **Nilai**: jumlah temuan unik (teks + jenis + tepi; kemunculan pertama), jumlah kejadian, lalu ≤ 5
-  temuan pertama urut waktu: "t=3,0 dtk: «kata…» terpotong di tepi kanan".
+  temuan pertama — semua "terpotong" dulu (urut waktu), baru "terlalu kecil" (urut waktu):
+  "t=3,0 dtk: «kata…» terpotong di tepi kanan"; lebih dari 5 → "… dan N lainnya (lihat review.json)".
+- **Daftar lengkap** ada di `review.json`, `gates[L2].details`: `{samples, boxes, minPx, findings}`,
+  tiap temuan `{kind: 'clipped'|'small', t, text, rect{x,y,w,h}}` plus `where`/`px` atau
+  `fontPx`/`minPx`, urutan sama dengan nilai.
 - **Tidak diukur** (masuk `TIDAK DIUKUR` bila L2 mengukur): teks di canvas/WebGL, shadow DOM dan
   iframe (tidak ditelusuri), teks yang dipotong `clip-path`/mask, warna teks sama dengan latar, dan
   apa pun di antara detik sampel.
@@ -629,7 +646,15 @@ Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/rev
 
 Jalan: `domGate` langsung per starter (durasi dari tabel "Starter v1.22"), berurutan, pemuat = shim
 render Task 2 (`REVIEW_PUPPETEER` → shim; GSAP/three lokal, **Google Fonts diblokir** → font
-cadangan sistem, sama seperti render kalibrasi Task 2). Tiap temuan diperiksa pada potret di detik
+cadangan sistem, sama seperti render kalibrasi Task 2). **Tabel ini diukur dengan font cadangan.**
+Sejak putaran perbaikan 1, L2 mengizinkan Google Fonts saat online (bagian "Apa yang dihubungi"),
+jadi pada mesin online pengukuran memakai font asli dan lebar/tinggi kotak teks bisa bergeser,
+terutama temuan di ambang tepi (sorotan jurnalisme 10–22 px) dan ukuran 28–30 px (katalog). Kalibrasi
+dengan font asli tidak dijalankan: shim tidak bisa melayani font starter secara offline (Archivo,
+Caveat, Barlow Condensed, IBM Plex Mono, Bricolage Grotesque, EB Garamond, Cinzel, Sora, Unbounded,
+Plus Jakarta Sans tidak ada di mesin; hanya Inter dan Playfair terpasang), dan uji/kalibrasi tidak
+boleh memakai jaringan. Putaran perbaikan 1 menjalankan ulang ketujuh starter offline
+(`REVIEW_NO_NETWORK=1` + shim): jumlah temuan unik identik (0/3/5/8/10/0/4). Tiap temuan diperiksa pada potret di detik
 yang sama lewat shim yang sama (seek + dua rAF, kotak temuan digambar merah, `clipRect` biru),
 bukan dari angka. Lama jalan: 0,9–1,7 dtk per explainer, 13 dtk opener (memuat three).
 
