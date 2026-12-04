@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { videoHealthGates } from '../../scripts/review/gates-video.mjs';
+import { chapterBounds } from '../../scripts/review/chapters.mjs';
 import { ffprobeInfo, loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
@@ -82,6 +83,25 @@ test('G3: bab terakhir 30% durasi → FAIL', async () => {
   const { by } = await gatesFor('g-tail1-10', { seconds: 10, video: 'sweep', tailHold: 1.0, audio: null }, {}, chapters);
   assert.equal(by.G3.status, 'FAIL');
   assert.match(by.G3.advice + by.G3.value, /bab terakhir/i);
+});
+
+test('G3: klip ~20 dtk tanpa cut (bab sintetis) dengan end hold normal tidak gagal di porsi bab', async () => {
+  const p = await makeClip('g-20s', { seconds: 20, video: 'breath', tailHold: 1.0, audio: null });
+  const info = await ffprobeInfo(p);
+  const chapters = chapterBounds(info.duration, [], null, cfg); // 0-10, 10-20 (last 50%, synthetic)
+  assert.equal(chapters.at(-1).synthetic, true);
+  const r = await videoHealthGates(p, info, chapters, cfg, {});
+  const g3 = r.gates.find((g) => g.id === 'G3');
+  assert.equal(g3.status, 'PASS', `${g3.value} | ${g3.advice}`);
+});
+
+test('G3: bab terakhir eksplisit 30% tetap FAIL', async () => {
+  const p = await makeClip('g-tail1-10', { seconds: 10, video: 'sweep', tailHold: 1.0, audio: null });
+  const info = await ffprobeInfo(p);
+  const chapters = chapterBounds(info.duration, [], [0, 7], cfg);
+  assert.equal(chapters.at(-1).synthetic, undefined);
+  const r = await videoHealthGates(p, info, chapters, cfg, {});
+  assert.equal(r.gates.find((g) => g.id === 'G3').status, 'FAIL');
 });
 
 test('klip 2 dtk tidak melempar', async () => {

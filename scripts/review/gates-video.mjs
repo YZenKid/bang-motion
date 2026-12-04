@@ -49,27 +49,18 @@ function g0(info, blacks, cfg, expect) {
   const share = dur > 0 ? blackLen / dur : 1;
   const size = `${info.width}x${info.height}`;
   const fpsText = `${fmt2(info.fps)} fps`;
-  if (!(dur > 0)) problems.push({ v: 'durasi 0', a: 'berkas tidak berisi frame: render ulang videonya' });
+  if (!(dur > 0)) problems.push('berkas tidak berisi frame: render ulang videonya');
   if (share > cfg.g0.maxBlackShare) {
-    problems.push({
-      v: `hitam ${Math.round(share * 100)}%`,
-      a: `hitam ${fmt(blackLen)} dtk (${Math.round(share * 100)}% > ${Math.round(cfg.g0.maxBlackShare * 100)}%): cek render, frame kosong atau adegan belum termuat`,
-    });
+    problems.push(`hitam ${fmt(blackLen)} dtk (${Math.round(share * 100)}% > ${Math.round(cfg.g0.maxBlackShare * 100)}%): cek render, frame kosong atau adegan belum termuat`);
   }
   if (expect && (info.width !== expect.w || info.height !== expect.h)) {
-    problems.push({
-      v: `ukuran ${size}`,
-      a: `ukuran ${size}, seharusnya ${expect.w}x${expect.h}: render ulang di ukuran itu`,
-    });
+    problems.push(`ukuran ${size}, seharusnya ${expect.w}x${expect.h}: render ulang di ukuran itu`);
   }
   if (expect && expect.fps != null && Math.abs(info.fps - expect.fps) > cfg.g0.fpsTolerance) {
-    problems.push({
-      v: fpsText,
-      a: `${fpsText}, seharusnya ${fmt2(expect.fps)} fps: render ulang di fps itu`,
-    });
+    problems.push(`${fpsText}, seharusnya ${fmt2(expect.fps)} fps: render ulang di fps itu`);
   }
   const value = `${size} @ ${fpsText}, ${fmt(dur)} dtk, hitam ${Math.round(share * 100)}%`;
-  return gate('G0', 'Berkas sehat', problems.length > 0, cfg, value, problems.map((p) => p.a).join('; '));
+  return gate('G0', 'Berkas sehat', problems.length > 0, cfg, value, problems.join('; '));
 }
 
 function g2(freezes, cfg) {
@@ -98,9 +89,9 @@ function g3(duration, holdSeconds, chapters, cfg, opts) {
       problems.push(`end hold ${fmt(holdSeconds)} dtk < ${fmt2(holdMin)}: tahan frame terakhir sampai ${fmt2(holdMin)} dtk`);
     }
   }
-  // Satu bab saja berarti tidak ada pembagian; share 100% tidak bermakna.
-  if (chapters.length > 1 && duration > 0) {
-    const last = chapters[chapters.length - 1];
+  // Satu bab saja atau bab sintetis (jendela tetap) bukan bab sungguhan; porsinya tidak bermakna.
+  const last = chapters[chapters.length - 1];
+  if (chapters.length > 1 && last && !last.synthetic && duration > 0) {
     const share = (last.end - last.start) / duration;
     value += `, bab terakhir ${Math.round(share * 100)}%`;
     if (share > lastChapterShareMax) {

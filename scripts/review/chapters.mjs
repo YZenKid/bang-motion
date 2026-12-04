@@ -1,5 +1,5 @@
 // Pembagian bab untuk scripts/review.mjs: titik potong adegan (scdet) lalu batas bab.
-import { run } from './ffmpeg.mjs';
+import { run, ReviewError } from './ffmpeg.mjs';
 
 /** Detik titik potong adegan dari filter scdet (diurutkan, tanpa duplikat). */
 export async function sceneCuts(path, cfg) {
@@ -8,6 +8,9 @@ export async function sceneCuts(path, cfg) {
     '-hide_banner', '-nostdin', '-i', path, '-an',
     '-vf', 'scdet=threshold=10:sc_pass=1', '-f', 'null', '-',
   ]);
+  if (r.code !== 0) {
+    throw new ReviewError(`Gagal mendeteksi potongan adegan ${path}: ${String(r.stderr).trim().split('\n').pop()}`);
+  }
   const cuts = [];
   for (const m of String(r.stderr).matchAll(/lavfi\.scd\.time:\s*(-?[\d.]+)/g)) {
     const t = Number(m[1]);
@@ -16,8 +19,12 @@ export async function sceneCuts(path, cfg) {
   return [...new Set(cuts)].sort((a, b) => a - b);
 }
 
-function toChapters(starts, duration) {
-  return starts.map((s, i) => ({ start: s, end: i + 1 < starts.length ? starts[i + 1] : duration }));
+function toChapters(starts, duration, synthetic = false) {
+  return starts.map((s, i) => {
+    const ch = { start: s, end: i + 1 < starts.length ? starts[i + 1] : duration };
+    if (synthetic) ch.synthetic = true;
+    return ch;
+  });
 }
 
 /**
@@ -25,6 +32,7 @@ function toChapters(starts, duration) {
  * - `explicit` (mis. dari --chapters) dipakai apa adanya; bab pertama selalu mulai di 0.
  * - selain itu, cut diterima bila >= minLen dari batas sebelumnya dan dari akhir klip.
  * - tanpa cut yang diterima: jendela tetap `fallbackWindow`; ekor < minLen digabung ke bab sebelumnya.
+ *   Bab dari jendela tetap ditandai `synthetic: true` (bukan bab sungguhan; G3 tidak menilai porsinya).
  */
 export function chapterBounds(duration, cuts, explicit, cfg) {
   const { minLen, fallbackWindow } = cfg.chapters;
@@ -37,8 +45,10 @@ export function chapterBounds(duration, cuts, explicit, cfg) {
   for (const c of [...(cuts || [])].sort((a, b) => a - b)) {
     if (c - starts[starts.length - 1] >= minLen && dur - c >= minLen) starts.push(c);
   }
+  let synthetic = false;
   if (starts.length === 1 && fallbackWindow > 0) {
     for (let t = fallbackWindow; dur - t >= minLen; t += fallbackWindow) starts.push(t);
+    synthetic = starts.length > 1;
   }
-  return toChapters(starts, dur);
+  return toChapters(starts, dur, synthetic);
 }
