@@ -294,7 +294,10 @@ Kontrak starter sejak v1.22: `const HOLD = 1.0`, `END = DUR|DURATION − HOLD`; 
 `clipTime(c, min(t, END))`). Pemutaran langsung ditahan di `END` lewat ticker GSAP lalu loop dengan
 `gsap.delayedCall(HOLD, …)`. Catatan: `onComplete` lama tidak pernah terpanggil di keenam explainer
 karena tween `repeat:-1` membuat `tl.duration()` ≈ 1e10 (diukur di browser), jadi loop lama mati;
-penahanan di ticker juga memperbaikinya. `?demo=1` di opener ditahan di ujung timeline demo sendiri.
+penahanan di ticker juga memperbaikinya. Pemutaran langsung `?demo=1` di opener ditahan di ujung timeline
+demo sendiri (±12,57 dtk), tetapi `OPENER.seek`/`seekFrame` tetap menjepit ke END = 7 dtk juga dengan
+`?demo=1`: snap/ekspor tidak bisa mencapai frame demo setelah 7 dtk (dan `DURATION` 8 dtk memang
+sudah memotong ekspor demo sebelumnya).
 Debu opener: `mulberry32(DUST_SEED)`. `seekClips`: tanpa timer; selesai pada `seeked`/`error`, langsung
 bila `v.error` atau `NETWORK_NO_SOURCE`, cadangan 240 frame rAF.
 
@@ -304,7 +307,7 @@ Dua perbaikan starter dipaksa gerbang (cacat starter, bukan derau gerbang; amban
   Diperbaiki dengan napas kamera kolase 19,4 → DUR (pola `breath()` explainer lain) → hold 1,0.
 - `starter-opener.html` G6 **FAIL 0/1 (0%)** dengan dorongan `camZ` 13,2 → 12,0 (`sine.inOut`): terlalu
   pelan untuk terbaca berarah (< 0,03 log-skala per detik). Uji 960×540: 11,0 `power2.inOut` → 23%,
-  10,0 → 42%. Dipakai 11,0 (paling kecil yang lulus); render 1080p → 19%. Dorongan ini placeholder
+  10,0 → 42%. Dipakai 11,0 (yang terkecil di antara nilai yang diuji — 12,0, 11,0, 10,0 — yang lulus); render 1080p → 19%. Dorongan ini placeholder
   untuk diganti konsep (komentar di berkas).
 
 Render 1920×1080, 30 fps, berurutan; review `node scripts/review.mjs <mp4> --html assets/<f>`:
@@ -319,13 +322,26 @@ Render 1920×1080, 30 fps, berurutan; review `node scripts/review.mjs <mp4> --ht
 | explainer-panggung (12 dtk) | PASS | WARN 0,83 di 5,0 | PASS hold 1,0 | PASS 1/1 (45%) | PASS 1,30 | PASS | PASS 13% | 0 |
 | explainer-sketsa (18 dtk) | PASS | PASS 0,3 | PASS hold 1,0 | PASS 2/2 (39, 52%) | PASS 0,82 | PASS | PASS 17% | 0 |
 
-Lama (ef59fdb) vs baru, SSIM pada t = 1, tengah, END − 0,5: t = 1 dan tengah **1,000000** di keenam
-explainer. END − 0,5: explainer 0,982 (napas baru setelah 19,4 dtk, perubahan sah), kartun 0,997,
-jurnalisme 0,999, katalog 0,999, panggung 0,9996, sketsa **0,989**. Sketsa di bawah 0,99 bukan
-perbedaan kode: transform kamera DOM lama dan baru identik angka per angka di setiap t < END
-(diukur di browser), seek langsung ke 16,5 dtk menghasilkan tangkapan identik (SSIM 1,000000), dan
-render ulang berkas LAMA yang sama memberi SSIM 0,977 di frame 90 — jitter raster Chromium saat zoom
-bergantung riwayat render berurutan. Opener (debu dari PRNG baru + dorongan) dinilai mata dari
+Lama (ef59fdb) vs baru, SSIM pada t = 1, tengah, END − 0,5. **Diukur pada frame PNG lossless** dari
+jalur ekspor (`export-frames.mjs`, render berurutan, frame t·30): keenam explainer **identik byte demi
+byte** di t = 1, tengah, dan END − 0,5 (sketsa juga di frame 480, 495, 509), kecuali `starter-explainer`
+END − 0,5 (frame 615) = **0,9805** — itu napas kamera kolase baru setelah 19,4 dtk (perubahan sah).
+
+Angka dari MP4 (x264 `-crf 18`) yang semula dilaporkan di sini — kartun 0,997, jurnalisme 0,999,
+katalog 0,999, panggung 0,9996, sketsa **0,989**, explainer 0,982 — **tidak mengukur perbedaan kode**,
+dan penjelasan lama ("jitter raster Chromium") salah. Penyebabnya encoder: SSIM per frame MP4 lama vs
+baru tepat 1,0 sampai n = 475 (sketsa; kartun 473), lalu turun mulus dan monoton (0,9968 di 480, 0,989
+di 496, 0,9865 di 510) — mulai ±35–40 frame (≈ `rc-lookahead` 40 bawaan x264) sebelum hold statis
+baru dimulai di frame 510. Lookahead/mbtree x264 bereaksi pada ekor statis baru dan mengubah alokasi
+bit frame sebelumnya. Peninjau mengonfirmasi langsung: frame MP4 lama di-encode ulang dua kali dengan
+pengaturan sama, sekali dengan ekor statis kloning dari frame 510 dan sekali tanpa → SSIM 1,0 di
+n = 100/450/470, lalu 0,998 di 480, 0,993 di 495, 0,991 di 505. Render ulang berkas LAMA (0,977 di
+frame 90) memang ada, tetapi di frame 270 dan 495 kedua render lama identik, jadi tidak menjelaskan
+frame ini. Sebab sama berlaku untuk angka END − 0,5 MP4 starter lain, termasuk 0,982 explainer
+(sebagian napas, sebagian encoder; nilai lossless 0,9805). **Pemeriksaan SSIM di dekat END harus
+memakai frame PNG lossless atau encode dengan ekor yang disamakan**, bukan MP4 lama vs baru.
+
+Opener (debu dari PRNG baru + dorongan) dinilai mata dari
 contact sheet: komposisi sama, bintang ornamen bergeser keluar dan membesar pelan, tidak ada
 lompatan — dorongan diterima sebagai placeholder sederhana.
 
