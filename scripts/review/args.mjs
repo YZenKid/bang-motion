@@ -4,6 +4,7 @@ import { ReviewError } from './ffmpeg.mjs';
 export const USAGE = 'Pemakaian: node scripts/review.mjs <video> [--html f] [--chapters 0,31,70]'
   + ' [--audio none|optional|required] [--end-hold-max N] [--allow-silence a-b[,c-d]]'
   + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json]'
+  + ' [--series dir --episode id [--brief episode.brief.json]]'
   + ' | node scripts/review.mjs --treatment TREATMENT.md [--json]';
 
 // Sementara untuk v1.22: mode treatment dan mode video dijalankan terpisah. v1.23 berencana
@@ -15,12 +16,20 @@ export const HELP = `${USAGE}
   --chapters      detik awal bab dari rundown; dicatat di "ambang diubah" karena menentukan porsi bab
                   terakhir (G3) dan penilaian kamera per bab (G6). Tanpanya bab diambil dari scdet (kasar).
   --end-hold-max  hanya bisa mempersempit: batas atas efektif = min(1,4; nilai). Nilai > 1,4 tidak melonggarkan.
+  --series        folder seri (harus sudah ada; tidak pernah dibuat): LEDGER.json, SERIES.json. Wajib
+                  berpasangan dengan --episode <id> (huruf, angka, titik, garis, garis bawah; 1–64).
+  --brief         episode.brief.json (default ./episode.brief.json); hanya dibaca dalam mode seri.
+                  --series/--episode/--brief bukan ambang: tidak dicatat di "ambang diubah", tetapi
+                  REVIEW.md selalu mencetak baris "Seri: …".
   --treatment     periksa TREATMENT.md (T0–T8) sebelum membangun; tanpa video dan tanpa berkas keluaran.
                   Hanya --json yang boleh menyertainya. Lihat references/treatment.md.`;
 
 const VALUE_FLAGS = new Set([
   '--html', '--treatment', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
+  '--series', '--episode', '--brief',
 ]);
+const EPISODE_ID = /^[A-Za-z0-9._-]{1,64}$/;
+export const DEFAULT_BRIEF = './episode.brief.json';
 const BOOL_FLAGS = new Set(['--json', '--help', '-h']);
 const NUM = /^\d+(?:\.\d+)?$/;
 
@@ -61,12 +70,13 @@ function parseExpect(v) {
  * @returns {{help:boolean, video:string|null, html:string|null, chapters:number[]|null,
  *   audio:'none'|'optional'|'required', endHoldMax:number|null, allowSilence:[number,number][],
  *   cameraOff:boolean, expect:{w:number,h:number,fps?:number}|null, out:string, json:boolean,
- *   changes:string[], treatment:string|null}}
+ *   changes:string[], treatment:string|null, series:string|null, episode:string|null, brief:string|null}}
  */
 export function parseArgs(argv) {
   const o = {
     help: false, video: null, html: null, chapters: null, audio: 'optional', endHoldMax: null,
     allowSilence: [], cameraOff: false, expect: null, out: './review/', json: false, changes: [], treatment: null,
+    series: null, episode: null, brief: null,
   };
   const raw = {};
   for (let i = 0; i < argv.length; i++) {
@@ -102,6 +112,21 @@ export function parseArgs(argv) {
     return o;
   }
   if (o.video == null) throw bad('Path video belum diberikan');
+
+  // Mode seri: --series dan --episode berpasangan; --brief hanya bermakna dalam mode seri
+  // (diabaikan diam-diam akan menyembunyikan salah ketik).
+  if ((raw['--series'] != null) !== (raw['--episode'] != null)) {
+    throw bad(raw['--series'] != null ? '--series butuh --episode <id>' : '--episode butuh --series <folder>');
+  }
+  if (raw['--brief'] != null && raw['--series'] == null) throw bad('--brief hanya dipakai bersama --series dan --episode');
+  if (raw['--series'] != null) {
+    if (!EPISODE_ID.test(raw['--episode'])) {
+      throw bad(`--episode harus 1–64 huruf, angka, titik, garis atau garis bawah, bukan "${raw['--episode']}"`);
+    }
+    o.series = raw['--series'];
+    o.episode = raw['--episode'];
+    o.brief = raw['--brief'] ?? DEFAULT_BRIEF;
+  }
 
   if (raw['--html'] != null) o.html = raw['--html'];
   if (raw['--out'] != null) o.out = raw['--out'];

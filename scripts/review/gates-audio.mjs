@@ -238,10 +238,21 @@ function a5(full, tail, sil, allow, duration, cfg) {
 }
 
 /**
+ * true bila gerbang A memutuskan trek audio senyap total (semua NA "audio senyap", atau A1 FAIL
+ * karena --audio required). Sidik jari memakai keputusan yang sama (loudness null).
+ * @param {object[]} gates  hasil audioGates
+ */
+export function isSilentAudio(gates) {
+  return (gates || []).some((g) => /^A[1-5]$/.test(g.id) && g.value === SILENT_TEXT);
+}
+
+/**
  * Lima gerbang suara A1..A5.
  * @param {string} path
  * @param {object} info  hasil ffprobeInfo
- * @param {{mode:'none'|'optional'|'required', allowSilence:[number,number][]}} o
+ * @param {{mode:'none'|'optional'|'required', allowSilence:[number,number][],
+ *   onLoudness?:(frames:{t:number,m:number}[])=>void}} o  onLoudness menerima kurva M lintasan
+ *   ebur128 penuh (hanya bila trek tidak senyap), agar sidik jari tidak men-decode audio lagi.
  * @param {object} cfg
  * @returns {Promise<object[]>}
  */
@@ -271,6 +282,7 @@ export async function audioGates(path, info, o, cfg) {
     return gates;
   }
   assertFrames(full, duration, path);
+  if (o?.onLoudness) o.onLoudness(full.frames);
   const w = Math.min(TAIL_WINDOW, duration);
   const tail = w > 0
     ? await ebur(path, ['-ss', String(Math.max(0, duration - w))], false)

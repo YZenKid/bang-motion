@@ -12,6 +12,12 @@ const FIXED_UNMEASURED = [
   'selaras suara↔gambar (aksen suara jatuh pada momen visual yang tepat)',
   'selera (bagus/jelek, cocok untuk penonton, brand)',
 ];
+// Ditambahkan ke TIDAK DIUKUR bila mode seri aktif (G7/S1/S2 tidak NA).
+const SERIES_UNMEASURED = [
+  'mutu ide dan kebaruan yang tidak tercermin di sidik jari',
+  'slot seri yang tidak terukur (opening-device, hero-moment, transition-set)',
+];
+const SERIES_IDS = new Set(['G7', 'S1', 'S2']);
 const EYE_GATES = [
   ['G1', 'teks terbaca: ukuran, kontras, tidak terpotong, bertahan cukup lama di layar'],
   ['G4', 'satu hero per frame: mata tahu harus melihat ke mana'],
@@ -65,8 +71,39 @@ export function treatmentSummary(gates, chapters) {
 }
 
 /**
+ * Heuristik riwayat kosong yang mencurigakan: id episode berakhiran angka > 1 (ep03, E3, episode-12)
+ * tetapi LEDGER.json tanpa entri. Hanya peringatan, bukan FAIL: rantai hash tidak bisa membuktikan
+ * bahwa riwayat tidak dihapus (lihat batas jujur di ledger.mjs).
+ * @returns {string|null}
+ */
+export function emptyHistoryWarning(episode, historyCount) {
+  const m = /(\d+)$/.exec(String(episode ?? ''));
+  if (historyCount !== 0 || !m || !(Number(m[1]) > 1)) return null;
+  return 'riwayat kosong padahal episode > 1: rantai tidak bisa membuktikan riwayat tidak dihapus';
+}
+
+/**
+ * Baris "Seri: …" dan sekitarnya (mode seri). `ledger`: 'ditambah #n' | 'tidak ditambah (video sama dengan #n)'
+ * | null (belum/tidak ditulis; `ledgerError` menjelaskan sebabnya). `revision`: revisi entri episode ini
+ * (yang ditambahkan atau yang cocok), null bila belum ada entri.
+ * @param {{dir:string, episode:string, historyCount:number, seriesPresent:boolean, ledger:string|null,
+ *   ledgerError?:string|null, revision?:number|null, warnings?:string[]}} s
+ */
+export function seriesLines(s) {
+  const head = `Seri: ${s.dir} · episode ${s.episode} · riwayat ${s.historyCount} entri`
+    + ` · SERIES.json ${s.seriesPresent ? 'ada' : 'tidak ada'}`;
+  const lines = [s.revision != null ? `${head} · revisi ${s.revision}` : head];
+  if (s.ledger) lines.push(`LEDGER.json: ${s.ledger}`);
+  else lines.push(`ledger tidak ditulis: ${s.ledgerError || 'review berhenti sebelum entri ditambahkan'}`);
+  for (const w of s.warnings || []) lines.push(`PERINGATAN: ${w}`);
+  return lines;
+}
+
+/**
  * @param {{file:string, info:object, gates:object[], chapters:{start:number,end:number,synthetic?:boolean,source?:string}[],
- *   sheet:string|null, frames:number, sheetChapters?:object[]|null, sheetError?:string|null, changes:string[]}} r
+ *   sheet:string|null, frames:number, sheetChapters?:object[]|null, sheetError?:string|null, changes:string[],
+ *   series?:object|null, fingerprint?:object|null, fingerprintError?:string|null}} r
+ *   `series` lihat seriesLines (plus `seriesSha256`, `problems` untuk review.json); tanpa seri: null.
  */
 export function renderReport(r) {
   const gates = r.gates || [];
@@ -89,6 +126,7 @@ export function renderReport(r) {
   if (meta.length) md.push(meta.join(', '), '');
   md.push(`Hasil: ${code === 1 ? 'ADA GERBANG FAIL' : 'tidak ada gerbang FAIL'}.`, '');
   if (changes.length) md.push(`ambang diubah: ${changes.join(', ')}`, '');
+  if (r.series) md.push(...seriesLines(r.series), '');
   md.push(`Bab (${chapters.length}): ${chapters.map((c) => `${fmt(c.start)}–${fmt(c.end)}${c.synthetic ? '*' : ''}`).join(', ') || '-'}`);
   if (chapters.some((c) => c.synthetic)) md.push('(* bab dari jendela tetap, bukan potongan adegan sungguhan)');
   md.push('');
@@ -124,7 +162,9 @@ export function renderReport(r) {
   md.push('## TIDAK DIUKUR', '');
   for (const g of na) md.push(`- ${g.id} NA — ${g.title}: ${g.value}`);
   if (sheetError) md.push(`- contact sheet gagal: ${sheetError}`);
+  if (r.fingerprintError) md.push(`- sidik jari gagal diekstrak: ${r.fingerprintError}`);
   for (const t of FIXED_UNMEASURED) md.push(`- ${t}`);
+  if (gates.some((g) => SERIES_IDS.has(g.id) && g.status !== 'NA')) for (const t of SERIES_UNMEASURED) md.push(`- ${t}`);
   md.push('');
 
   const json = {
@@ -139,8 +179,27 @@ export function renderReport(r) {
     sheet: r.sheet ?? null,
     frames,
     ...(sheetError ? { sheetError } : {}),
+    fingerprint: r.fingerprint ?? null,
+    ...(r.fingerprintError ? { fingerprintError: r.fingerprintError } : {}),
+    series: r.series ? seriesJson(r.series) : null,
   };
   return { markdown: md.join('\n'), json };
+}
+
+/** Info seri untuk review.json: hanya nilai JSON biasa; `problems` selalu ada (SERIES.json tak sah tidak tampak {}). */
+function seriesJson(s) {
+  return {
+    dir: s.dir,
+    episode: s.episode,
+    historyCount: s.historyCount,
+    seriesPresent: Boolean(s.seriesPresent),
+    seriesSha256: s.seriesSha256 ?? null,
+    problems: [...(s.problems || [])].map(String),
+    ledger: s.ledger ?? null,
+    ...(s.ledgerError ? { ledgerError: s.ledgerError } : {}),
+    revision: s.revision ?? null,
+    warnings: [...(s.warnings || [])],
+  };
 }
 
 /**

@@ -111,8 +111,10 @@ export function computeFingerprint(input) {
  * Sidik jari sebuah video lewat dua lintasan ffmpeg kecil. Bab > 24 diambil 24 merata
  * (sheetChapters, sama dengan contact sheet). Frame warna 32x18 di awal bab dan 0,2 dtk
  * sesudahnya; frame abu-abu 9x8 di awal bab. Loudness hanya bila video punya trek audio.
+ * `o.loud`: kurva M yang sudah diukur (array, dipakai tanpa decode ulang) atau null (trek
+ * dinyatakan senyap oleh gerbang A → loudness null); undefined → diukur di sini.
  */
-export async function extractFingerprint(path, info, chapters, cuts, pairs, cfg) {
+export async function extractFingerprint(path, info, chapters, cuts, pairs, cfg, o = {}) {
   const chs = sheetChapters(chapters || []);
   const last = Math.max(0, (info.duration || 0) - END_MARGIN);
   const at = (t) => Math.max(0, Math.min(t, last));
@@ -121,7 +123,8 @@ export async function extractFingerprint(path, info, chapters, cuts, pairs, cfg)
   const [chapterRgb, chapterGray, loud] = await Promise.all([
     framesAt(path, rgbTimes, { ...RGB, pix: 'rgb24' }),
     framesAt(path, grayTimes, { ...GRAY, pix: 'gray' }),
-    info.hasAudio ? loudnessFrames(path) : Promise.resolve(null),
+    !info.hasAudio || o.loud === null ? Promise.resolve(null)
+      : o.loud !== undefined ? Promise.resolve(o.loud) : loudnessFrames(path),
   ]);
   if (loud) assertFrames({ frames: loud }, info.duration, path);
   return computeFingerprint({

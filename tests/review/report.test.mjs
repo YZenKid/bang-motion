@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exitCodeFor, renderReport, writeContactSheet, consoleSummary, sheetChapters } from '../../scripts/review/report.mjs';
+import {
+  exitCodeFor, renderReport, writeContactSheet, consoleSummary, sheetChapters, emptyHistoryWarning,
+} from '../../scripts/review/report.mjs';
 import { ffprobeInfo } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
@@ -151,4 +153,58 @@ test('sheetChapters: maksimal 24, merata, bab pertama dan terakhir tetap', () =>
   assert.equal(picked.at(-1), chapters[39]);
   assert.equal(new Set(picked).size, 24);
   assert.deepEqual(sheetChapters(chapters.slice(0, 5)), chapters.slice(0, 5));
+});
+
+// --- mode seri (v1.22) ---
+
+const SERI = {
+  dir: 'seri/rust', episode: 'ep03', historyCount: 2, seriesPresent: true, seriesSha256: 'a'.repeat(64),
+  problems: [], ledger: 'ditambah #3', revision: 1, warnings: [],
+};
+
+test('renderReport: baris "Seri: … riwayat 2 entri" dan G7/S1/S2 di DIUKUR bila terukur', () => {
+  const r = base();
+  r.gates = [...r.gates, g('G7', 'PASS', 'ep01: 4/6 berbeda'), g('S1', 'PASS'), g('S2', 'WARN')];
+  r.series = SERI;
+  const { markdown, json } = renderReport(r);
+  assert.match(markdown, /^Seri: seri\/rust · episode ep03 · riwayat 2 entri · SERIES\.json ada · revisi 1$/m);
+  assert.match(markdown, /^LEDGER\.json: ditambah #3$/m);
+  const diukur = markdown.slice(markdown.indexOf('## DIUKUR'), markdown.indexOf('## DINILAI MATA'));
+  for (const id of ['G7', 'S1', 'S2']) assert.match(diukur, new RegExp(`- ${id} `), id);
+  const tak = markdown.slice(markdown.indexOf('## TIDAK DIUKUR'));
+  assert.match(tak, /mutu ide dan kebaruan yang tidak tercermin di sidik jari/);
+  assert.match(tak, /slot seri yang tidak terukur \(opening-device, hero-moment, transition-set\)/);
+  assert.deepEqual(json.series, { ...SERI });
+});
+
+test('renderReport: tanpa seri tidak ada baris Seri dan G7 di TIDAK DIUKUR', () => {
+  const r = base();
+  r.gates = [...r.gates, g('G7', 'NA', 'tidak dibandingkan: review tanpa --series')];
+  const { markdown, json } = renderReport(r);
+  assert.doesNotMatch(markdown, /^Seri: /m);
+  const tak = markdown.slice(markdown.indexOf('## TIDAK DIUKUR'));
+  assert.match(tak, /- G7 NA — .*review tanpa --series/);
+  assert.doesNotMatch(tak, /mutu ide dan kebaruan/);
+  assert.equal(json.series, null);
+  assert.equal(json.fingerprint, null);
+});
+
+test('renderReport: ledger gagal, peringatan, dan sidik jari gagal', () => {
+  const r = base();
+  r.series = { ...SERI, ledger: null, ledgerError: 'LEDGER.json tidak bisa ditulis: EACCES', revision: null,
+    warnings: [emptyHistoryWarning('ep03', 0)], historyCount: 0 };
+  r.fingerprintError = 'Gagal mengambil frame';
+  const { markdown, json } = renderReport(r);
+  assert.match(markdown, /^Seri: .* riwayat 0 entri · SERIES\.json ada$/m);
+  assert.match(markdown, /^ledger tidak ditulis: LEDGER\.json tidak bisa ditulis: EACCES$/m);
+  assert.match(markdown, /^PERINGATAN: riwayat kosong padahal episode > 1/m);
+  assert.match(markdown, /^- sidik jari gagal diekstrak: Gagal mengambil frame$/m);
+  assert.equal(json.fingerprintError, 'Gagal mengambil frame');
+  assert.equal(json.series.ledger, null);
+});
+
+test('emptyHistoryWarning: id berakhiran angka > 1 dengan riwayat 0', () => {
+  for (const ep of ['ep03', 'E3', 'episode-12', 'ep02']) assert.ok(emptyHistoryWarning(ep, 0), ep);
+  for (const ep of ['ep01', 'a', 'pilot', 'ep0', 'ep1']) assert.equal(emptyHistoryWarning(ep, 0), null, ep);
+  assert.equal(emptyHistoryWarning('ep03', 2), null);
 });

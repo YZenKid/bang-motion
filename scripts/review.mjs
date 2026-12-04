@@ -2,18 +2,22 @@
 // Review video bang-motion: gerbang terukur + laporan untuk mata.
 // Pemakaian: node scripts/review.mjs <video> [opsi]; lihat scripts/review/args.mjs.
 //           node scripts/review.mjs --treatment TREATMENT.md [--json] (pemeriksa treatment, v1.22).
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, HELP } from './review/args.mjs';
 import { ffprobeInfo, grayFrames, loadDefaults, ReviewError } from './review/ffmpeg.mjs';
 import { sceneCuts, chapterBounds } from './review/chapters.mjs';
 import { videoHealthGates } from './review/gates-video.mjs';
-import { audioGates } from './review/gates-audio.mjs';
+import { audioGates, isSilentAudio } from './review/gates-audio.mjs';
 import { analyzeMotion, cameraGate, rhythmGate, analysisSize, ANALYSIS_FPS } from './review/motion.mjs';
 import { htmlGates } from './review/gates-html.mjs';
 import { parseTreatment, treatmentGates } from './review/treatment.mjs';
+import { extractFingerprint } from './review/fingerprint.mjs';
+import { readLedger, appendEntry } from './review/ledger.mjs';
+import { readSeries, readBrief, validateBrief, seriesGates, seriesNotes } from './review/series.mjs';
 import {
-  exitCodeFor, renderReport, writeContactSheet, consoleSummary, treatmentSummary,
+  exitCodeFor, renderReport, writeContactSheet, consoleSummary, treatmentSummary, seriesLines, emptyHistoryWarning,
 } from './review/report.mjs';
 
 const OUTPUTS = ['REVIEW.md', 'review.json', 'contact-sheet.jpg'];
@@ -26,6 +30,51 @@ function removeStaleOutputs(outDir) {
     try { st = fs.lstatSync(p); } catch { continue; }
     if (st.isFile() || st.isSymbolicLink()) fs.rmSync(p, { force: true });
   }
+}
+
+const SERIES_TITLES = { G7: 'Variasi antar-episode', S1: 'Deklarasi episode', S2: 'Deklarasi ↔ terukur' };
+const firstLine = (err) => String(err?.message ?? err).split('\n')[0];
+
+/** Versi alat untuk entri ledger, dari manifest plugin; tidak terbaca → "unknown". */
+function toolVersion() {
+  try {
+    const m = JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8'));
+    return typeof m.version === 'string' ? m.version : 'unknown';
+  } catch { return 'unknown'; }
+}
+
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    fs.createReadStream(file).on('error', (err) => reject(new ReviewError(`Video tidak bisa dibaca untuk sha256: ${err.code ?? err.message}`)))
+      .on('data', (d) => h.update(d)).on('end', () => resolve(h.digest('hex')));
+  });
+}
+
+/**
+ * Mode seri, bagian baca (sebelum analisis mahal dan sebelum menulis apa pun): folder harus ada,
+ * rantai LEDGER.json utuh (putus → LedgerError exit 2), SERIES.json dan brief terbaca.
+ */
+function readSeriesContext(o) {
+  let st;
+  try { st = fs.statSync(o.series); } catch { st = null; }
+  if (!st || !st.isDirectory()) throw new ReviewError(`folder seri tidak ada: ${o.series} (buat foldernya dulu; review tidak pernah membuatnya)`);
+  const { entries } = readLedger(o.series);
+  const { series, sha256, problems } = readSeries(o.series);
+  const brief = readBrief(o.brief);
+  const briefProblems = series != null && brief != null ? validateBrief(brief, series, o.episode) : [];
+  return { entries, series, seriesSha256: sha256, seriesProblems: problems, brief, briefProblems };
+}
+
+/** Catatan "ambang diubah" mode seri: seriesNotes + jumlah versi SERIES.json di ledger (≥ 2). */
+function seriesChangeNotes(ctx, episode, cfg) {
+  const notes = seriesNotes({
+    entries: ctx.entries, episode, seriesSha256: ctx.seriesSha256, series: ctx.series, lastN: cfg.g7.lastN,
+  });
+  const versions = new Set(ctx.entries.map((e) => e?.seriesSha256 ?? null).filter((x) => x !== null));
+  if (ctx.seriesSha256) versions.add(ctx.seriesSha256);
+  if (versions.size >= 2) notes.push(`SERIES.json punya ${versions.size} versi di ledger`);
+  return notes;
 }
 
 /** Mode --treatment: baca, periksa T0–T8, cetak. Tidak menulis berkas apa pun. */
@@ -49,6 +98,9 @@ async function main(argv) {
   const cfg = loadDefaults();
   if (o.treatment != null) return reviewTreatment(o.treatment, cfg, o.json);
   removeStaleOutputs(o.out);
+  // Mode seri dibaca lebih dulu: ledger yang rantainya putus menghentikan review sebelum
+  // analisis mahal dan sebelum menulis apa pun (exit 2, keluaran lama sudah dihapus di atas).
+  const ctx = o.series != null ? readSeriesContext(o) : null;
 
   let html = null;
   if (o.html != null) {
@@ -73,9 +125,52 @@ async function main(argv) {
   }).gate;
   const rhythm = rhythmGate(pairs, cuts, info.duration, cfg);
 
-  const audio = await audioGates(o.video, info, { mode: o.audio, allowSilence: o.allowSilence }, cfg);
+  // Kurva loudness dari lintasan ebur128 gerbang A dipakai ulang untuk sidik jari (tanpa decode kedua).
+  let loud;
+  const audio = await audioGates(o.video, info, {
+    mode: o.audio, allowSilence: o.allowSilence, onLoudness: (frames) => { loud = frames; },
+  }, cfg);
   const page = html != null ? htmlGates(html, cfg) : [];
-  const gates = [...video, camera, rhythm, ...audio, ...page];
+
+  // Sidik jari selalu diekstrak (review.json.fingerprint). Gagal → hasil gerbang tetap, sidik jari
+  // null, catatan di TIDAK DIUKUR, gerbang seri NA, dan tidak ada entri ledger.
+  // Trek yang menurut gerbang A senyap → loudness null (keputusan "senyap" yang sama).
+  let fingerprint = null;
+  let fingerprintError = null;
+  try {
+    fingerprint = await extractFingerprint(o.video, info, chapters, cuts, pairs, cfg, {
+      loud: isSilentAudio(audio) ? null : loud,
+    });
+  } catch (err) {
+    fingerprintError = firstLine(err);
+  }
+
+  let series = [];
+  let seriesInfo = null;
+  const changes = [...o.changes];
+  if (ctx) {
+    if (fingerprint) {
+      series = seriesGates({
+        fingerprint, entries: ctx.entries, episode: o.episode, series: ctx.series,
+        seriesSha256: ctx.seriesSha256, brief: ctx.brief, cfg,
+      });
+    } else {
+      const v = `sidik jari gagal diekstrak: ${fingerprintError}`;
+      series = Object.entries(SERIES_TITLES).map(([id, title]) => ({ id, title, status: 'NA', value: v, advice: '' }));
+    }
+    changes.push(...seriesChangeNotes(ctx, o.episode, cfg));
+    const warn = emptyHistoryWarning(o.episode, ctx.entries.length);
+    seriesInfo = {
+      dir: o.series, episode: o.episode, historyCount: ctx.entries.length, seriesPresent: ctx.series != null,
+      seriesSha256: ctx.seriesSha256, problems: [...ctx.seriesProblems, ...ctx.briefProblems],
+      ledger: null,
+      ledgerError: fingerprint ? 'review berhenti sebelum entri ditambahkan' : `sidik jari gagal diekstrak: ${fingerprintError}`,
+      revision: null, warnings: warn ? [warn] : [],
+    };
+  } else {
+    series = seriesGates({ fingerprint, entries: null, episode: null, series: null, seriesSha256: null, brief: null, cfg });
+  }
+  const gates = [...video, camera, rhythm, ...audio, ...page, ...series];
 
   fs.mkdirSync(o.out, { recursive: true });
   // Contact sheet gagal tidak membatalkan hasil gerbang: dicatat di laporan, exit tetap dari gerbang.
@@ -84,18 +179,59 @@ async function main(argv) {
   try {
     sheet = await writeContactSheet(o.video, chapters, o.out);
   } catch (err) {
-    sheetError = String(err?.message ?? err).split('\n')[0];
+    sheetError = firstLine(err);
   }
-  const { markdown, json } = renderReport({
-    file: path.basename(o.video), info, gates, chapters,
-    sheet: sheet ? path.basename(sheet.path) : null, frames: sheet ? sheet.frames : 0,
-    sheetChapters: sheet ? sheet.chapters : null, sheetError, changes: o.changes,
-  });
-  fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
-  fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);
+  const write = () => {
+    const { markdown, json } = renderReport({
+      file: path.basename(o.video), info, gates, chapters,
+      sheet: sheet ? path.basename(sheet.path) : null, frames: sheet ? sheet.frames : 0,
+      sheetChapters: sheet ? sheet.chapters : null, sheetError, changes,
+      fingerprint, fingerprintError, series: seriesInfo,
+    });
+    fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
+    fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);
+    return json;
+  };
+  // Laporan ditulis dulu (dengan "ledger tidak ditulis"), baru entri ledger ditambahkan, lalu
+  // laporan ditulis ulang dengan hasilnya. Bila proses berhenti di antaranya, laporan tidak berbohong.
+  let json = write();
+  let ledgerFailure = null;
+  if (ctx && fingerprint) {
+    try {
+      const { appended, entry } = appendEntry(o.series, {
+        episode: o.episode,
+        tool: { name: 'bang-motion-review', version: toolVersion() },
+        video: {
+          name: path.basename(o.video), sha256: await sha256File(o.video),
+          duration: info.duration, width: info.width, height: info.height,
+        },
+        seriesSha256: ctx.seriesSha256,
+        // Deklarasi hanya dicatat bila SERIES.json ada; tanpa itu bukan mode seri penuh.
+        declared: ctx.series != null && ctx.brief && typeof ctx.brief === 'object' && !Array.isArray(ctx.brief)
+          && ctx.brief.declared && typeof ctx.brief.declared === 'object' && !Array.isArray(ctx.brief.declared)
+          ? ctx.brief.declared : null,
+        fingerprint,
+        verdict: Object.fromEntries(gates.map((g) => [g.id, g.status])),
+      });
+      seriesInfo.ledger = appended ? `ditambah #${entry.seq}` : `tidak ditambah (video sama dengan #${entry.seq})`;
+      seriesInfo.ledgerError = null;
+      seriesInfo.revision = entry.revision;
+    } catch (err) {
+      ledgerFailure = firstLine(err);
+      seriesInfo.ledgerError = ledgerFailure;
+    }
+    json = write();
+  }
 
   if (o.json) console.log(JSON.stringify(json, null, 2));
-  else console.log(`${consoleSummary(gates)}\nLaporan: ${path.join(o.out, 'REVIEW.md')}`);
+  else {
+    const extra = seriesInfo ? `${seriesLines(seriesInfo).join('\n')}\n` : '';
+    console.log(`${consoleSummary(gates)}\n${extra}Laporan: ${path.join(o.out, 'REVIEW.md')}`);
+  }
+  if (ledgerFailure) {
+    console.error(`LEDGER.json tidak ditulis: ${ledgerFailure.replace(/^LEDGER\.json tidak bisa ditulis: /, '')}`);
+    return 2;
+  }
   return exitCodeFor(gates);
 }
 
