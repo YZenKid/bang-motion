@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { audioGates } from '../../scripts/review/gates-audio.mjs';
-import { ffprobeInfo, loadDefaults } from '../../scripts/review/ffmpeg.mjs';
+import { audioGates, parseEbur, assertFrames } from '../../scripts/review/gates-audio.mjs';
+import { ffprobeInfo, loadDefaults, ReviewError } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
 const cfg = loadDefaults();
@@ -155,4 +155,32 @@ test('senyap sampai akhir dihitung ke A5, bukan A4', async () => {
 test('senyap sampai akhir yang diizinkan → A5 PASS', async () => {
   const { by } = await gatesFor('au-sil-tail4', { gainDb: 10, silence: [6, 10] }, { allowSilence: [[6, 10]] });
   assert.equal(by.A5.status, 'PASS');
+});
+
+test('senyap ujung 2 dtk (> a4.maxHole 1,5) → A5 FAIL, saran menyebut --allow-silence', async () => {
+  const { by } = await gatesFor('au-sil-tail2', { gainDb: 10, silence: [8, 10] });
+  assert.equal(by.A4.status, 'PASS');
+  assert.equal(by.A5.status, 'FAIL');
+  assert.match(by.A5.advice, /--allow-silence/);
+});
+
+test('senyap ujung 2 dtk yang diizinkan penuh → A5 tidak gagal karenanya', async () => {
+  const { by } = await gatesFor('au-sil-tail2', { gainDb: 10, silence: [8, 10] }, { allowSilence: [[8, 10]] });
+  assert.equal(by.A5.status, 'PASS');
+});
+
+test('parseEbur: keluaran tanpa baris frame → frames kosong, assertFrames melempar ReviewError', () => {
+  const canned = 'Summary:\n\n  Integrated loudness:\n    I:         -14.0 LUFS\n\n  True peak:\n    Peak:       -8.8 dBFS\n';
+  const parsed = parseEbur(canned);
+  assert.equal(parsed.I, -14);
+  assert.equal(parsed.frames.length, 0);
+  assert.throws(() => assertFrames(parsed, 10, 'x.mp4'), (e) => e instanceof ReviewError && e.exit === 2 && /Kurva loudness/.test(e.message));
+  assert.doesNotThrow(() => assertFrames(parsed, 0.5, 'x.mp4'));
+});
+
+test('parseEbur: baris frame normal terbaca', () => {
+  const canned = '[Parsed_ebur128_0 @ 0x1] t: 0.4 TARGET:-23 LUFS    M: -20.5 S: -120.7 I: -20.5 LUFS LRA: 0.0 LU\nSummary:\n  I:   -20.5 LUFS\n  Peak:  -3.0 dBFS\n';
+  const parsed = parseEbur(canned);
+  assert.deepEqual(parsed.frames, [{ t: 0.4, m: -20.5 }]);
+  assert.equal(parsed.peak, -3);
 });

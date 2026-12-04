@@ -14,7 +14,7 @@
   "a2": { "failAbove": 0, "warnAbove": -1 },
   "a3": { "maxFirstSound": 0.5 },
   "a4": { "maxHole": 1.5 },
-  "a5": { "maxFade": 2.5, "maxDropLu": 6 },
+  "a5": { "maxFade": 2.5, "maxDropLu": 6, "declineLu": 2, "declinePercentile": 0.9, "declineWarmupSec": 0.4 },
   "l3": { "maxShare": 0.6 },
   "chapters": { "minLen": 3, "fallbackWindow": 10 },
   "allowSilenceWarnShare": 0.2,

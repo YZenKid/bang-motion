@@ -5,7 +5,6 @@ import { status } from './gate.mjs';
 
 const EPS = 0.05; // toleransi tepi (detik) untuk "mulai di 0" dan "sampai akhir"
 const TAIL_WINDOW = 3; // detik
-const TAIL_DROP_LU = 2; // ekor dianggap mulai menurun saat M turun sebanyak ini dari tingkat inti
 
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 const fmt2 = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
@@ -64,23 +63,37 @@ const total = (pieces) => pieces.reduce((s, [p, q]) => s + (q - p), 0);
 
 // --- lintasan ffmpeg -----------------------------------------------------
 
+/** Parse stderr ebur128: ringkasan (I, true peak) dan kurva M per frame. Diekspor untuk uji. */
+export function parseEbur(stderr) {
+  const err = String(stderr);
+  const [body, sum] = err.split('Summary:');
+  if (sum == null) return null;
+  const i = sum.match(/I:\s+(-?[\d.]+|-?inf)\s+LUFS/);
+  const tp = sum.match(/Peak:\s+(-?[\d.]+|-?inf)\s+dBFS/);
+  const frames = [];
+  for (const m of body.matchAll(/\bt:\s*([\d.]+)\s+TARGET:.*?\bM:\s*(-?[\d.]+|-?inf)/g)) {
+    frames.push({ t: Number(m[1]), m: num(m[2]) });
+  }
+  return { I: i ? num(i[1]) : -Infinity, peak: tp ? num(tp[1]) : -Infinity, frames };
+}
+
+/** Kurva M wajib ada pada audio > ~1 dtk; kosong berarti format log ffmpeg tak terbaca. */
+export function assertFrames(parsed, duration, path) {
+  if (parsed.frames.length === 0 && duration > 1) {
+    throw new ReviewError(`Kurva loudness tidak terbaca dari keluaran ffmpeg untuk ${path}: periksa versi ffmpeg (format log ebur128 berubah)`);
+  }
+}
+
 async function ebur(path, extraIn, peak) {
   const r = await run('ffmpeg', [
     '-hide_banner', '-nostdin', ...extraIn, '-i', path, '-vn',
     '-af', peak ? 'ebur128=peak=true' : 'ebur128', '-f', 'null', '-',
   ]);
-  const err = String(r.stderr);
-  const sum = err.split('Summary:')[1];
-  if (r.code !== 0 || sum == null) {
-    throw new ReviewError(`Gagal mengukur loudness ${path}: ${err.trim().split('\n').pop()}`);
+  const parsed = r.code === 0 ? parseEbur(r.stderr) : null;
+  if (!parsed) {
+    throw new ReviewError(`Gagal mengukur loudness ${path}: ${String(r.stderr).trim().split('\n').pop()}`);
   }
-  const i = sum.match(/I:\s+(-?[\d.]+|-?inf)\s+LUFS/);
-  const tp = sum.match(/Peak:\s+(-?[\d.]+|-?inf)\s+dBFS/);
-  const frames = [];
-  for (const m of err.split('Summary:')[0].matchAll(/\bt:\s*([\d.]+)\s+TARGET:.*?\bM:\s*(-?[\d.]+|-?inf)/g)) {
-    frames.push({ t: Number(m[1]), m: num(m[2]) });
-  }
-  return { I: i ? num(i[1]) : -Infinity, peak: tp ? num(tp[1]) : -Infinity, frames };
+  return parsed;
 }
 
 async function silences(path, duration) {
@@ -130,11 +143,11 @@ function a2(full, cfg) {
   const value = `${fmt(p)} dBFS`;
   if (p > failAbove) {
     return make('A2', status('A2', true, cfg), value,
-      `true peak ${fmt(p)} dBFS > ${fmt2(failAbove)}: kecilkan volume atau pasang limiter di -1 dBFS agar tidak clipping`);
+      `true peak ${fmt(p)} dBFS > ${fmt2(failAbove)}: kecilkan volume atau pasang limiter di ${fmt2(warnAbove)} dBFS agar tidak clipping`);
   }
   if (p > warnAbove) {
     return make('A2', 'WARN', value,
-      `true peak ${fmt(p)} dBFS > ${fmt2(warnAbove)}: sisakan headroom, kecilkan volume sedikit atau pasang limiter di -1 dBFS`);
+      `true peak ${fmt(p)} dBFS > ${fmt2(warnAbove)}: sisakan headroom, kecilkan volume sedikit atau pasang limiter di ${fmt2(warnAbove)} dBFS`);
   }
   return make('A2', 'PASS', value);
 }
@@ -178,32 +191,37 @@ function a4(sil, allow, allowShare, duration, cfg) {
   return make('A4', 'PASS', base);
 }
 
-/** Panjang ekor yang menurun: dari terakhir kali M masih dalam TAIL_DROP_LU dari tingkat inti sampai akhir. */
-function declineLength(frames, endT) {
-  const usable = frames.filter((f) => f.t >= 0.4 && f.t <= endT + EPS);
+/** Panjang ekor yang menurun: dari terakhir kali M masih dalam a5.declineLu dari tingkat inti sampai akhir. */
+function declineLength(frames, endT, a5cfg) {
+  const usable = frames.filter((f) => f.t >= a5cfg.declineWarmupSec && f.t <= endT + EPS);
   const finite = usable.map((f) => f.m).filter(Number.isFinite).sort((x, y) => x - y);
   if (!finite.length) return 0;
-  const ref = finite[Math.min(finite.length - 1, Math.floor(finite.length * 0.9))];
+  const ref = finite[Math.min(finite.length - 1, Math.floor(finite.length * a5cfg.declinePercentile))];
   let tLast = null;
-  for (const f of usable) if (f.m >= ref - TAIL_DROP_LU) tLast = f.t;
+  for (const f of usable) if (f.m >= ref - a5cfg.declineLu) tLast = f.t;
   return tLast == null ? 0 : Math.max(0, endT - tLast);
 }
 
 function a5(full, tail, sil, allow, duration, cfg) {
   const { maxFade, maxDropLu } = cfg.a5;
+  const { maxHole } = cfg.a4;
   const trail = sil.find((s) => s.end >= duration - EPS && s.start > EPS);
   const trailLeft = trail ? total(subtract([trail.start, trail.end], allow)) : 0;
   const trailAllowed = !!trail && trailLeft <= EPS;
   const endT = trailAllowed ? trail.start : duration;
 
-  const decline = Math.max(declineLength(full.frames, endT), trailLeft);
+  const decline = Math.max(declineLength(full.frames, endT, cfg.a5), trailLeft);
   const drop = trailAllowed || !Number.isFinite(full.I) ? 0 : Math.max(0, full.I - tail.I); // ekor -Infinity -> Infinity
   const parts = [`ekor menurun ${fmt(decline)} dtk`];
   if (!trailAllowed) parts.push(Number.isFinite(drop) ? `selisih ${fmt(drop)} LU` : 'ekor senyap');
   const value = parts.join(', ');
 
   const problems = [];
-  if (decline > maxFade) {
+  const holeFail = trailLeft > maxHole;
+  if (holeFail) {
+    problems.push(`senyap di ujung ${fmt(trailLeft)} dtk > ${fmt2(maxHole)}: potong ekor senyap atau isi dengan suara, atau izinkan lewat --allow-silence`);
+  }
+  if (decline > maxFade && !(holeFail && decline === trailLeft)) {
     problems.push(`ekor menurun ${fmt(decline)} dtk > ${fmt2(maxFade)}: pendekkan fade-out atau potong senyap di ujung`);
   }
   if (drop > maxDropLu) {
@@ -236,6 +254,7 @@ export async function audioGates(path, info, o, cfg) {
   const allowShare = duration > 0 ? total(allow) / duration : 0;
 
   const [full, sil] = await Promise.all([ebur(path, [], true), silences(path, duration)]);
+  assertFrames(full, duration, path);
   const w = Math.min(TAIL_WINDOW, duration);
   const tail = w > 0
     ? await ebur(path, ['-ss', String(Math.max(0, duration - w))], false)

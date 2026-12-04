@@ -65,4 +65,7 @@ test('loadDefaults membaca nilai persis', () => {
   assert.equal(d.severity.L3, 'warn');
   assert.equal(d.chapters.fallbackWindow, 10);
   assert.equal(d.allowSilenceWarnShare, 0.2);
+  assert.equal(d.a5.declineLu, 2);
+  assert.equal(d.a5.declinePercentile, 0.9);
+  assert.equal(d.a5.declineWarmupSec, 0.4);
 });
