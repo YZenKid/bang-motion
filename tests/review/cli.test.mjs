@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeClip } from './fixtures.mjs';
 import { parseArgs } from '../../scripts/review/args.mjs';
+import { GOOD as TREATMENT_GOOD, nearCopyCandidates } from './treatment-fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../../scripts/review.mjs', import.meta.url));
 
@@ -204,4 +205,90 @@ test('contact sheet gagal → REVIEW.md/review.json tetap ditulis dengan exit da
     assert.equal(j.sheet, null);
     assert.equal(j.exit, 0);
   });
+});
+
+// --- mode --treatment (v1.22): tanpa video, tanpa berkas keluaran ---
+
+function withTreatment(text, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-treatment-'));
+  try {
+    const f = path.join(dir, 'TREATMENT.md');
+    fs.writeFileSync(f, text);
+    return fn(f, dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('--treatment GOOD → exit 0, baris T0–T8 dan saran --chapters, tanpa berkas baru', () => {
+  withTreatment(TREATMENT_GOOD, (f, dir) => {
+    const r = cli(['--treatment', f], { cwd: dir });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    for (const id of ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']) assert.match(r.stdout, new RegExp(`^${id}\\s+PASS`, 'm'));
+    assert.match(r.stdout, /Untuk review video: --chapters 0,4\.5,9/);
+    assert.deepEqual(fs.readdirSync(dir), ['TREATMENT.md']);
+  });
+});
+
+test('--treatment kandidat hampir salinan → exit 1, stdout memuat T1 FAIL', () => {
+  withTreatment(nearCopyCandidates().text, (f) => {
+    const r = cli(['--treatment', f]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /^T1\s+FAIL/m);
+  });
+});
+
+test('--treatment T0 gagal → tanpa saran --chapters', () => {
+  withTreatment('# Treatment: kosong\n\n## Tiga kandidat\n', (f) => {
+    const r = cli(['--treatment', f]);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /^T0\s+FAIL/m);
+    assert.doesNotMatch(r.stdout, /--chapters/);
+  });
+});
+
+test('--treatment berkas tidak ada → exit 2, stderr satu baris', () => {
+  const r = cli(['--treatment', path.join(os.tmpdir(), 'bm-tidak-ada', 'TREATMENT.md')]);
+  assert.equal(r.status, 2);
+  assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+  assert.match(r.stderr, /treatment/i);
+  assert.doesNotMatch(r.stderr, /\bat .*\.mjs/);
+});
+
+test('video + --treatment → exit 2 dengan pesan v1.22', () => {
+  withTreatment(TREATMENT_GOOD, (f) => {
+    const r = cli(['klip.mp4', '--treatment', f]);
+    assert.equal(r.status, 2);
+    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+    assert.match(r.stderr, /v1\.22: jalankan pemeriksa treatment dan review video terpisah/);
+  });
+});
+
+test('--treatment dengan flag khusus video → exit 2 satu kalimat', () => {
+  withTreatment(TREATMENT_GOOD, (f) => {
+    for (const extra of [['--html', 'x.html'], ['--chapters', '0,4'], ['--out', 'o'], ['--camera', 'off']]) {
+      const r = cli(['--treatment', f, ...extra]);
+      assert.equal(r.status, 2, `${extra.join(' ')} → ${r.status}`);
+      assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
+    }
+  });
+});
+
+test('--treatment x.md --json → JSON valid berisi gates', () => {
+  withTreatment(TREATMENT_GOOD, (f) => {
+    const r = cli(['--treatment', f, '--json']);
+    assert.equal(r.status, 0, r.stderr);
+    const j = JSON.parse(r.stdout);
+    assert.deepEqual(j.gates.map((g) => g.id), ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']);
+    assert.deepEqual(j.chapters, [0, 4.5, 9]);
+    assert.equal(j.exit, 0);
+  });
+});
+
+test('parseArgs: --treatment tanpa video; video+treatment ditolak', () => {
+  const o = parseArgs(['--treatment', 'T.md']);
+  assert.equal(o.treatment, 'T.md');
+  assert.equal(o.video, null);
+  assert.equal(parseArgs(['v.mp4']).treatment, null);
+  assert.throws(() => parseArgs(['v.mp4', '--treatment', 'T.md']), /v1\.22: jalankan pemeriksa treatment dan review video terpisah/);
 });

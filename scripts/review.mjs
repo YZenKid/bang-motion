@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Review video bang-motion: gerbang terukur + laporan untuk mata.
 // Pemakaian: node scripts/review.mjs <video> [opsi]; lihat scripts/review/args.mjs.
+//           node scripts/review.mjs --treatment TREATMENT.md [--json] (pemeriksa treatment, v1.22).
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs, HELP } from './review/args.mjs';
@@ -10,8 +11,9 @@ import { videoHealthGates } from './review/gates-video.mjs';
 import { audioGates } from './review/gates-audio.mjs';
 import { analyzeMotion, cameraGate, rhythmGate, analysisSize, ANALYSIS_FPS } from './review/motion.mjs';
 import { htmlGates } from './review/gates-html.mjs';
+import { parseTreatment, treatmentGates } from './review/treatment.mjs';
 import {
-  exitCodeFor, renderReport, writeContactSheet, consoleSummary,
+  exitCodeFor, renderReport, writeContactSheet, consoleSummary, treatmentSummary,
 } from './review/report.mjs';
 
 const OUTPUTS = ['REVIEW.md', 'review.json', 'contact-sheet.jpg'];
@@ -26,10 +28,26 @@ function removeStaleOutputs(outDir) {
   }
 }
 
+/** Mode --treatment: baca, periksa T0–T8, cetak. Tidak menulis berkas apa pun. */
+function reviewTreatment(file, cfg, asJson) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch {
+    throw new ReviewError(`Berkas treatment tidak bisa dibaca: ${file}`);
+  }
+  const t = parseTreatment(text);
+  const gates = treatmentGates(t, cfg);
+  const exit = exitCodeFor(gates);
+  if (asJson) {
+    console.log(JSON.stringify({ file: path.basename(file), mode: 'treatment', chapters: t.chapters, gates, exit }, null, 2));
+  } else console.log(treatmentSummary(gates, t.chapters));
+  return exit;
+}
+
 async function main(argv) {
   const o = parseArgs(argv);
   if (o.help) { console.log(HELP); return 0; }
   const cfg = loadDefaults();
+  if (o.treatment != null) return reviewTreatment(o.treatment, cfg, o.json);
   removeStaleOutputs(o.out);
 
   let html = null;

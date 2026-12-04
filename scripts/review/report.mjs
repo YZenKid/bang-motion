@@ -37,13 +37,30 @@ export function sheetChapters(chapters) {
   return Array.from({ length: k }, (_, i) => chapters[Math.round((i * (n - 1)) / (k - 1))]);
 }
 
+const gateLine = (g) => `${String(g.id).padEnd(3)} ${String(g.status).padEnd(4)}  ${detail(g)}`.trimEnd();
+
 /** Satu baris per gerbang untuk konsol, ditutup arti kode keluar. */
 export function consoleSummary(gates) {
-  const lines = gates.map((g) => `${String(g.id).padEnd(3)} ${String(g.status).padEnd(4)}  ${detail(g)}`.trimEnd());
+  const lines = gates.map(gateLine);
   const code = exitCodeFor(gates);
   lines.push(code === 1
     ? 'Ada gerbang FAIL: perbaiki lalu jalankan ulang (exit 1).'
     : 'Tidak ada gerbang FAIL: lolos ukuran mesin, lanjut periksa blok DINILAI MATA (exit 0).');
+  return lines.join('\n');
+}
+
+/**
+ * Ringkasan konsol mode --treatment: satu baris per gerbang T0–T8, arti kode keluar, dan bila T0
+ * lulus serta Bab terbaca, baris penutup berisi --chapters untuk review video nanti.
+ * @param {object[]} gates  @param {number[]|null} chapters
+ */
+export function treatmentSummary(gates, chapters) {
+  const lines = gates.map(gateLine);
+  lines.push(exitCodeFor(gates) === 1
+    ? 'Ada gerbang FAIL: perbaiki semua temuan sekaligus lalu jalankan sekali lagi (exit 1).'
+    : 'Tidak ada gerbang FAIL: bentuk treatment lengkap; mutu ide tetap dinilai mata (exit 0).');
+  const t0 = gates.find((g) => g.id === 'T0');
+  if (t0?.status === 'PASS' && chapters?.length) lines.push(`Untuk review video: --chapters ${chapters.join(',')}`);
   return lines.join('\n');
 }
 

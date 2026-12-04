@@ -3,16 +3,23 @@ import { ReviewError } from './ffmpeg.mjs';
 
 export const USAGE = 'Pemakaian: node scripts/review.mjs <video> [--html f] [--chapters 0,31,70]'
   + ' [--audio none|optional|required] [--end-hold-max N] [--allow-silence a-b[,c-d]]'
-  + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json]';
+  + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json]'
+  + ' | node scripts/review.mjs --treatment TREATMENT.md [--json]';
+
+// Sementara untuk v1.22: mode treatment dan mode video dijalankan terpisah. v1.23 berencana
+// melonggarkannya (treatment + video sekaligus); sampai itu, kombinasi ini exit 2.
+export const TREATMENT_WITH_VIDEO = 'v1.22: jalankan pemeriksa treatment dan review video terpisah';
 
 /** Teks --help: USAGE plus catatan yang tidak muat di pesan galat satu kalimat. */
 export const HELP = `${USAGE}
   --chapters      detik awal bab dari rundown; dicatat di "ambang diubah" karena menentukan porsi bab
                   terakhir (G3) dan penilaian kamera per bab (G6). Tanpanya bab diambil dari scdet (kasar).
-  --end-hold-max  hanya bisa mempersempit: batas atas efektif = min(1,4; nilai). Nilai > 1,4 tidak melonggarkan.`;
+  --end-hold-max  hanya bisa mempersempit: batas atas efektif = min(1,4; nilai). Nilai > 1,4 tidak melonggarkan.
+  --treatment     periksa TREATMENT.md (T0–T8) sebelum membangun; tanpa video dan tanpa berkas keluaran.
+                  Hanya --json yang boleh menyertainya. Lihat references/treatment.md.`;
 
 const VALUE_FLAGS = new Set([
-  '--html', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
+  '--html', '--treatment', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
 ]);
 const BOOL_FLAGS = new Set(['--json', '--help', '-h']);
 const NUM = /^\d+(?:\.\d+)?$/;
@@ -54,12 +61,12 @@ function parseExpect(v) {
  * @returns {{help:boolean, video:string|null, html:string|null, chapters:number[]|null,
  *   audio:'none'|'optional'|'required', endHoldMax:number|null, allowSilence:[number,number][],
  *   cameraOff:boolean, expect:{w:number,h:number,fps?:number}|null, out:string, json:boolean,
- *   changes:string[]}}
+ *   changes:string[], treatment:string|null}}
  */
 export function parseArgs(argv) {
   const o = {
     help: false, video: null, html: null, chapters: null, audio: 'optional', endHoldMax: null,
-    allowSilence: [], cameraOff: false, expect: null, out: './review/', json: false, changes: [],
+    allowSilence: [], cameraOff: false, expect: null, out: './review/', json: false, changes: [], treatment: null,
   };
   const raw = {};
   for (let i = 0; i < argv.length; i++) {
@@ -87,6 +94,13 @@ export function parseArgs(argv) {
     }
   }
   if (o.help) return o;
+  if (raw['--treatment'] != null) {
+    if (o.video != null) throw new ReviewError(TREATMENT_WITH_VIDEO);
+    const videoOnly = Object.keys(raw).filter((f) => f !== '--treatment');
+    if (videoOnly.length) throw bad(`Flag ${videoOnly.join(', ')} hanya untuk review video, bukan --treatment`);
+    o.treatment = raw['--treatment'];
+    return o;
+  }
   if (o.video == null) throw bad('Path video belum diberikan');
 
   if (raw['--html'] != null) o.html = raw['--html'];

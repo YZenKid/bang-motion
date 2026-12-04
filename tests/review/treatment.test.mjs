@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   parseTreatment, parseTable, textSimilarity, treatmentGates, SECTIONS,
 } from '../../scripts/review/treatment.mjs';
@@ -276,4 +277,41 @@ test('Bab: N entri vs shot lebih sedikit gagal T4 dengan saran titik desimal', (
   const t0 = byId(run(GOOD.replace('Bab: 0, 4.5, 9', 'Bab: 0, 9, 4,5')), 'T0');
   assert.match(t0.advice, /titik desimal/);
   assert.equal(byId(run(GOOD), 'T4').advice, '');
+});
+
+// --- references/treatment.md: templat dan contoh di antara penanda HTML ---
+
+const REF = new URL('../../references/treatment.md', import.meta.url);
+
+/** Teks di antara `<!-- nama:mulai -->` dan `<!-- nama:selesai -->`; pagar kode pembungkus dibuang. */
+function refBlock(name) {
+  const md = fs.readFileSync(REF, 'utf8');
+  const start = md.indexOf(`<!-- ${name}:mulai -->`);
+  const end = md.indexOf(`<!-- ${name}:selesai -->`);
+  assert.ok(start >= 0 && end > start, `penanda ${name} ada dan berurutan`);
+  const lines = md.slice(start, end).split('\n').slice(1);
+  while (lines.length && lines[0].trim() === '') lines.shift();
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  if (/^(`{3,}|~{3,})/.test(lines[0] ?? '') && lines[lines.length - 1]?.trim() === lines[0].match(/^(`{3,}|~{3,})/)[1]) {
+    return lines.slice(1, -1).join('\n');
+  }
+  return lines.join('\n');
+}
+
+test('contoh di references/treatment.md lulus', () => {
+  const t = parseTreatment(refBlock('contoh'));
+  const gates = treatmentGates(t, cfg);
+  assert.deepEqual(gates.map((g) => g.id), IDS);
+  for (const g of gates) assert.equal(g.status, 'PASS', `${g.id} ${g.value} ${g.advice}`);
+  assert.ok(t.chapters && t.chapters.length >= 3, 'contoh punya Bab');
+});
+
+test('templat di references/treatment.md gagal tanpa crash', () => {
+  const text = refBlock('templat');
+  let gates;
+  assert.doesNotThrow(() => { gates = treatmentGates(parseTreatment(text), cfg); });
+  assert.deepEqual(gates.map((g) => g.id), IDS);
+  assert.equal(byId(gates, 'T1').status, 'FAIL');
+  // Struktur templat lengkap: delapan bagian dikenali.
+  assert.equal(Object.keys(parseTreatment(text).sections).length, Object.keys(SECTIONS).length);
 });
