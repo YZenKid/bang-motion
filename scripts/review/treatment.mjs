@@ -1,0 +1,424 @@
+// Pemeriksa TREATMENT.md (v1.22): parser Markdown toleran, kemiripan teks, gerbang T0–T8.
+// Memeriksa bentuk treatment, bukan mutu ide. Ambang hanya dari cfg.treatment.
+import { gate } from './gate.mjs';
+
+/** Delapan bagian kanonik: kunci → judul ternormalisasi dan label untuk pesan. */
+export const SECTIONS = {
+  kandidat: { canon: 'tiga kandidat', label: 'Tiga kandidat' },
+  logline: { canon: 'logline dan busur', label: 'Logline dan busur' },
+  benchmark: { canon: 'benchmark', label: 'Benchmark' },
+  shot: { canon: 'daftar shot', label: 'Daftar shot' },
+  cue: { canon: 'cue map', label: 'Cue map' },
+  sebelumnya: { canon: 'bukan yang sebelumnya', label: 'Bukan yang sebelumnya' },
+  sidik: { canon: 'sidik jari', label: 'Sidik jari' },
+  rundown: { canon: 'rundown', label: 'Rundown' },
+};
+const KEYS = Object.keys(SECTIONS);
+
+const ASPECTS = ['struktur', 'pembuka', 'shot khas', 'jalur kamera', 'bentuk suara', 'penutup'];
+
+// Daftar tetap kata fungsi ID+EN (≥ 3 huruf) yang tidak membawa ide.
+const STOPWORDS = new Set([
+  'yang', 'dan', 'dari', 'ini', 'itu', 'dengan', 'untuk', 'pada', 'adalah', 'dalam', 'tidak', 'akan',
+  'juga', 'atau', 'kita', 'kami', 'ada', 'oleh', 'saat', 'lalu', 'karena', 'sebagai', 'bisa', 'sudah',
+  'satu', 'hanya', 'seperti', 'makin', 'lebih', 'tetapi', 'tapi', 'agar', 'supaya', 'para', 'tiap',
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'into', 'are', 'was', 'but', 'not',
+]);
+
+// Jenis gerak kamera kanonik dan sinonimnya. Urutan penting: yang lebih spesifik dulu
+// ("whip pan" bukan "pan"), dan teks yang cocok dihapus sebelum pola berikutnya.
+const CAMERA_KINDS = [
+  ['whip', 'whip(?:[\\s-]?pan)?'],
+  ['rack fokus', 'rack[\\s-]?(?:fokus|focus)'],
+  ['push-in', 'push[\\s-]?in|dolly[\\s-]?in|mendekat'],
+  ['pull-out', 'pull[\\s-]?out|mundur'],
+  ['crane', 'crane|naik[\\s-]turun'],
+  ['ikut', 'ikut|follow'],
+  ['orbit', '(?:meng)?orbit'],
+  ['zoom', 'zoom'],
+  ['tilt', 'tilt'],
+  ['sapuan', 'sapuan|pan|geser'],
+  ['napas', 'napas|nafas'],
+  ['diam', 'diam'],
+  ['potong', 'potong|cut'],
+].map(([kind, src]) => [kind, new RegExp(`(?<![\\p{L}\\p{N}])(?:${src})(?![\\p{L}\\p{N}])`, 'gu')]);
+
+const fixed2 = (n) => n.toFixed(2).replace('.', ',');
+
+/** Huruf kecil, buang nomor depan `1.`/`1)`, tanda baca jadi spasi, spasi ganda dirapatkan. */
+function norm(s) {
+  return String(s ?? '').toLowerCase().replace(/^\s*\d+\s*[.)]\s*/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+const matches = (n, canon) => n === canon || n.startsWith(`${canon} `);
+
+/** Sel/baris dianggap kosong bila hanya placeholder. */
+function isPlaceholder(s) {
+  const t = String(s ?? '').replace(/\*\*|__/g, '').trim();
+  return t === '' || /^(?:…|\.\.\.|-|—|–|tbd|isi)$/i.test(t) || /^<[^>]*>$/.test(t);
+}
+const filled = (s) => s != null && !isPlaceholder(s);
+const wordCount = (s) => (filled(s) ? (String(s).match(/[\p{L}\p{N}]+/gu) || []).length : 0);
+
+/** Daftar pendek untuk pesan: tiga butir pertama + "dan N lainnya". */
+function list(items, max = 3) {
+  const head = items.slice(0, max).join(', ');
+  return items.length > max ? `${head}, dan ${items.length - max} lainnya` : head;
+}
+
+/** Nilai baris `Kunci: nilai` (boleh berawalan butir, boleh tebal) pertama; null bila tidak ada. */
+function fieldValue(body, key) {
+  const re = new RegExp(`^\\s*(?:[-*+]\\s+)?${key.replace(/ /g, '\\s+')}\\s*:\\s*(.*)$`, 'iu');
+  for (const line of String(body ?? '').split('\n')) {
+    const m = re.exec(line.replace(/\*\*|__/g, ''));
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+
+/** Potong body pada subjudul `###`; preamble (sebelum subjudul pertama) dibuang. */
+function subsections(body) {
+  const out = [];
+  let cur = null;
+  for (const line of String(body ?? '').split('\n')) {
+    const m = /^ {0,3}###(?!#)\s*(.*)$/.exec(line);
+    if (m) {
+      cur = { heading: m[1].replace(/#+\s*$/, '').trim(), lines: [] };
+      out.push(cur);
+    } else if (cur) cur.lines.push(line);
+  }
+  return out.map((s) => ({ heading: s.heading, body: s.lines.join('\n') }));
+}
+
+function tokens(s, ignore) {
+  const out = [];
+  for (const m of String(s ?? '').toLowerCase().matchAll(/[\p{L}\p{N}]+/gu)) {
+    let w = m[0];
+    if (w.endsWith('nya') && w.length - 3 >= 3) w = w.slice(0, -3);
+    if (w.length < 3 || STOPWORDS.has(w) || ignore?.has(w)) continue;
+    out.push(w);
+  }
+  return out;
+}
+
+/**
+ * Koefisien overlap atas himpunan token: |A ∩ B| / min(|A|, |B|); 0 bila salah satu kosong.
+ * Salinan yang diberi padding tetap terdeteksi (Jaccard akan turun, overlap tidak).
+ */
+export function textSimilarity(a, b, o = {}) {
+  const A = new Set(tokens(a, o.ignore));
+  const B = new Set(tokens(b, o.ignore));
+  if (!A.size || !B.size) return 0;
+  let inter = 0;
+  for (const w of A) if (B.has(w)) inter++;
+  return inter / Math.min(A.size, B.size);
+}
+
+const SEP = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+function cells(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+  return s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim());
+}
+
+/** Tabel pipa Markdown pertama dalam body; baris pemisah dilewati; `\|` dihormati. */
+export function parseTable(body) {
+  const lines = String(body ?? '').split('\n');
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!lines[i].includes('|') || SEP.test(lines[i]) || !SEP.test(lines[i + 1])) continue;
+    const header = cells(lines[i]);
+    const rows = [];
+    for (let j = i + 2; j < lines.length && lines[j].includes('|'); j++) {
+      if (!SEP.test(lines[j])) rows.push(cells(lines[j]));
+    }
+    return { header, rows };
+  }
+  return { header: [], rows: [] };
+}
+
+function parseChapters(body) {
+  const v = fieldValue(body, 'bab');
+  if (v == null) return null;
+  const parts = v.split(',').map((p) => p.trim());
+  if (!parts.every((p) => /^\d+(?:\.\d+)?$/.test(p))) return null;
+  const nums = parts.map(Number);
+  if (nums[0] !== 0 || nums.some((n, i) => i > 0 && n <= nums[i - 1])) return null;
+  return nums;
+}
+
+/**
+ * Baca TREATMENT.md: BOM dibuang, CRLF→LF, spasi ekor tiap baris dibuang. Judul `##` dicocokkan
+ * ke bagian kanonik; judul kanonik kedua masuk `duplicates` (isinya diabaikan).
+ */
+export function parseTreatment(text) {
+  const src = typeof text === 'string' ? text : '';
+  const lines = src.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, ''));
+  const sections = {};
+  const duplicates = [];
+  let title = '';
+  let cur = null;
+  let fence = false;
+  for (const line of lines) {
+    if (/^ {0,3}(?:```|~~~)/.test(line)) fence = !fence;
+    const h2 = fence ? null : /^ {0,3}##(?!#)\s*(.*)$/.exec(line);
+    if (h2) {
+      const n = norm(h2[1].replace(/#+\s*$/, ''));
+      const key = KEYS.find((k) => matches(n, SECTIONS[k].canon));
+      if (key && sections[key]) {
+        if (!duplicates.includes(key)) duplicates.push(key);
+        cur = null;
+      } else if (key) {
+        cur = { heading: h2[1].trim(), lines: [] };
+        sections[key] = cur;
+      } else cur = null;
+      continue;
+    }
+    const h1 = fence || title ? null : /^ {0,3}#(?!#)\s+(.*)$/.exec(line);
+    if (h1) { title = h1[1].trim(); continue; }
+    if (cur) cur.lines.push(line);
+  }
+  const out = {};
+  for (const k of KEYS) if (sections[k]) out[k] = { heading: sections[k].heading, body: sections[k].lines.join('\n') };
+  return {
+    title,
+    text: lines.join('\n'),
+    sections: out,
+    duplicates,
+    chapters: out.rundown ? parseChapters(out.rundown.body) : null,
+  };
+}
+
+const body = (t, key) => t.sections?.[key]?.body ?? '';
+
+/** Indeks kolom yang judulnya (ternormalisasi) sama atau diawali `name`; -1 bila tidak ada. */
+const colIndex = (header, name) => header.findIndex((h) => matches(norm(h), name));
+
+function tableCols(table, names) {
+  const idx = Object.fromEntries(names.map((n) => [n, colIndex(table.header, n)]));
+  const missing = names.filter((n) => idx[n] < 0);
+  const rows = table.rows.filter((r) => r.some(filled));
+  return { idx, missing, rows, cell: (r, n) => (idx[n] < 0 ? '' : r[idx[n]] ?? '') };
+}
+
+function gateT0(t, cfg) {
+  const missing = KEYS.filter((k) => !t.sections?.[k]);
+  const dups = t.duplicates ?? [];
+  const problems = [];
+  if (missing.length) {
+    problems.push(`bagian hilang: ${missing.map((k) => SECTIONS[k].label).join(', ')}; tambahkan judul ## untuk tiap bagian`);
+  }
+  if (dups.length) {
+    problems.push(`bagian ganda: ${dups.map((k) => SECTIONS[k].label).join(', ')}; gabungkan jadi satu bagian`);
+  }
+  if (!t.chapters) problems.push('tulis `Bab: 0, …` di rundown (detik mulai tiap bab, urut naik, mulai 0)');
+  const value = `${KEYS.length - missing.length}/${KEYS.length} bagian, ${t.chapters ? `${t.chapters.length} bab` : 'Bab belum ada'}`
+    + (dups.length ? `, ${dups.length} ganda` : '');
+  return gate('T0', 'Struktur', problems.length > 0, cfg, value, problems.join('; '));
+}
+
+function gateT1(t, cfg, ignore) {
+  const { maxCandidateSimilarity: maxSim, minCandidateWords, minReasonWords } = cfg.treatment;
+  const sec = body(t, 'kandidat');
+  const isChoice = (l) => fieldValue(l, 'dipilih') != null;
+  const cands = subsections(sec).filter((s) => matches(norm(s.heading), 'kandidat')).map((s) => {
+    const rest = norm(s.heading).replace(/^kandidat\s*/, '');
+    const text = s.body.split('\n').filter((l) => !isChoice(l)).join('\n');
+    return {
+      label: s.heading.split(/\s+[—–-]\s+|\s*[—–]\s*/)[0].trim() || 'Kandidat',
+      id: rest.split(' ')[0] ?? '',
+      rest,
+      title: norm(s.heading.split(/\s*[—–]\s*|\s+-\s+/).slice(1).join(' ')),
+      text,
+      words: tokens(text, ignore).length,
+    };
+  });
+  const problems = [];
+  if (cands.length < 3) problems.push(`baru ${cands.length} kandidat: tulis tiga subjudul "### Kandidat …" dengan ide berbeda`);
+  const short = cands.filter((c) => c.words < minCandidateWords);
+  if (short.length) {
+    problems.push(`${list(short.map((c) => `${c.label} (${c.words} kata isi)`))} terlalu pendek (< ${minCandidateWords}): jelaskan idenya lebih lengkap`);
+  }
+  let worst = 0;
+  const similar = [];
+  for (let i = 0; i < cands.length; i++) {
+    for (let j = i + 1; j < cands.length; j++) {
+      const s = textSimilarity(cands[i].text, cands[j].text, { ignore });
+      worst = Math.max(worst, s);
+      if (s >= maxSim) similar.push(`${cands[i].label} dan ${cands[j].label} ${fixed2(s)}`);
+    }
+  }
+  if (similar.length) {
+    problems.push(`kandidat mirip (≥ ${fixed2(maxSim)}): ${list(similar)}; ganti idenya, bukan hanya kata bendanya`);
+  }
+  const choice = fieldValue(sec, 'dipilih');
+  const fmtHint = `tulis baris "Dipilih: <nama kandidat> — <alasan ≥ ${minReasonWords} kata>"`;
+  if (choice == null) problems.push(`tidak ada pilihan: ${fmtHint}`);
+  else {
+    const [name, ...reasonParts] = choice.split(/\s*[—–]\s*|\s+-\s+/);
+    const n = norm(name).replace(/^kandidat\s*/, '');
+    const known = n && cands.some((c) => (c.id && (n === c.id || n.startsWith(`${c.id} `))) || n === c.rest || (c.title && n === c.title));
+    const reason = reasonParts.join(' ');
+    if (!known) problems.push(`"Dipilih" tidak menyebut kandidat yang ada: ${fmtHint}`);
+    else if (wordCount(reason) < minReasonWords) problems.push(`alasan pilihan kurang dari ${minReasonWords} kata: ${fmtHint}`);
+  }
+  const value = `${cands.length} kandidat, kemiripan maks ${fixed2(worst)}`;
+  return gate('T1', 'Tiga kandidat', problems.length > 0, cfg, value, problems.join('; '));
+}
+
+function gateT2(t, cfg) {
+  const sec = body(t, 'logline');
+  const keys = ['Logline', 'Pembuka', 'Belok', 'Akhir'];
+  const empty = keys.filter((k) => !filled(fieldValue(sec, k.toLowerCase())));
+  const value = `${keys.length - empty.length}/${keys.length} baris terisi`;
+  const advice = `isi baris ${empty.map((k) => `"${k}:"`).join(', ')} di bagian Logline dan busur (pembuka → belok → akhir)`;
+  return gate('T2', 'Logline dan busur', empty.length > 0, cfg, value, advice);
+}
+
+function bulletCount(text) {
+  let n = 0;
+  for (const line of String(text ?? '').split('\n')) {
+    const m = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if (m && filled(m[1])) n++;
+  }
+  return n;
+}
+
+function gateT3(t, cfg) {
+  const subs = subsections(body(t, 'benchmark'));
+  const count = (canon) => subs.filter((s) => matches(norm(s.heading), canon)).reduce((a, s) => a + bulletCount(s.body), 0);
+  const learned = count('dipelajari');
+  const skipped = count('tidak diambil');
+  const problems = [];
+  if (!learned) problems.push('"### Dipelajari" tanpa butir terisi: tulis apa yang dipelajari dari benchmark');
+  if (!skipped) problems.push('"### TIDAK diambil" tanpa butir terisi: tulis apa yang sengaja tidak ditiru');
+  return gate('T3', 'Benchmark', problems.length > 0, cfg, `dipelajari ${learned} · tidak diambil ${skipped}`, problems.join('; '));
+}
+
+function parseDuration(s) {
+  const m = /^(\d+(?:[.,]\d+)?)\s*(?:s|dtk|detik)?$/i.exec(String(s ?? '').trim());
+  return m ? Number(m[1].replace(',', '.')) : NaN;
+}
+
+function gateT4(t, cfg) {
+  const { minReasonWords } = cfg.treatment;
+  const tab = tableCols(parseTable(body(t, 'shot')), ['bab', 'ukuran', 'kamera', 'durasi', 'mengapa']);
+  const nCh = t.chapters?.length ?? 0;
+  const problems = [];
+  if (tab.missing.length) problems.push(`tabel shot tanpa kolom ${tab.missing.join(', ')}: pakai kolom bab | ukuran | kamera | durasi | mengapa`);
+  if (tab.rows.length < Math.max(nCh, 1)) problems.push(`baru ${tab.rows.length} shot untuk ${nCh} bab: minimal satu shot per bab`);
+  if (!tab.missing.length) {
+    const babs = new Set(tab.rows.map((r) => (/^\d+$/.test(tab.cell(r, 'bab')) ? Number(tab.cell(r, 'bab')) : NaN)));
+    const uncovered = [];
+    for (let i = 1; i <= nCh; i++) if (!babs.has(i)) uncovered.push(`bab ${i}`);
+    if (uncovered.length) problems.push(`${list(uncovered)} tanpa shot: tambahkan barisnya`);
+    const badDur = [];
+    const badWhy = [];
+    tab.rows.forEach((r, i) => {
+      const d = parseDuration(tab.cell(r, 'durasi'));
+      if (!(d > 0)) badDur.push(`baris ${i + 1}`);
+      if (wordCount(tab.cell(r, 'mengapa')) < minReasonWords) badWhy.push(`baris ${i + 1}`);
+    });
+    if (badDur.length) problems.push(`durasi bukan angka > 0 di ${list(badDur)}: tulis detik, mis. 2,5`);
+    if (badWhy.length) problems.push(`kolom mengapa kurang dari ${minReasonWords} kata di ${list(badWhy)}: tulis alasan shot itu ada`);
+  }
+  return gate('T4', 'Daftar shot', problems.length > 0, cfg, `${tab.rows.length} shot untuk ${nCh} bab`, problems.join('; '));
+}
+
+function cameraKinds(cellsText) {
+  const found = new Set();
+  for (const raw of cellsText) {
+    let s = String(raw).toLowerCase();
+    for (const [kind, re] of CAMERA_KINDS) {
+      re.lastIndex = 0;
+      if (re.test(s)) found.add(kind);
+      re.lastIndex = 0;
+      s = s.replace(re, ' ');
+    }
+  }
+  return CAMERA_KINDS.map(([k]) => k).filter((k) => found.has(k));
+}
+
+function gateT5(t, cfg) {
+  const { minCameraKinds, minReasonWords } = cfg.treatment;
+  const tab = tableCols(parseTable(body(t, 'shot')), ['kamera']);
+  const kinds = cameraKinds(tab.missing.length ? [] : tab.rows.map((r) => tab.cell(r, 'kamera')));
+  const reasoned = wordCount(fieldValue(t.text, 'alasan kamera')) >= minReasonWords;
+  const failing = kinds.length < minCameraKinds && !reasoned;
+  const value = `${kinds.length} jenis kamera${kinds.length ? ` (${kinds.join(', ')})` : ''}${reasoned ? ', ada Alasan kamera' : ''}`;
+  const advice = `baru ${kinds.length} jenis gerak kamera (< ${minCameraKinds}): ragamkan kolom kamera (diam, napas, sapuan, tilt, push-in, pull-out, zoom, orbit, whip, rack fokus, ikut, crane, potong) atau tulis "Alasan kamera: …" (≥ ${minReasonWords} kata)`;
+  return gate('T5', 'Ragam kamera', failing, cfg, value, advice);
+}
+
+function gateT6(t, cfg, ignore) {
+  const { maxCandidateSimilarity: maxSim, minDifferentAspects } = cfg.treatment;
+  const sec = body(t, 'sebelumnya');
+  const tab = tableCols(parseTable(sec), ['aspek', 'sebelumnya', 'sekarang', 'beda']);
+  const problems = [];
+  if (!filled(fieldValue(sec, 'pembanding'))) problems.push('isi baris "Pembanding:" dengan episode/video yang dibandingkan');
+  if (tab.missing.length) problems.push(`tabel tanpa kolom ${tab.missing.join(', ')}: pakai aspek | sebelumnya | sekarang | beda`);
+  const aspects = tab.rows.map((r) => norm(tab.cell(r, 'aspek')));
+  const absent = ASPECTS.filter((a) => !aspects.includes(a));
+  const extra = aspects.filter((a) => !ASPECTS.includes(a));
+  if (tab.rows.length !== ASPECTS.length || absent.length || extra.length) {
+    problems.push(`tabel harus tepat enam aspek (${ASPECTS.join(', ')})${absent.length ? `; hilang: ${absent.join(', ')}` : ''}${extra.length ? `; lebih/asing: ${list(extra)}` : ''}`);
+  }
+  let differ = 0;
+  const cosmetic = [];
+  const empty = [];
+  for (const r of tab.rows) {
+    if (!/^ya\b/.test(norm(tab.cell(r, 'beda')))) continue;
+    const before = tab.cell(r, 'sebelumnya');
+    const now = tab.cell(r, 'sekarang');
+    const name = tab.cell(r, 'aspek') || '?';
+    if (!filled(before) || !filled(now)) empty.push(name);
+    else if (textSimilarity(before, now, { ignore }) >= maxSim) cosmetic.push(name);
+    else differ++;
+  }
+  if (cosmetic.length) {
+    problems.push(`beda kosmetik dihitung tidak (teks sebelumnya dan sekarang mirip ≥ ${fixed2(maxSim)}): ${list(cosmetic)}`);
+  }
+  if (empty.length) problems.push(`baris "ya" dengan teks kosong dihitung tidak: ${list(empty)}`);
+  if (differ < minDifferentAspects) {
+    problems.push(`baru ${differ} aspek benar-benar beda (< ${minDifferentAspects}): ubah ${minDifferentAspects - differ} aspek lagi dari episode sebelumnya`);
+  }
+  return gate('T6', 'Bukan yang sebelumnya', problems.length > 0, cfg, `${differ}/${ASPECTS.length} aspek beda`, problems.join('; '));
+}
+
+function gateT7(t, cfg) {
+  let best = 0;
+  for (const line of body(t, 'sidik').split('\n')) {
+    if (!line.includes('·')) continue;
+    best = Math.max(best, line.replace(/^\s*[-*+]\s+/, '').split('·').filter(filled).length);
+  }
+  const advice = 'tulis satu baris sidik jari dengan ≥ 5 bidang dipisah "·" (struktur · pembuka · shot khas · kamera · suara · penutup)';
+  return gate('T7', 'Sidik jari', best < 5, cfg, `${best} bidang`, advice);
+}
+
+function gateT8(t, cfg) {
+  const tab = tableCols(parseTable(body(t, 'cue')), ['bab', 'detik', 'gambar', 'suara', 'jenis']);
+  const problems = [];
+  if (tab.missing.length) problems.push(`tabel cue tanpa kolom ${tab.missing.join(', ')}: pakai bab | detik | gambar | suara | jenis`);
+  if (!tab.rows.length) problems.push('cue map belum punya baris: tulis minimal satu cue per bagian (ambience/foley/musik/hening)');
+  return gate('T8', 'Cue map', problems.length > 0, cfg, `${tab.rows.length} baris cue`, problems.join('; '));
+}
+
+/** Gerbang T0–T8 berurutan; tidak pernah melempar untuk treatment aneh/kosong. */
+export function treatmentGates(t, cfg) {
+  const tr = t && typeof t === 'object' ? t : parseTreatment('');
+  const safe = { ...tr, sections: tr.sections ?? {}, duplicates: tr.duplicates ?? [], text: tr.text ?? '' };
+  const ignore = new Set(tokens(safe.title));
+  return [
+    gateT0(safe, cfg),
+    gateT1(safe, cfg, ignore),
+    gateT2(safe, cfg),
+    gateT3(safe, cfg),
+    gateT4(safe, cfg),
+    gateT5(safe, cfg),
+    gateT6(safe, cfg, ignore),
+    gateT7(safe, cfg),
+    gateT8(safe, cfg),
+  ];
+}

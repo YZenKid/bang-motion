@@ -1,0 +1,211 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseTreatment, parseTable, textSimilarity, treatmentGates, SECTIONS,
+} from '../../scripts/review/treatment.mjs';
+import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
+import {
+  GOOD, CANDIDATE_A, CANDIDATE_B, CANDIDATE_C, withCRLF, withBOM, duplicateHeading,
+  nearCopyCandidates, cosmeticDifferent, twoCameraKinds, twoCameraKindsWithReason,
+  missingSection, placeholderReasons, EMPTY_TEMPLATE, CANONICAL_HEADINGS,
+} from './treatment-fixtures.mjs';
+
+const cfg = loadDefaults();
+const IDS = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'];
+const run = (text) => treatmentGates(parseTreatment(text), cfg);
+const byId = (gates, id) => gates.find((g) => g.id === id);
+const statuses = (gates) => gates.map((g) => `${g.id}:${g.status}`);
+// Kata judul treatment diabaikan seperti di treatmentGates.
+const TITLE = new Set(['treatment', 'teduh', 'lampu', 'tidur', 'pintar']);
+
+test('GOOD → semua T0–T8 PASS', () => {
+  const t = parseTreatment(GOOD);
+  assert.deepEqual(t.chapters, [0, 4.5, 9]);
+  const gates = treatmentGates(t, cfg);
+  assert.deepEqual(gates.map((g) => g.id), IDS);
+  for (const g of gates) {
+    assert.equal(g.status, 'PASS', `${g.id} ${g.value} ${g.advice}`);
+    assert.equal(g.advice, '');
+    assert.equal(typeof g.value, 'string');
+  }
+});
+
+test('treatment CRLF+BOM lulus sama', () => {
+  const clean = statuses(run(GOOD));
+  assert.deepEqual(statuses(run(withCRLF())), clean);
+  assert.deepEqual(statuses(run(withBOM())), clean);
+  assert.deepEqual(statuses(run(withBOM(withCRLF()))), clean);
+  assert.deepEqual(parseTreatment(withBOM(withCRLF())).chapters, [0, 4.5, 9]);
+});
+
+test('spasi ekor di tiap baris dibaca sama', () => {
+  const padded = GOOD.split('\n').map((l) => `${l}   `).join('\n');
+  assert.deepEqual(statuses(run(padded)), statuses(run(GOOD)));
+});
+
+test('judul dengan nomor/huruf besar/spasi berbeda dikenali', () => {
+  const text = GOOD.replace(CANONICAL_HEADINGS.sebelumnya, '##  6) BUKAN yang Sebelumnya ')
+    .replace(CANONICAL_HEADINGS.shot, '## 4)   Daftar SHOT:')
+    .replace(CANONICAL_HEADINGS.sidik, '## Sidik Jari Struktur');
+  const t = parseTreatment(text);
+  assert.ok(t.sections.sebelumnya, 'sebelumnya dikenali');
+  assert.ok(t.sections.shot, 'shot dikenali');
+  assert.ok(t.sections.sidik, 'sidik dikenali');
+  assert.deepEqual(statuses(treatmentGates(t, cfg)), statuses(run(GOOD)));
+});
+
+test('judul ganda gagal T0', () => {
+  const t = parseTreatment(duplicateHeading());
+  assert.deepEqual(t.duplicates, ['benchmark']);
+  const t0 = byId(treatmentGates(t, cfg), 'T0');
+  assert.equal(t0.status, 'FAIL');
+  assert.match(t0.advice, /bagian ganda/);
+  assert.match(t0.advice, /Benchmark/);
+});
+
+for (const name of Object.keys(CANONICAL_HEADINGS)) {
+  test(`bagian hilang gagal T0: ${name}`, () => {
+    const t = parseTreatment(missingSection(name));
+    assert.equal(t.sections[name], undefined);
+    const t0 = byId(treatmentGates(t, cfg), 'T0');
+    assert.equal(t0.status, 'FAIL');
+    assert.ok(t0.advice.includes(SECTIONS[name].label), t0.advice);
+  });
+}
+
+test('Bab hilang atau tak valid → chapters null, T0 FAIL dengan saran Bab', () => {
+  for (const bad of ['Bab: 2, 4.5, 9', 'Bab: 0, 9, 4.5', 'Bab: 0, x, 9', 'Bab:']) {
+    const t = parseTreatment(GOOD.replace('Bab: 0, 4.5, 9', bad));
+    assert.equal(t.chapters, null, bad);
+    const t0 = byId(treatmentGates(t, cfg), 'T0');
+    assert.equal(t0.status, 'FAIL');
+    assert.match(t0.advice, /Bab: 0/);
+  }
+  assert.deepEqual(parseTreatment(GOOD.replace('Bab: 0, 4.5, 9', '**Bab:** 0,4.5,9')).chapters, [0, 4.5, 9]);
+});
+
+test('parseTable: pemisah dilewati, \\| dihormati, sel di-trim', () => {
+  const t = parseTable('teks\n\n| a | b \\| c |  d|\n|:---|---:|---|\n|  1 | x \\| y | 3 |\n| 4 | 5 | 6 |\n\nlain');
+  assert.deepEqual(t.header, ['a', 'b | c', 'd']);
+  assert.deepEqual(t.rows, [['1', 'x | y', '3'], ['4', '5', '6']]);
+  assert.deepEqual(parseTable('tanpa tabel'), { header: [], rows: [] });
+  assert.deepEqual(parseTable(''), { header: [], rows: [] });
+});
+
+test('textSimilarity: identik 1, kosong 0, nearCopy ≥ 0,75, kandidat GOOD < 0,45', () => {
+  assert.equal(textSimilarity(CANDIDATE_A, CANDIDATE_A), 1);
+  assert.equal(textSimilarity('', CANDIDATE_A), 0);
+  assert.equal(textSimilarity('', ''), 0);
+  assert.equal(textSimilarity('dan yang di ke', CANDIDATE_A), 0); // hanya stopword → kosong
+  const n = nearCopyCandidates();
+  const near = [[n.a, n.b], [n.a, n.c], [n.b, n.c]].map(([x, y]) => textSimilarity(x, y, { ignore: TITLE }));
+  for (const s of near) assert.ok(s >= 0.75, `nearCopy ${s}`);
+  const good = [[CANDIDATE_A, CANDIDATE_B], [CANDIDATE_A, CANDIDATE_C], [CANDIDATE_B, CANDIDATE_C]]
+    .map(([x, y]) => textSimilarity(x, y, { ignore: TITLE }));
+  for (const s of good) assert.ok(s < 0.45, `GOOD ${s}`);
+});
+
+test('textSimilarity: akhiran -nya dibuang dan ignore dihormati', () => {
+  assert.equal(textSimilarity('cahayanya merayap pelan', 'cahaya merayap pelan'), 1);
+  assert.equal(textSimilarity('lampu teduh menyala', 'lampu teduh padam', { ignore: new Set(['lampu', 'teduh']) }), 0);
+});
+
+test('kandidat hampir sama gagal T1', () => {
+  const t1 = byId(run(nearCopyCandidates().text), 'T1');
+  assert.equal(t1.status, 'FAIL');
+  assert.match(t1.value, /\d,\d\d/);
+  assert.match(t1.advice, /mirip/);
+});
+
+test('T1: kurang dari tiga kandidat, kandidat pendek, Dipilih tanpa alasan', () => {
+  const two = GOOD.replace(/### Kandidat C[\s\S]*?(?=\nDipilih)/, '');
+  assert.equal(byId(run(two), 'T1').status, 'FAIL');
+  const short = GOOD.replace(CANDIDATE_C, 'Diorama kertas di bulan.');
+  assert.match(byId(run(short), 'T1').advice, /Kandidat C/);
+  const noReason = GOOD.replace(/Dipilih: .*/, 'Dipilih: A — bagus');
+  assert.equal(byId(run(noReason), 'T1').status, 'FAIL');
+  const unknown = GOOD.replace(/Dipilih: A/, 'Dipilih: Z');
+  assert.equal(byId(run(unknown), 'T1').status, 'FAIL');
+  const byName = GOOD.replace(/Dipilih: A/, 'Dipilih: Kandidat A');
+  assert.equal(byId(run(byName), 'T1').status, 'PASS');
+});
+
+test('T2: baris busur kosong gagal', () => {
+  const g = byId(run(GOOD.replace(/Belok: .*/, 'Belok: …')), 'T2');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /Belok/);
+});
+
+test('T3: TIDAK diambil tanpa butir gagal', () => {
+  const g = byId(run(GOOD.replace(/- Montase[^\n]*\n- Teks[^\n]*\n/, '- …\n')), 'T3');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /TIDAK diambil/);
+});
+
+test('alasan placeholder gagal T4', () => {
+  const g = byId(run(placeholderReasons()), 'T4');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /mengapa/);
+});
+
+test('T4: durasi bukan angka dan bab tanpa baris gagal', () => {
+  assert.equal(byId(run(GOOD.replace('| 2,5 | mata', '| pelan | mata')), 'T4').status, 'FAIL');
+  const noBab2 = GOOD.replace('| 2 | sedang |', '| 3 | sedang |');
+  const g = byId(run(noBab2), 'T4');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /bab 2/);
+});
+
+test('dua jenis kamera gagal T5; dengan Alasan kamera lulus', () => {
+  const g = byId(run(twoCameraKinds()), 'T5');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.value, /2 jenis/);
+  assert.equal(byId(run(twoCameraKindsWithReason()), 'T5').status, 'PASS');
+  assert.match(byId(run(GOOD), 'T5').value, /5 jenis/);
+});
+
+test('beda kosmetik dihitung tidak (T6 FAIL, advice "kosmetik")', () => {
+  const g = byId(run(cosmeticDifferent()), 'T6');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /kosmetik/);
+  assert.match(g.value, /2\/6/);
+});
+
+test('T6: tanpa Pembanding atau aspek kurang gagal', () => {
+  assert.equal(byId(run(GOOD.replace(/Pembanding: .*/, 'Pembanding: …')), 'T6').status, 'FAIL');
+  assert.equal(byId(run(GOOD.replace(/\| penutup \|.*\n/, '')), 'T6').status, 'FAIL');
+});
+
+test('T7/T8: sidik jari kurang bidang dan cue map tanpa baris gagal', () => {
+  const g7 = byId(run(GOOD.replace(/struktur: satu ruang.*/, 'struktur · pembuka · orbit')), 'T7');
+  assert.equal(g7.status, 'FAIL');
+  const g8 = byId(run(GOOD.replace(/\| 1 \| 0 \| kamar gelap[^\n]*\n\| 2 \| 4.5[^\n]*\n\| 3 \| 9 \| logo[^\n]*\n/, '')), 'T8');
+  assert.equal(g8.status, 'FAIL');
+});
+
+test('templat kosong tidak crash: 9 gerbang, T0 PASS, sisanya FAIL', () => {
+  const gates = run(EMPTY_TEMPLATE);
+  assert.deepEqual(gates.map((g) => g.id), IDS);
+  assert.equal(gates[0].status, 'PASS', gates[0].advice);
+  for (const g of gates.slice(1)) {
+    assert.equal(g.status, 'FAIL', g.id);
+    assert.ok(g.advice.length > 0, `${g.id} advice`);
+  }
+});
+
+test('masukan aneh tidak crash: kosong, hanya judul, sampah, sangat besar', () => {
+  const huge = `${GOOD}\n${'kata '.repeat(200000)}\n${'| a | b |\n'.repeat(20000)}`;
+  const inputs = ['', '﻿', '##', '## \n## \n###', '#####\n|||\n|---|', '\0\u0001 ¿?', null, undefined, 42, huge,
+    '## Tiga kandidat\n### Kandidat\n### Kandidat\nDipilih:\n## Daftar shot\n| bab |\n|---|\n| |'];
+  for (const input of inputs) {
+    const gates = run(input);
+    assert.deepEqual(gates.map((g) => g.id), IDS);
+    for (const g of gates) assert.ok(['PASS', 'FAIL', 'WARN', 'NA'].includes(g.status));
+  }
+  assert.equal(statuses(run(huge)).filter((s) => !s.endsWith('PASS')).length, 0);
+});
+
+test('severity warn dihormati lewat gate()', () => {
+  const warnCfg = { ...cfg, severity: { ...cfg.severity, T5: 'warn' } };
+  assert.equal(byId(treatmentGates(parseTreatment(twoCameraKinds()), warnCfg), 'T5').status, 'WARN');
+});

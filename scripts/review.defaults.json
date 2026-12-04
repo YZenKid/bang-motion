@@ -20,6 +20,13 @@
   "l3": { "maxShare": 0.6, "minTweens": 5, "window": 300 },
   "chapters": { "minLen": 3, "fallbackWindow": 10 },
   "allowSilenceWarnShare": 0.2,
+  "treatment": {
+    "maxCandidateSimilarity": 0.6,
+    "minCandidateWords": 12,
+    "minReasonWords": 3,
+    "minCameraKinds": 4,
+    "minDifferentAspects": 4
+  },
   "severity": {
     "G0": "fail",
     "G2": "warn",
@@ -32,6 +39,15 @@
     "A4": "fail",
     "A5": "fail",
     "L1": "fail",
-    "L3": "warn"
+    "L3": "warn",
+    "T0": "fail",
+    "T1": "fail",
+    "T2": "fail",
+    "T3": "fail",
+    "T4": "fail",
+    "T5": "fail",
+    "T6": "fail",
+    "T7": "fail",
+    "T8": "fail"
   }
 }
