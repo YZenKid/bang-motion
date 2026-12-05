@@ -595,3 +595,88 @@ test('Isi paket: treatment, seri, brief-pekerja; baris review menyebut gerbang y
   assert.ok(docIds.includes('G7') && docIds.includes('L2'), 'baris review.md tanpa G7/L2');
   assert.ok(skill().includes('references/brief-pekerja.md'), 'baris brief pekerja tidak ada');
 });
+
+// --- suara.md: resep, cue map, penyerahan, terukur vs tidak, earshot (v1.23 Task 5) ---------
+
+const SUARA_HEADINGS = [
+  '## (1) Resep',
+  '## (2) Cue map di `TREATMENT.md`',
+  '## (3) Penyerahan bila suara dibuat user',
+  '## (4) Apa yang diukur vs tidak',
+  '## (5) earshot (opsional, tidak dibundel)',
+];
+const suara = () => readDoc('references/suara.md');
+const suaraTable = () => findTable(section(suara(), SUARA_HEADINGS[3]) ?? '', ['gerbang', 'memeriksa', 'TIDAK memeriksa']);
+
+test('suara.md: lima judul bagian ada berurutan', () => {
+  const lines = suara().split('\n');
+  const idx = SUARA_HEADINGS.map((h) => lines.findIndex((l) => l.trim() === h));
+  idx.forEach((i, k) => assert.ok(i >= 0, `judul "${SUARA_HEADINGS[k]}" tidak ada`));
+  for (let k = 1; k < idx.length; k++) assert.ok(idx[k] > idx[k - 1], `judul "${SUARA_HEADINGS[k]}" tidak berurutan`);
+});
+
+test('suara.md: tabel terukur vs tidak memuat A1–A7, S2, G7, semuanya ada di cfg.severity', () => {
+  const t = suaraTable();
+  assert.ok(t, 'tabel `gerbang | memeriksa | TIDAK memeriksa` tidak ada di bagian (4)');
+  const ids = t.rows.flatMap((r) => gateTokens(r[0]).filter((tok) => /^[A-Z]\d$/.test(tok)));
+  for (const id of ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'S2', 'G7']) assert.ok(ids.includes(id), `tabel tanpa ${id}`);
+  for (const id of ids) assert.ok(Object.hasOwn(cfg.severity, id), `${id} bukan id di cfg.severity`);
+  for (const r of t.rows) assert.ok((r[2] ?? '').length > 0, `baris "${r[0]}": kolom TIDAK memeriksa kosong`);
+});
+
+test('suara.md: selaras suara↔gambar tercatat "tidak diukur", baris terakhir tabel', () => {
+  const t = suaraTable();
+  assert.ok(t, 'tabel tidak ada');
+  const last = t.rows.at(-1).join(' | ');
+  assert.match(last, /selaras aksen suara dengan momen visual/, 'baris terakhir bukan baris selaras');
+  assert.match(last, /tidak diukur siapa pun di skill ini/);
+  assert.match(last, /dinilai telinga/);
+  // Tidak ada gerbang yang mengklaim memeriksa selaras.
+  for (const r of t.rows.slice(0, -1)) assert.doesNotMatch(r[1], /selaras/i, `baris "${r[0]}" mengklaim memeriksa selaras`);
+  // A6/A7 hanya kehadiran; batas lemahnya dinyatakan.
+  const row = (id) => t.rows.find((r) => gateTokens(r[0]).includes(id)).join(' ');
+  assert.match(row('A6'), /jeda/i, 'A6 tidak menyebut bahwa jeda bicara ikut terhitung');
+  assert.match(row('A7'), /musik latar/i, 'A7 tidak menyebut bisa lulus karena musik latar');
+});
+
+test('suara.md: resep menandai angka profil earshot sebagai sampel kecil dengan kredit, bukan ambang', () => {
+  const s = section(suara(), SUARA_HEADINGS[0]) ?? '';
+  assert.match(s, /sampel kecil/);
+  assert.match(s, /earshot/);
+  assert.match(s, /bukan ambang/);
+  for (const k of ['2–5', 'penyebab', 'hening', 'J/L']) assert.ok(s.includes(k), `resep tanpa "${k}"`);
+});
+
+test('suara.md: contoh cue map = tiga bab pertama contoh treatment.md', () => {
+  const head = ['bab', 'detik', 'gambar', 'suara', 'jenis', 'penyebab'];
+  const mine = findTable(section(suara(), SUARA_HEADINGS[1]) ?? '', head);
+  assert.ok(mine, 'contoh cue map tidak ada di bagian (2)');
+  const ex = readDoc('references/treatment.md').split('<!-- contoh:mulai -->')[1].split('<!-- contoh:selesai -->')[0];
+  const theirs = findTable(ex, head);
+  assert.deepEqual(mine.rows, theirs.rows.filter((r) => ['1', '2', '3'].includes(r[0])));
+});
+
+test('suara.md: penyerahan menyertakan naskah VO + cue map dan kalimat jujur', () => {
+  const s = section(suara(), SUARA_HEADINGS[2]) ?? '';
+  assert.match(s, /Naskah VO/);
+  assert.match(s, /cue map/i);
+  assert.match(s, /selaras suara↔gambar tidak diukur peninjau/);
+});
+
+test('suara.md: earshot opsional, butuh izin, tidak pernah gerbang', () => {
+  const s = section(suara(), SUARA_HEADINGS[4]) ?? '';
+  assert.match(s, /opsional/);
+  assert.match(s, /izin/);
+  assert.match(s, /tidak pernah/);
+  for (const k of ['earshot make', 'earshot timeline', 'earshot critique']) assert.ok(s.includes(k), `bagian earshot tanpa "${k}"`);
+});
+
+test('tidak ada gerbang bergantung earshot (scripts/**/*.mjs)', () => {
+  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? walk(p) : e.name.endsWith('.mjs') ? [p] : [];
+  });
+  const files = walk(path.join(ROOT, 'scripts'));
+  assert.ok(files.length >= 5, `berkas scripts terlalu sedikit (${files.length})`);
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /earshot/i, `${path.relative(ROOT, f)} memuat "earshot"`);
+});
