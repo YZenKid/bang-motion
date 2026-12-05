@@ -7,7 +7,7 @@
 **An agent skill that turns your AI coding agent into a motion designer.**<br>
 Openers, promos, product demos, kinetic typography, and explainers — built as a single `index.html` that plays like video, not like slides.
 
-[![Version](https://img.shields.io/badge/version-1.22.0-2f6fd6?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.23.0-2f6fd6?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fa34d?style=flat-square)](LICENSE)
 [![Agent Skills](https://img.shields.io/badge/format-Agent%20Skills-1c2a4a?style=flat-square)](#install)
 [![Works with](https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20CLI%20%C2%B7%20Cursor-7a5af5?style=flat-square)](#install)
@@ -239,7 +239,7 @@ A deliverable never needs `npm install` to be watched.
 
 ## The reviewer
 
-`scripts/review.mjs` (v1.22.0) measures a finished MP4 with ffmpeg and Node only, then hands the rest to your eyes:
+`scripts/review.mjs` (v1.23.0) measures a finished MP4 with ffmpeg and Node only, then hands the rest to your eyes:
 
 ```
 node scripts/review.mjs video.mp4 [--html index.html] [--chapters 0,31,70] [--camera off] [--out review/]
@@ -255,15 +255,25 @@ It writes `REVIEW.md`, `review.json`, and `contact-sheet.jpg`. `REVIEW.md` alway
 | G6 | directed camera motion per chapter (translation + global scale; breathing drift does not count) | fail |
 | G8 | pacing: variation of per-second motion energy | warn |
 | A1–A5 | loudness, true peak, first sound, accidental silent holes, ending fade (no audio track or a fully silent one → not measured, not failed; `--audio required` fails it) | fail |
+| A6 | planned silence: each `hening` row of the cue map must overlap a real dip in the audio (needs `--treatment`). It also counts ordinary speech pauses, so it proves a dip exists, not that it was designed | warn |
+| A7 | promised sound is present: each music/foley/ambience/voice row of the cue map is not mostly silent. It measures the mix, so background music can pass it while the SFX is missing | warn |
 | L1 | `Math.random` / `Date.now` / timers / CSS animation in the page (`--html`) | warn |
 | L3 | tween uniformity: one (duration, ease) pair dominating (`--html`) | warn |
 
-v1.22.0 extends the reviewer in four short ways:
+v1.22.0 extended the reviewer in four short ways:
 
-- **Treatment.** Before building, the agent writes `TREATMENT.md` (three candidates, a chosen one, a camera and cue plan, a "not like the previous one" table); `node scripts/review.mjs --treatment TREATMENT.md` checks it (T0–T8). Proof frames are taken before the final render, and the fix rounds are capped at two review runs.
+- **Treatment.** Before building, the agent writes `TREATMENT.md` (three candidates, a chosen one, a camera and cue plan, a "not like the previous one" table); `node scripts/review.mjs --treatment TREATMENT.md` checks it (T0–T9). Proof frames are taken before the final render, and the fix rounds are capped at two review runs.
 - **Variety.** Each review records a fingerprint of the video in `LEDGER.json` (hash-chained). G7 compares the palette and layout of chapter-start frames with the last episodes: it catches near-duplicate videos, **not** stylistic monotony (that defence is the treatment gate T6 and, in series mode, S1/S2). Severity warn. The 15 calibration "twins" are sibling RustJunior episodes with different content; they trigger only because every chapter-start frame there is the same blank cream paper (a sampling artifact, `references/review.md` (d)). Same-size re-encodes of a 12 s bumper were caught (palette 0.0019, layout 0.0094); a 720p downscale escaped (layout 0.078 > 0.044).
 - **Series.** `SERIES.json` states what stays (identity) and what must change per episode (variable); `episode.brief.json` declares this episode's values (S1), and S2 checks the declared camera/pacing against the video. See `references/seri.md`.
 - **L2.** With `--html`, a headless browser looks for text clipped by the frame edge or smaller than the size floor (severity warn; expect false positives on moving text, see `references/review.md` (e)).
+
+v1.23.0 adds a sound guide and the audio side of the treatment:
+
+- **Cue map.** `TREATMENT.md` carries a full cue map (rows of time, kind, what, and the on-screen cause; plus `Suara:` and `Belok: … @ s`). T8 checks that every chapter has cues and T9 that the sound plan has a deliberate silence before the turn (warn).
+- **Video + `--treatment`.** `node scripts/review.mjs video.mp4 --treatment TREATMENT.md` takes chapters from `Bab:` and planned silences from the cue map (both recorded under "ambang diubah"; an explicit `--chapters` wins) and adds T0–T9, A6 and A7 to the report.
+- **A6 / A7 / S2 (all warn).** A6 and A7 check **presence only, never sound-to-picture sync**: sync is still listed under TIDAK DIUKUR and is judged by ear. A6 counts speech pauses too (a random silence row passed about half the time on narrated episodes), and A7 can pass on background music while the effect itself is missing. S2 gained a measurable `silence-then-drop` check (almost always "matches" on narrated video). Calibration on three real RustJunior episodes moved `a6.minDipLu` from 10 to 8.1 LU (lowest real pause 9.1, highest mid-sentence point 7.1); nothing was listened to.
+- **`references/suara.md`.** A short recipe (music leads, 2–5 effects, every sound has an on-screen cause, silence before the turn), how to write the cue map, how to hand over a VO script plus cue map, and what is and is not measured.
+- **earshot.** The optional ear check is described in `suara.md`, but the earshot trial was **not run** (waiting for user permission). Nothing in `scripts/` mentions or calls it, and it is never a gate.
 
 Thresholds live in `scripts/review.defaults.json` and were calibrated on a real corpus (see `references/review.md`). The CLI records threshold changes made **through its flags** in `REVIEW.md` under "ambang diubah" (including `--chapters`, which decides the G3 share and the per-chapter G6 judgement); a direct edit of `scripts/review.defaults.json` is **not** detected or recorded, so keep that file under git and check `git diff` — the agent is told not to edit it to pass. `--end-hold-max` can only tighten the end hold (the effective maximum is the smaller of 1.4 s and your value).
 
@@ -273,7 +283,7 @@ Known limits, stated plainly:
 - Scene-cut chapters (`scdet`) are coarse on long videos (an 8–11 minute episode got 3–5 chapters for 7 real ones). Pass `--chapters` for long videos; without it the last-chapter share is not judged.
 - G0 still counts near-black backgrounds (about #0a0a14 and darker) as black; a dark design such as #14141e passes.
 - It takes time: seconds to a few minutes for short clips, several minutes for 8–11 minute videos.
-- v1.22.0 added the director layer, variety/series checks and L2 (below); G7 only catches near-duplicate videos (in the calibration, by identical blank chapter-start frames), not stylistic monotony. Not in this release: the sound guide (planned for v1.23.0).
+- G7 only catches near-duplicate videos (in the calibration, by identical blank chapter-start frames), not stylistic monotony. Sound: A1–A7 measure loudness, peak, first sound, holes, the ending, and the **presence** of planned silence and promised sound; sound-to-picture sync and whether a sound is good are not measured, and nothing in the v1.23.0 calibration was listened to.
 
 ## How the rules work
 
@@ -371,7 +381,7 @@ The reviewer borrows ideas, rewritten in our own words and code:
 - motionmaxxing (Tejashmakwana/motionmaxxing, Apache-2.0) — scripted gates before hand-off, an honest report that separates what was measured from what was not, and the habit of listing what to avoid.
 - motion-anything (nexu-io/motion-anything, Apache-2.0) — treating motion timing (duration and easing variety) as something that can be checked, and a director layer that plans before it builds.
 - lemo-opuscar (lemomo-ai/lemo-opuscar, custom license, so **methods and ideas only**, described in our own words — no code or text copied) — a single round of fixes before hand-off, and the idea of a written treatment checked before building.
-- earshot (Leonxlnx/earshot, MIT; optional and **not bundled**) — its measured profile of launch films informed the starting ranges of the sound gates A1–A5 (a small sample). It is idea only, never bundled or run by this skill; any ear check with it needs your explicit permission. A sound guide built on it comes in v1.23.0.
+- earshot (Leonxlnx/earshot, MIT; optional and **not bundled**) — the idea of an ear check beside the measured gates, and its sound-guide framing. Its profile numbers were not used as thresholds: the sound gate thresholds come from our own calibration (`references/review.md` (h)). It is never bundled, run, or called by this skill; the earshot trial was not run (waiting for user permission), and any use needs your explicit permission.
 
 ## Contributing
 

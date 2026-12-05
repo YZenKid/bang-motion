@@ -224,11 +224,11 @@ function withTreatment(text, fn) {
   }
 }
 
-test('--treatment GOOD → exit 0, baris T0–T8 dan saran --chapters, tanpa berkas baru', () => {
+test('--treatment GOOD → exit 0, baris T0–T9 dan saran --chapters, tanpa berkas baru', () => {
   withTreatment(TREATMENT_GOOD, (f, dir) => {
     const r = cli(['--treatment', f], { cwd: dir });
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    for (const id of ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']) assert.match(r.stdout, new RegExp(`^${id}\\s+PASS`, 'm'));
+    for (const id of ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9']) assert.match(r.stdout, new RegExp(`^${id}\\s+PASS`, 'm'));
     assert.match(r.stdout, /Untuk review video: --chapters 0,4\.5,9/);
     assert.deepEqual(fs.readdirSync(dir), ['TREATMENT.md']);
   });

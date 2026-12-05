@@ -326,7 +326,7 @@ test('brief memuat urutan wajib', () => {
   const lower = text.toLowerCase();
   let at = 0;
   for (const kw of ['TREATMENT', '--treatment', 'bukti', 'snap.mjs', 'bangun', 'export', 'review.mjs',
-    '--html', '--chapters', '--series', '--episode', 'satu putaran', 'sekali lagi']) {
+    '--html', '--treatment', '--series', '--episode', 'satu putaran', 'sekali lagi']) {
     const i = lower.indexOf(kw.toLowerCase(), at);
     assert.ok(i >= 0, `"${kw}" tidak muncul sesudah kata kunci sebelumnya di urutan wajib`);
     at = i + kw.length;
@@ -503,7 +503,7 @@ test('setiap --flag di SKILL.md dikenal args.mjs (kecuali node --test)', () => {
   for (const f of used) assert.ok(known.has(f), `SKILL.md: ${f} bukan flag scripts/review.mjs`);
 });
 
-test('perintah review.mjs di SKILL.md terbaca parseArgs; treatment dan video terpisah', () => {
+test('perintah review.mjs di SKILL.md terbaca parseArgs (treatment sendiri atau bersama video sejak v1.23)', () => {
   const cmds = codeSpans(skill()).filter((c) => /review\.mjs\s+\S/.test(c));
   assert.ok(cmds.length >= 3, `perintah review.mjs terlalu sedikit (${cmds.length})`);
   const kinds = { video: 0, treatment: 0, series: 0 };
@@ -511,7 +511,6 @@ test('perintah review.mjs di SKILL.md terbaca parseArgs; treatment dan video ter
     const argv = fillPlaceholders(c.replace(/[[\]]/g, '')).replace(/^.*?review\.mjs\s*/, '').trim().split(/\s+/);
     let o;
     assert.doesNotThrow(() => { o = parseArgs(argv); }, `perintah tidak sah: ${c}`);
-    assert.ok(!(o.video && o.treatment), `perintah menggabungkan video dan --treatment: ${c}`);
     if (o.treatment) kinds.treatment++;
     if (o.video) kinds.video++;
     if (o.series) kinds.series++;
@@ -519,9 +518,9 @@ test('perintah review.mjs di SKILL.md terbaca parseArgs; treatment dan video ter
   assert.ok(kinds.video >= 1 && kinds.treatment >= 1 && kinds.series >= 1, `jenis perintah kurang: ${JSON.stringify(kinds)}`);
 });
 
-test('checklist: treatment T0–T8, G7 jujur, butir [mata] sama dengan tabel detektor Slop', () => {
+test('checklist: treatment T0–T9, G7 jujur, butir [mata] sama dengan tabel detektor Slop', () => {
   const items = checklist();
-  assert.ok(items.some((it) => it.includes('Treatment lulus `--treatment` (T0–T8)')), 'butir treatment tidak ada');
+  assert.ok(items.some((it) => it.includes('Treatment lulus `--treatment` (T0–T9)')), 'butir treatment tidak ada');
   assert.ok(!items.some((it) => /tiga kandidat konsep ditulis/.test(it)), 'butir lama tiga kandidat masih ada');
   const beda = items.filter((it) => it.includes('Berbeda dari opener'));
   assert.equal(beda.length, 1);
@@ -679,4 +678,89 @@ test('tidak ada gerbang bergantung earshot (scripts/**/*.mjs)', () => {
   const files = walk(path.join(ROOT, 'scripts'));
   assert.ok(files.length >= 5, `berkas scripts terlalu sedikit (${files.length})`);
   for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /earshot/i, `${path.relative(ROOT, f)} memuat "earshot"`);
+});
+
+// --- wiring v1.23.0 (Task 7) -----------------------------------------------------------------
+
+const readJson = (rel) => JSON.parse(readDoc(rel));
+
+test('SKILL: langkah 5b menyebut references/suara.md dan review.mjs <video> --treatment', () => {
+  const s = skill();
+  const i = s.indexOf('5b. **Gerbang review');
+  assert.ok(i > 0, 'langkah 5b tidak ada');
+  const step = s.slice(i, s.indexOf('\n6. **Serahkan', i));
+  assert.match(step, /--treatment TREATMENT\.md/);
+  assert.match(step, /review\.mjs hasil\.mp4[^`]*--treatment TREATMENT\.md/, '5b tanpa perintah video + --treatment');
+  assert.match(step, /references\/suara\.md/);
+  assert.doesNotMatch(step, /Berikan `--chapters` dari baris/, 'instruksi --chapters manual lama masih ada');
+  assert.match(skill(), /references\/suara\.md/);
+  const t = findTable(skill(), ['berkas', 'kapan dibaca']);
+  assert.ok(t.rows.some((r) => r[0] === '`references/suara.md`'), 'Isi paket tanpa baris suara.md');
+});
+
+test('SKILL: "Ada suara?"/checklist suara merujuk references/suara.md; A6/A7 jujur', () => {
+  const items = checklist();
+  const suaraItem = items.find((it) => /references\/suara\.md/.test(it));
+  assert.ok(suaraItem, 'checklist tanpa butir suara → references/suara.md');
+  assert.match(suaraItem, /selaras suara↔gambar tidak diukur/);
+  assert.match(skill(), /A1–A7/);
+});
+
+test('explainer.md Penyerahan: naskah VO + cue map + kalimat jujur', () => {
+  const s = section(readDoc('references/explainer.md'), '## Penyerahan') ?? '';
+  assert.match(s, /cue map/i);
+  assert.match(s, /references\/suara\.md/);
+  assert.match(s, /selaras suara↔gambar tidak diukur peninjau/);
+});
+
+test('brief-pekerja memuat perintah review video dengan --treatment (satu baris, sah)', () => {
+  const m = briefDoc().match(/^\d+\. Review: `([^`]*review\.mjs[^`]*)`/m);
+  assert.ok(m, 'langkah Review tidak ada');
+  assert.match(m[1], /--treatment TREATMENT\.md/);
+  const o = parseArgs(m[1].replace(/^.*?review\.mjs\s*/, '').trim().split(/\s+/).map((a) => (a === '<video>.mp4' ? 'v.mp4' : a)));
+  assert.ok(o.video && o.treatment);
+});
+
+test('versi 1.23.0 di README, SKILL, plugin.json, marketplace.json, CHANGELOG', () => {
+  assert.match(readDoc('README.md'), /badge\/version-1\.23\.0-/);
+  assert.match(skill(), /version: "1\.23\.0"/);
+  assert.match(skill(), /\*\*v1\.23\.0 ·/);
+  assert.equal(readJson('.claude-plugin/plugin.json').version, '1.23.0');
+  const mk = readJson('.claude-plugin/marketplace.json');
+  assert.equal(mk.version ?? mk.plugins?.[0]?.version, '1.23.0');
+  assert.match(readDoc('CHANGELOG.md'), /^## 1\.23\.0 — 2026-12-05$/m);
+});
+
+test('label usang T0–T8 / "jalan terpisah" / A1–A5 hilang dari dokumen dan komentar aktif', () => {
+  const files = ['SKILL.md', 'README.md', 'references/treatment.md', 'references/review.md', 'references/brief-pekerja.md',
+    'scripts/review/report.mjs', 'scripts/review/args.mjs', 'scripts/review.mjs', 'tests/review/cli.test.mjs'];
+  for (const f of files) {
+    const t = readDoc(f);
+    assert.doesNotMatch(t, /T0–T8/, `${f} masih menyebut T0–T8`);
+    assert.doesNotMatch(t, /tidak bisa digabung dengan video/, `${f}: klaim lama video + treatment`);
+  }
+  assert.doesNotMatch(readDoc('SKILL.md'), /A1–A5/, 'SKILL.md masih menyebut A1–A5');
+  // README: baris tabel "A1–A5" sah (A6/A7 punya baris sendiri), tetapi tidak boleh mengklaim A1–A5 sebagai seluruh gerbang suara.
+  assert.doesNotMatch(readDoc('README.md'), /starting ranges of the sound gates A1–A5/);
+  assert.doesNotMatch(readDoc('references/review.md').split('## (c)')[0], /A1–A5/, 'review.md bagian (a)/(b) menyebut A1–A5');
+});
+
+test('earshot: README, suara.md, CHANGELOG, spec sepakat (tidak dijalankan, bukan sumber ambang, bukan gerbang)', () => {
+  const readme = readDoc('README.md');
+  assert.doesNotMatch(readme, /informed the starting ranges/);
+  assert.match(readme, /not used as thresholds/);
+  assert.doesNotMatch(readme, /comes in v1\.23\.0/);
+  const cl = section(readDoc('CHANGELOG.md'), '## 1.23.0') ?? '';
+  assert.match(cl, /uji earshot tidak dijalankan \(menunggu izin pengguna\)/);
+  const spec = readDoc('docs/superpowers/specs/2026-12-04-review-gates-and-variety-design.md');
+  assert.match(section(spec, '### 6.5') ?? '', /uji earshot tidak dijalankan \(menunggu izin pengguna\)/);
+  assert.match(spec, /v1\.23\.0 — selesai \(v1\.23\.0\)/);
+  assert.match(suara(), /bukan ambang/);
+});
+
+test('CHANGELOG 1.23.0 jujur: A6 menghitung jeda bicara, A7 hanya kehadiran, A6/A7/S2 warn', () => {
+  const cl = section(readDoc('CHANGELOG.md'), '## 1.23.0') ?? '';
+  for (const re of [/T8/, /T9/, /--treatment/, /A6/, /A7/, /8,1/, /S2/, /silence-then-drop/, /suara\.md/, /jeda/i, /musik latar/, /warn/, /selaras suara↔gambar/, /motion-anything/, /motionmaxxing/, /lemo-opuscar/]) {
+    assert.match(cl, re, `CHANGELOG 1.23.0 tanpa ${re}`);
+  }
 });

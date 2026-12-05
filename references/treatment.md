@@ -5,7 +5,7 @@
 diperiksa mesin dengan `node scripts/review.mjs --treatment TREATMENT.md`; mutu idenya tetap
 dinilai mata (user, orkestrator, atau Anda sendiri saat membaca ulang).
 
-Isi dokumen ini: (1) mengapa treatment dulu, (2) arti tiap bagian dan gerbang T0–T8,
+Isi dokumen ini: (1) mengapa treatment dulu, (2) arti tiap bagian dan gerbang T0–T9,
 (3) templat salin-tempel, (4) contoh terisi yang lulus, (5) aturan pacing, (6) bukti tampilan,
 (7) batas putaran.
 
@@ -58,14 +58,16 @@ node scripts/review.mjs --treatment TREATMENT.md [--json]
 ```
 
 Satu baris per gerbang ke stdout; tidak ada berkas yang ditulis. Bila T0 lulus, baris penutup
-memberi `Untuk review video: --chapters 0,5,11,…` — simpan untuk review video nanti. Kode keluar:
-`0` semua lulus, `1` ada FAIL, `2` berkas tidak terbaca atau argumen salah. Di v1.22 mode ini
-tidak bisa digabung dengan video (exit 2): jalankan pemeriksa treatment dan review video terpisah.
+memberi `Untuk review video: --chapters 0,5,11,…` (untuk ditengok saja). Kode keluar:
+`0` semua lulus, `1` ada FAIL, `2` berkas tidak terbaca atau argumen salah. Sejak v1.23 treatment
+juga boleh digabung dengan video: `node scripts/review.mjs <video>.mp4 --treatment TREATMENT.md`
+mengambil bab dari `Bab:` dan hening dari cue map (dicatat di "ambang diubah"), memuat T0–T9 di
+laporan, dan A6/A7 menilai cue map terhadap suara video (hadir, bukan selaras).
 
 ## (3) Templat
 
 Salin isi blok ini ke `TREATMENT.md`, lalu ganti semua `<…>`. Templat apa adanya sengaja gagal
-di semua gerbang T0–T8 — itu tanda belum diisi, bukan kerusakan. Placeholder `<…>` (juga sesudah
+di semua gerbang T0–T9 — itu tanda belum diisi, bukan kerusakan. Placeholder `<…>` (juga sesudah
 label seperti `struktur: <…>`), `…`, `TBD`, dan `isi` dihitung kosong.
 
 <!-- templat:mulai -->
@@ -144,7 +146,7 @@ Bab: 0, <detik mulai bab 2>, <…>
 ## (4) Contoh terisi
 
 Produk fiktif: **Ketel Arus**, ketel leher angsa untuk seduh manual yang alirannya dijaga tetap
-4 ml per detik. Opener 28 detik, lima bab. Contoh ini lulus T0–T8 dengan ambang bawaan; perhatikan
+4 ml per detik. Opener 28 detik, lima bab. Contoh ini lulus T0–T9 dengan ambang bawaan; perhatikan
 bahwa satu aspek di tabel bagian 6 jujur ditulis `tidak`.
 
 <!-- contoh:mulai -->

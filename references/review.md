@@ -12,7 +12,14 @@ halaman), lalu menyerahkan sisanya ke mata lewat `contact-sheet.jpg`. Dokumen in
 node scripts/review.mjs <video.mp4> [--html index.html] [--chapters 0,31,70]
      [--audio none|optional|required] [--end-hold-max 1.4] [--allow-silence 12.0-13.5[,a-b]]
      [--camera off] [--expect 1920x1080@60] [--out review/] [--json]
+node scripts/review.mjs <video.mp4> --treatment TREATMENT.md [--html index.html]   # video + treatment (v1.23)
+node scripts/review.mjs --treatment TREATMENT.md [--json]                          # treatment saja, tanpa video
 ```
+
+- `--treatment` sendiri (tanpa video) hanya memeriksa bentuk `TREATMENT.md` (T0–T9). Bersama video
+  (sejak v1.23) bab diambil dari baris `Bab:` dan hening dari cue map (keduanya dicatat di "ambang
+  diubah"; `--chapters` eksplisit menang), T0–T9 ikut di laporan, dan A6/A7 menilai cue map terhadap
+  suara video. Cue di luar durasi video diabaikan dan disebut di laporan.
 
 - `--html` menambah gerbang halaman L1/L3 (kode sumber starter/proyek) dan L2 (teks DOM
   terpotong/terlalu kecil, dibuka di browser; `NA` tanpa puppeteer/Chromium, bagian (e)).
@@ -24,7 +31,7 @@ node scripts/review.mjs <video.mp4> [--html index.html] [--chapters 0,31,70]
   sintetis tidak dinilai porsinya (scdet kasar pada video panjang). Bila rundown punya waktu bab,
   berikan.
 - `--audio optional` (default): video bisu, atau trek audio yang senyap total (loudness
-  terintegrasi ≤ −69,9 LUFS atau senyap sepanjang durasi) → A1–A5 `NA` "audio senyap (tanpa
+  terintegrasi ≤ −69,9 LUFS atau senyap sepanjang durasi) → A1–A7 `NA` "audio senyap (tanpa
   suara)", bukan gagal. `required` → A1 gagal dengan saran menambah suara.
 - `--end-hold-max N` hanya bisa **mempersempit**: batas atas efektif = min(1,4; N). Nilai di atas
   1,4 tidak melonggarkan apa pun (tetap dicatat di "ambang diubah").
@@ -59,6 +66,8 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | A3 | suara pertama | ≤ 0,5 dtk | fail |
 | A4 | lubang senyap tak disengaja | ≤ 1,5 dtk | fail |
 | A5 | ekor suara: fade ≤ 2,5 dtk, jatuh ≤ 6 LU (penurunan diukur dari P90 loudness momentary − 2 LU) | lihat kiri | fail |
+| A6 | hening terencana: tiap baris `hening` cue map harus beririsan dengan dip nyata (turun ≥ `a6.minDipLu` **8,1** LU selama ≥ 0,3 dtk waktu audio; toleransi 0,25 dtk). Hanya dengan `--treatment` dan cue map; menghitung jeda bicara VO juga; **tidak** menilai selaras suara↔gambar | lihat kiri; bagian (h) | **warn** (v1.23) |
+| A7 | suara yang dijanjikan hadir: tiap baris musik/foley/ambience/vo cue map tidak lebih dari `a7.maxSilentShare` **0,8** senyap. Mengukur campuran: musik latar yang menyala terus meloloskannya walau efeknya hilang; **bukan** cek selaras | lihat kiri; bagian (h) | **warn** (v1.23) |
 | L1 | `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` di halaman | nol temuan | **fail** (v1.22; warn di v1.21) |
 | L3 | keseragaman timing: porsi tween dengan pasangan (durasi, ease) terbanyak | ≤ 60% | warn |
 | L2 | teks DOM pada sampel tiap 1 dtk (≤ 60): terpotong tepi panggung/wadah `overflow` > 2 px, atau ukuran terlihat < 30 px @1080 (opsional, hanya dengan `--html`) | `l2.edgePx` 2, `l2.minTextFrac` 0,0278 | **warn** (v1.22, bagian (e)) |
@@ -246,7 +255,7 @@ Dengan ambang pertama, ketujuh belas video korpus keluar `1`, sehingga putaran l
   0,1, tetapi 0 dtk hitam pada 0,06/0,04/0,02; hitam murni dan latar navy #0a0a14 tetap tertangkap
   pada 0,05 (diuji dengan klip sintetis), latar #14141e berisi gerak lolos. idempotency turun dari
   3% ke 0% hitam.
-- **Trek audio senyap total → A1–A5 NA** (`--audio required` → A1 FAIL), bukan lima kegagalan ukur.
+- **Trek audio senyap total → A1–A7 NA** (`--audio required` → A1 FAIL), bukan lima kegagalan ukur.
   Tidak ada video korpus yang trek audionya senyap; perubahan ini dari tinjauan akhir, diuji sintetis.
 
 **Ringkasan: 0 dari 17 video korpus keluar `0`, 17 keluar `1` — tetapi kini setiap FAIL yang tersisa

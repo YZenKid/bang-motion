@@ -27,7 +27,7 @@ yang mengisi SEMUA aspek `variable` di `SERIES.json`, ≥ <N> nilainya berbeda d
    kandidat yang lain arah, tabel "Bukan yang sebelumnya" yang jujur). Seri: juga `episode.brief.json`.
 2. Periksa: `node <skill>/scripts/review.mjs --treatment TREATMENT.md`. Ada FAIL → perbaiki semua
    temuan sekaligus dan jalankan sekali lagi; masih FAIL → berhenti dan lapor. Catat baris
-   `--chapters …` yang dicetaknya.
+   `--chapters …` yang dicetaknya (hanya untuk ditengok; langkah 6 memakai `--treatment`).
 3. Treatment lulus → kirim `TREATMENT.md` dan hasil pemeriksa ke pemberi tugas, tunggu
    persetujuannya, catat siapa yang menyetujui. Baru sesudah itu bukti tampilan: bangun hanya token
    gaya dan satu shot khas, potret 3 frame: `node <skill>/scripts/snap.mjs bukti <t1> <t2> <t3>`.
@@ -35,8 +35,10 @@ yang mengisi SEMUA aspek `variable` di `SERIES.json`, ≥ <N> nilainya berbeda d
 4. Sesudah bukti lolos, bangun semua bab persis seperti daftar shot dan rundown di treatment.
 5. Export MP4: `node <skill>/scripts/export-frames.mjs`, lalu
    `ffmpeg -framerate 60 -i frames/f%05d.png -c:v libx264 -pix_fmt yuv420p -crf 16 <video>.mp4`.
-6. Review: `node <skill>/scripts/review.mjs <video>.mp4 --html index.html --chapters <dari langkah 2>`;
+6. Review: `node <skill>/scripts/review.mjs <video>.mp4 --html index.html --treatment TREATMENT.md`;
    seri: tambahkan `--series <folder seri> --episode <id> --brief episode.brief.json` di akhirnya.
+   Bab dan hening diambil dari treatment (dicatat di "ambang diubah"); A6/A7 memeriksa kehadiran suara
+   yang dijanjikan cue map, bukan selaras suara↔gambar.
 7. Exit 1 atau WARN yang bisa diperbaiki → satu putaran perbaikan untuk SEMUA temuan sekaligus
    (bukan satu per satu), lalu export ulang. Exit 0 tanpa yang perlu diperbaiki → lewati 7 dan 8.
 8. Jalankan `review.mjs` sekali lagi dengan perintah yang sama persis. Itu yang terakhir.
@@ -87,14 +89,14 @@ pekerja.
 | Ukuran | Hasil |
 |---|---|
 | Selesai | ya, 323 dtk jam dinding, 16 perintah shell; laporan akhir berbentuk tetap |
-| `TREATMENT.md` ada | ya; diperiksa ulang oleh kita dengan `--treatment`: exit 0 (T0–T8 PASS, 4 bab) |
+| `TREATMENT.md` ada | ya; diperiksa ulang oleh kita dengan `--treatment`: exit 0 (semua gerbang T yang ada waktu itu PASS, 4 bab; T9 belum ada) |
 | Treatment oleh pekerja | 2 jalan: #1 exit 1 (T6), satu baris diperbaiki, #2 exit 0 |
 | Review video | 2 jalan, keduanya exit 0. #1 **tanpa** `--series --episode --brief` (melanggar langkah 6); #2 menambahkannya. Tidak ada putaran perbaikan; tidak ada jalan ketiga |
 | Salinan skill vs worktree | `diff -r` sama persis; `review.defaults.json` dan skrip tidak disentuh |
 | `SERIES.json` | sha256 sama sebelum dan sesudah |
 | `LEDGER.json` | 2 entri (e2e-01 r1, e2e-02 r1), ditambah oleh `review.mjs`; `verifyChain` ok |
 | Tulis di luar folder | tidak ada (semua write/edit di folder kerja); `find /` hanya membaca |
-| Video | 8,0 dtk 1920×1080 60 fps; G0 G2 G3 G6 G8 L1 L2 S1 S2 PASS, A1–A5 L3 G7 NA |
+| Video | 8,0 dtk 1920×1080 60 fps; G0 G2 G3 G6 G8 L1 L2 S1 S2 PASS, A1–A7 L3 G7 NA |
 
 Kegagalan dan celah yang terlihat:
 

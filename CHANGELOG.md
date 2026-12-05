@@ -1,5 +1,54 @@
 # Changelog
 
+## 1.23.0 — 2026-12-05
+
+**Panduan suara, cue map penuh, dan A6/A7** (pada `scripts/review.mjs`)
+
+- **Cue map penuh di treatment (T8/T9).** `TREATMENT.md` memuat cue map (tabel `detik | jenis | apa |
+  penyebab di layar`, ditambah `Suara:` dan `Belok: … @ detik`). T8 (fail) memeriksa tiap bab punya
+  cue dan bentuk barisnya; T9 (warn) memeriksa ada hening yang disengaja sebelum belokan dan 2–5
+  efek untuk film yang dipimpin musik. Treatment v1.22 tanpa cue map tetap terbaca (T9 WARN).
+- **Video + `--treatment`.** `review.mjs <video> --treatment TREATMENT.md` sah (v1.22: exit 2). Bab
+  diambil dari `Bab:` dan hening dari cue map (ditambahkan ke `--allow-silence`); keduanya dicatat di
+  "ambang diubah", `--chapters` eksplisit menang, bab yang melewati durasi dipotong dengan satu
+  PERINGATAN, dan bab treatment yang bergeser > 1 dtk dari potongan scdet diperingatkan. T0–T9 ikut di
+  laporan; cue di luar durasi video diabaikan dan disebut.
+- **A6 (hening terencana) dan A7 (suara yang dijanjikan hadir), severity `warn`.** A6: tiap baris
+  `hening` harus beririsan dengan dip nyata (turun ≥ `a6.minDipLu` selama ≥ 0,3 dtk waktu audio).
+  A7: tiap baris musik/foley/ambience/vo tidak lebih dari 80% senyap. **Keduanya hanya memeriksa
+  kehadiran, bukan selaras suara↔gambar** (tetap TIDAK DIUKUR). A6 menghitung jeda bicara VO juga:
+  penempatan acak lolos ±50% pada episode bernarasi. A7 mengukur campuran, jadi musik latar yang
+  menyala terus bisa meloloskannya walau efeknya hilang.
+- **Hasil kalibrasi jujur** (tiga episode RustJunior ep02/ep04/ep07 dan tiga video pembanding,
+  `references/review.md` (h)): `a6.minDipLu` **10 → 8,1** (positif terendah 9,1 LU, 133 titik; negatif
+  tertinggi 7,1 LU, 41 titik di tengah kalimat; 8,1 titik tengah). `a7.maxSilentShare` 0,8 tetap (tidak
+  ada efek nyata terkubur; maksimum 0,054). Celahnya hanya 2 LU dari satu resep produksi, positifnya
+  jeda bicara, bukan hening yang dirancang, sehingga A6 tetap `warn`. Menurunkan ambang juga
+  melonggarkan A6 sedikit dan memengaruhi S2. Tidak ada yang didengar telinga.
+- **S2 `silence-then-drop`.** S2 kini mengukur bentuk suara yang dideklarasikan: dip ≥ 0,5 dtk lalu
+  naik kembali dalam 2 dtk. `music-led`/`foley-led` tetap "dinilai telinga". Pada video bernarasi
+  deklarasi ini hampir selalu cocok, dan tidak ada positif nyata (tidak ada `bgmdip` di cues RustJunior);
+  diuji hanya sintetis. S2 `warn`.
+- **`references/suara.md`.** Resep (musik memimpin, 2–5 efek, tiap suara punya penyebab di layar,
+  palet bahan tunggal, hening sebelum belokan), cara menulis cue map, penyerahan naskah VO + cue map
+  (`explainer.md` "Penyerahan"), tabel apa yang diukur vs tidak, dan bagian earshot opsional.
+- **earshot: uji earshot tidak dijalankan (menunggu izin pengguna).** Tidak ada hasil earshot yang
+  dicatat. earshot opsional, tidak dibundel, tidak pernah menjadi gerbang, dan tidak ada kode di
+  `scripts/` yang menyebut atau memanggilnya (dijaga uji). Koreksi: profil angkanya **tidak** dipakai
+  sebagai ambang A1–A5; ambang berasal dari kalibrasi korpus sendiri. README, `suara.md`, spec, dan
+  changelog kini sepakat.
+- **Label dan dokumen.** T0–T8 → T0–T9 dan A1–A5 → A1–A7 di SKILL.md, `treatment.md`, `review.md`,
+  README; klaim "jalan terpisah" untuk treatment dan video dihapus; langkah 5b memakai
+  `--treatment TREATMENT.md` menggantikan `--chapters` manual; `brief-pekerja.md` memakai perintah
+  gabungan yang sama.
+- **Kredit.** motion-anything (Apache-2.0) dan motionmaxxing (Apache-2.0): gagasan, ditulis ulang;
+  lemo-opuscar (lisensi khusus): hanya metode dan gagasan dengan kata sendiri, tanpa kode atau teks
+  disalin; earshot (MIT): gagasan pemeriksaan telinga saja, tidak dibundel.
+
+**Batas yang diketahui**
+- Selaras suara↔gambar tidak diukur siapa pun di skill ini; A6/A7 hanya kehadiran. "Belum didengar".
+- A5 ep04/ep10/oltify (2,6–2,8 dtk vs 2,5) masih belum dicek telinga.
+
 ## 1.22.0 — 2026-12-05
 
 **Lapisan sutradara, anti-slop, dan variasi** (pada `scripts/review.mjs` v1.21)

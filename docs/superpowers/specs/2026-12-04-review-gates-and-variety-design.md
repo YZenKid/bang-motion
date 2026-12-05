@@ -136,8 +136,8 @@ video bisu", bukan gagal; `required` → gagal)
 | A4 | lubang senyap tak disengaja (`silencedetect`) | > 1,5 dtk di luar `--allow-silence` |
 | A5 | akhir: 3 dtk terakhir mencapai level tubuh, fade pendek | ekor > 2,5 dtk fade atau jatuh > 6 LU |
 
-Angka A1–A5 berasal dari profil 7 film launch di earshot (ditandai "sampel kecil");
-film cerita dengan hening disengaja memakai `--allow-silence`.
+Angka A1–A5 dikalibrasi pada korpus nyata (`references/review.md`); profil earshot hanya orientasi
+(tidak dipakai sebagai ambang, §6.5); film cerita dengan hening disengaja memakai `--allow-silence`.
 
 **Halaman** (hanya bila `--html`)
 
@@ -265,6 +265,17 @@ Bila user tidak meminta seri, mode seri tidak berlaku; yang berlaku hanya aturan
   dan profil. Memasangnya (Python + ±350 MB, model dengar ±2,2 GB) **butuh izin
   eksplisit user** dan tidak pernah menjadi syarat gerbang.
 
+**Catatan hasil (v1.23.0):**
+- **Status uji earshot:** uji earshot tidak dijalankan (menunggu izin pengguna). Tidak ada hasil earshot
+  yang dicatat di sini atau di mana pun; profil angkanya juga **tidak** dipakai sebagai ambang
+  (koreksi atas kalimat lama di bagian gerbang suara yang menyebut A1–A5 berasal dari profil earshot: angka A1–A5
+  adalah kalibrasi korpus sendiri, `references/review.md`).
+- **A6 (hening terencana) dan A7 (suara yang dijanjikan hadir)** hanya memeriksa **kehadiran**,
+  tidak pernah selaras suara↔gambar (tetap TIDAK DIUKUR). A6 menghitung jeda bicara VO juga
+  (penempatan acak lolos ±50%), A7 bisa lolos dengan musik latar walau efeknya hilang. Severity
+  A6, A7, dan S2 `warn`. Kalibrasi pada tiga episode RustJunior menurunkan `a6.minDipLu` dari 10
+  ke 8,1 LU (positif terendah 9,1; negatif tertinggi 7,1); tidak ada yang didengar.
+
 ### 6.6 Templat brief pekerja (`references/brief-pekerja.md`, v1.22.0)
 
 Satu halaman untuk ditempel orkestrator ke pekerja model kecil: (1) tujuan;
@@ -315,8 +326,10 @@ TREATMENT → bukti tampilan → bangun → `review.mjs` → **satu** putaran pe
    tampilan, satu putaran perbaikan, bagian slop di `anti-ppt.md`, `avoid_when` di
    `techniques.md`, G7, `LEDGER.json`, `SERIES.json`, `seri.md`, `brief-pekerja.md`,
    uji pekerja kecil.
-3. **v1.23.0 — panduan suara:** `suara.md`, cue map di treatment, catatan earshot
-   opsional.
+3. **v1.23.0 — selesai (v1.23.0) — panduan suara:** `suara.md`, cue map di treatment (T8/T9),
+   video + `--treatment` (bab dan hening dari treatment), A6/A7 (warn, kehadiran saja), S2
+   `silence-then-drop`, catatan earshot opsional (uji earshot tidak dijalankan, menunggu izin
+   pengguna).
 
 Tiap rilis lewat siklus rencana → implementasi sendiri.
 
