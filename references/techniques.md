@@ -37,20 +37,22 @@ tertangkap lewat pemeriksaan mata, bukan lewat vonis otomatis.
 - **Entrance digilir.** Paling banyak 3 elemen masuk bersamaan; sisanya menyusul bergiliran
   dengan jeda, bukan semuanya pada ketukan yang sama.
 - **Tidak ada dua loop yang bersaing.** Satu gerak berulang yang boleh menarik perhatian
-  (mis. denyut ikon ATAU melayangnya partikel dekat teks), bukan keduanya. Loop latar yang
-  sangat pelan (§7c) tidak dihitung selama kontras kantong teks (§1b) terjaga.
+  (mis. denyut ikon ATAU melayangnya partikel dekat teks), bukan keduanya. Dari menu §7c,
+  baris #1–#10 (siklus lambat 4 dtk atau lebih, atau hanya sekali per segmen) tidak dihitung
+  sebagai pesaing selama kontras kantong teks (§1b) terjaga; baris #11 (aliran horizontal)
+  dan #12 (medan warna snap 0,15–0,3 dtk) DIHITUNG sebagai loop yang menarik perhatian.
 - **Satu shot khas.** Efek yang paling mahal (lihat tabel) dipakai di SATU shot yang
   memang dijadikan ciri video, bukan disebar rata di setiap adegan.
 
 **Teknik mahal** — batas per video (patokan, bukan hukum):
 
-| Teknik | Batas per video | Alasan |
+| Teknik | Batas | Alasan |
 |---|---|---|
-| Push-through (§3) | ≤ 1 | lompatan skala hanya masuk akal di satu cut yang dimotivasi |
-| Light leak (§5) | ≤ 2, di titik cut | cahaya di depan lensa; lebih sering terasa filter murahan |
-| Motion blur berarah penuh (§2) pada semua elemen | ≤ 3 elemen terfilter sekaligus; selebihnya tanpa filter | tiap filter SVG dirasterisasi ulang per frame |
-| Bloom (§7) | satu rig, kekuatan penuh hanya di adegan hero | bloom yang menyala terus menaikkan luminance latar dan memakan kontras teks |
-| Grainy gradient layar penuh (§7d) | ≤ 1 permukaan latar | tekstur butir di seluruh layar menyaingi teks di setiap adegan |
+| Push-through (§3) | ≤ 1 per video | lompatan skala hanya masuk akal di satu cut yang dimotivasi |
+| Light leak (§5) | ≤ 2 per video, di titik cut | bola cahaya lembut di depan lensa; menutup 40–60 % frame hanya di titik cut (§4c), bukan 100 % dan bukan sapuan garis |
+| Motion blur berarah (§2) | ≤ 3 elemen berfilter pada saat yang sama (per momen, bukan per video); selebihnya tanpa filter | tiap filter SVG dirasterisasi ulang per frame |
+| Bloom (§7) | per video: satu rig, kekuatan penuh hanya di adegan hero | bloom yang menyala terus menaikkan luminance latar dan memakan kontras teks |
+| Grainy gradient layar penuh (§7d) | ≤ 1 permukaan latar per video | tekstur butir di seluruh layar menyaingi teks di setiap adegan |
 
 Bila ragu antara menambah efek atau membiarkan adegan tenang, pilih tenang: adegan tenang
 membuat adegan yang berefek terasa disengaja.
@@ -60,7 +62,7 @@ membuat adegan yang berefek terasa disengaja.
 ## 1. Tipografi hidup — resep yang berhasil vs yang gagal
 
 **Pakai bila:** kalimat judul, klaim, atau frase pendek perlu masuk dengan penekanan dan ritme, dan ukuran serta arah masuknya bisa digilir antar adegan.
-**Jangan bila:** teks hanya label kecil, daftar, atau paragraf yang harus dibaca penuh, atau ada tiga entrance lain di adegan yang sama (split per huruf pada semuanya menjadi seragam).
+**Jangan bila:** setiap kalimat dipaksa masuk dengan resep yang sama (huruf KAPITAL, bobot 800, inUp di tengah, tanpa penekanan), sehingga dua adegan berturut-turut identik dalam ukuran, arah, dan posisi; atau sorotan kata dipasang di setiap kalimat sampai tidak ada kata yang benar-benar ditekankan.
 
 Dua pola yang sering muncul. Opener A terasa kaku: setiap
 judulnya KAPITAL SEMUA, satu font lebar bobot 800, selalu di tengah, masuk
