@@ -16,9 +16,12 @@ test('severity default: G2, G7, G8, A6, A7, L2, L3, S2, T9 = warn; gerbang lain 
   }
 });
 
-// A6/A7 (v1.23 Task 2): tebakan awal, dikalibrasi Task 4; warn sampai terbukti memisahkan.
-test('a6/a7 default: tebakan awal hening dan kehadiran suara, severity warn', () => {
-  assert.deepEqual(cfg.a6, { minDipLu: 10, minDipSec: 0.3, tolSec: 0.25, windowSec: 0.4 });
+// A6/A7 (v1.23 Task 4): dikalibrasi pada RustJunior ep02/ep04/ep07 (references/review.md bagian h).
+// minDipLu 8,1 = titik tengah celah: jeda VO ≥ 0,6 dtk turun ≥ 9,1 LU, titik tengah kalimat turun ≤ 7,1 LU.
+// minDipSec, tolSec, windowSec, maxSilentShare tetap (tidak ada bukti untuk mengubahnya). Severity tetap warn:
+// jeda bicara biasa ikut terhitung dan baris hening acak di narasi lulus ±50 %.
+test('a6/a7 default: terkalibrasi RustJunior (minDipLu 8,1), severity warn', () => {
+  assert.deepEqual(cfg.a6, { minDipLu: 8.1, minDipSec: 0.3, tolSec: 0.25, windowSec: 0.4 });
   assert.deepEqual(cfg.a7, { maxSilentShare: 0.8 });
   assert.equal(cfg.severity.A6, 'warn');
   assert.equal(cfg.severity.A7, 'warn');

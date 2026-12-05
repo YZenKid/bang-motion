@@ -790,3 +790,151 @@ gabungan 7–11 (25% vs ambang 11,3%).
   1,00, panggung 0,88 → 1,00 (GSAP lokal 3.15 menggantikan CDN 3.12.5).
 - **Uji pekerja = satu kali jalan satu model** (bukti kepatuhan, bukan bukti mutu atau
   keandalan).
+
+## (h) Kalibrasi suara v1.23 (Task 4)
+
+Brief Task 4 menyebut bagian ini "(f) Kalibrasi suara v1.23"; huruf (f) dan (g) sudah dipakai di
+dokumen ini, jadi kalibrasi suara memakai (h).
+
+**Data positif nyata**: tiga episode RustJunior (`content-claude/RustJunior/ep02`, `ep04`,
+`ep07`, hanya dibaca). Skrip ukur ada di scratchpad dan tidak masuk repo. Skrip itu memanggil
+`parseEbur` dan `findDips` dari `scripts/review/gates-audio.mjs` atas keluaran ebur128 tiap
+`out/final.mp4`, dengan aturan A6 yang sama: dip harus beririsan dengan jendela ± `tolSec`.
+Untuk A7 skrip memakai silencedetect −50 dB/0,05 dtk, sama seperti `silences()`. Tidak ada
+jalan ffmpeg baru di repo.
+
+### Aturan waktu produksi (diperiksa sebelum dipercaya)
+
+- **Waktu absolut kata VO** = `plan.json` start bab + `config.leadIn` (0,4) + detik dalam bab.
+  Ini sama dengan rumus `tools/build.mjs`, yang meletakkan `<audio vo-chN>` di start + 0,4. Durasi
+  `final.mp4` cocok dengan `plan.total`: 486,2/486,15, 644,0/643,98 dan 636,6/636,59 dtk. Durasi
+  semua `assets/vo/chN.mp3` cocok dengan `timing.json` `dur` (selisih 0 dari 22 bab).
+- **`timing.json` tidak punya celah antar-kata.** Di 986 + 1338 + 1319 pasangan kata, jarak
+  antar-kata selalu 0. `tools/timing.mjs` mencari jeda VO dengan silencedetect (−32 dB, ≥ 0,16 dtk)
+  lalu membagi waktu bicara ke kata menurut jumlah huruf, sehingga jeda **tertelan di dalam
+  rentang satu kata**.
+- **Akibatnya, positif A6 diambil dari sumber `timing.json` itu sendiri.** Skrip menjalankan
+  silencedetect dengan aturan yang sama pada `assets/vo/chN.mp3`. Jeda ≥ 0,6 dtk menjadi
+  positif. Tiap jeda diperiksa: ia harus jatuh di dalam satu kata `timing.json` yang kelebihan
+  panjangnya (panjang kata − huruf × laju median) ≈ panjang jeda. Ini cocok untuk 35/35, 56/56
+  dan 40/42 jeda.
+- **Contoh pengecekan.** Di ep02 ch0, jeda VO jatuh di 10,50–11,13 dtk dalam berkas VO, yaitu
+  10,90–11,53 dtk di video. Di `timing.json` jeda itu ada di dalam kata "buktinya" (10,19–11,46,
+  kelebihan 0,63 dtk). Pada kurva M `final.mp4`, M turun 13,8 LU di bawah I dengan rentang rendah
+  0,7 dtk waktu audio.
+- **Jeda VO bukan hening musik.** `tools/audio.mjs` men-duck musik ke 0,42 selama bicara dan
+  melepasnya di jeda ≥ 0,35 dtk. Jadi di jeda VO musik latar justru naik; yang turun hanya
+  suara narator.
+
+**Negatif A6**: titik di tengah kalimat. Jendela 0,6 dtk diambil di tengah lima kata
+berturut-turut yang tidak berisi jeda (|kelebihan| < 0,08 dtk). Jendela itu berjarak ≥ 1,5 dtk
+dari jeda VO mana pun (≥ 0,16 dtk) dan dari awal/akhir VO bab. Kelompok ketiga adalah jeda bicara
+pendek (0,16–0,6 dtk). Kelompok ini dicatat terpisah: bukan hening terencana, tetapi juga bukan
+tengah kalimat.
+
+### Tabel (berkas × positif/negatif × nilai × status)
+
+"Turun" adalah I − M terendah di jendela ± tolSec, dalam LU. "Terdeteksi" berarti A6 menemukan
+dip di jendela itu.
+
+| Berkas | Kelompok | n | Turun min–median–maks (LU) | Terdeteksi @10 (awal) | Terdeteksi @8,1 (akhir) |
+|---|---|---|---|---|---|
+| ep02 final.mp4 (I −14,3) | positif: jeda VO ≥ 0,6 dtk | 35 | 10,4 – 12,5 – 14,5 | 35/35 | 35/35 |
+| ep02 | negatif: tengah kalimat | 13 | 1,0 – 2,9 – 6,8 | 0/13 | 0/13 |
+| ep02 | jeda bicara 0,16–0,6 dtk | 141 | 1,8 – 10,3 – 13,4 | 81/141 | 99/141 |
+| ep04 final.mp4 (I −14,4) | positif | 56 | **9,1** – 12,5 – 14,6 | **52/56** | 56/56 |
+| ep04 | negatif | 10 | 1,7 – 3,9 – 5,5 | 0/10 | 0/10 |
+| ep04 | jeda bicara | 181 | 2,6 – 10,6 – 15,0 | 105/181 | 135/181 |
+| ep07 final.mp4 (I −14,2) | positif | 42 | 10,7 – 27,5 – 43,0 | 42/42 | 42/42 |
+| ep07 | negatif | 18 | 1,2 – 3,7 – **7,1** | 0/18 | 0/18 |
+| ep07 | jeda bicara | 193 | 1,8 – 15,9 – 43,5 | 149/193 | 162/193 |
+| **Gabungan** | positif / negatif | 133 / 41 | positif ≥ 9,1; negatif ≤ 7,1 | 129/133 · 0/41 | 133/133 · 0/41 |
+
+Di ep04 empat positif gagal pada ambang 10 dengan turun 9,1–9,9 LU: 158,8 / 250,2 / 455,9 /
+491,2 dtk.
+
+Dip per menit dan peluang lolos baris hening acak (0,6 dtk, setiap 1,7 dtk sepanjang berkas):
+
+| Berkas | Dip/menit @10 → @8,1 | Hening acak lolos @10 → @8,1 |
+|---|---|---|
+| ep02 | 15,1 → 17,6 | 40 % → 50 % |
+| ep04 | 15,6 → 18,5 | 42 % → 54 % |
+| ep07 | 18,9 → 20,1 | 51 % → 56 % |
+| oltify-motion-ad-delivery (30 dtk, I −7,8) — negatif tambahan | 2 dip (3,4–25,7 dtk 34,1 LU; 27,7–30,0 dtk 45,5 LU) | 93 % → 93 % |
+| remotion idempotency-v2 (50 dtk, I −24,6) — negatif tambahan | 2 → 7 dip (di @10: 4,2–4,6 dtk 10,5 LU dan ekor 48,9–50,3) | 4 % → 19 % |
+| remotion optiva-revamp (36 dtk, I −25,2) — negatif tambahan | 1 dip (ekor 35,4–36,0, 10,8 LU) | 0 % → 0 % |
+
+Ketiga video tambahan tidak punya hening terencana yang diketahui. Hasilnya dicatat apa adanya.
+Di oltify, I didominasi bagian akhir yang keras, sehingga hampir seluruh video berada > 10 LU di
+bawah I dan dihitung sebagai satu dip panjang.
+
+**A7.** Positifnya adalah cue efek nyata dari `cues.json`: 27 + 28 + 24 = 79 cue swipe, pop,
+stamp, whoosh dan draw. Jendela tiap efek memakai panjang dari resep `tools/audio.mjs`.
+
+| Berkas | Cue efek | Pangsa senyap maks di jendela efek | Pangsa senyap maks di 1 dtk sesudah cue | Rentang senyap ≥ 0,3 dtk di mix |
+|---|---|---|---|---|
+| ep02 | 27 | 0 | 0 | 0 |
+| ep04 | 28 | 0 | 0 | 0 (hanya 0,07 dtk di ujung) |
+| ep07 | 24 | 0,054 (3 whoosh di batas bab) | 0,29 | 14 (batas bab, 0,3–1,3 dtk) |
+
+**S2 `silence-then-drop`.** Tidak ada positif nyata di data ini. Tidak satu pun `cues.json`
+RustJunior ep01–ep10 memuat `bgmdip`, satu-satunya resep "hening lalu masuk" di `tools/audio.mjs`.
+Sebaliknya, setiap episode bernarasi punya ratusan dip ≥ 0,5 dtk yang pulih ke ≥ I − 3 LU dalam
+2 dtk: 118 di ep02, 169 di ep04, 174 di ep07 (@8,1). Itu adalah jeda bicara.
+
+### Keputusan per ambang
+
+- **`a6.minDipLu` 10 → 8,1 (diubah).** Di sampel ini positif dan negatif terpisah: positif
+  terendah 9,1 LU, negatif tertinggi 7,1 LU. Nilai baru adalah titik tengah celah,
+  (7,1 + 9,1) / 2 = 8,1. Dengan 10, empat jeda VO nyata di ep04 tidak terdeteksi. Harganya:
+  lebih banyak jeda bicara pendek ikut terhitung (65 % → 77 % dari 515), dan baris hening acak di
+  narasi lebih sering lolos (±44 % → ±53 %). `s2` memakai `findDips` yang sama, jadi S2 ikut
+  memakai 8,1.
+- **`a6.minDipSec` 0,3 (tetap).** Data tidak bisa membedakannya. Dengan `windowSec` 0,4, satu
+  frame rendah sudah dihitung 0,4 dtk waktu audio, jadi minDipSec ≤ 0,4 tidak menyaring apa pun.
+  Tidak ada negatif yang punya frame di bawah ambang, sehingga panjang tidak pernah menjadi
+  pembeda.
+- **`a6.tolSec` 0,25 dan `a6.windowSec` 0,4 (tetap).** windowSec adalah sifat ebur128, bukan
+  ambang. Untuk tolSec tidak ada bukti yang mendukung perubahan: negatif tetap 0/41 dengan 0,25.
+- **Severity A6 tetap `warn`.** Celahnya hanya 2 LU, dari 133 + 41 titik dan satu resep produksi
+  (musik yang sama, ducking yang sama). Positifnya pun adalah jeda VO, bukan hening yang
+  dirancang. Yang lebih penting: A6 menghitung **turun ≥ 8,1 LU selama ≥ 0,3 dtk waktu audio**,
+  dan jeda bicara biasa memenuhi itu. Di narasi, dip muncul ±18 kali per menit, sehingga ±50 %
+  baris hening yang diletakkan acak tetap lolos. A6 menangkap baris hening yang jatuh di tengah
+  kalimat (0/41 lolos), tetapi **tidak** bisa membuktikan bahwa hening itu dirancang.
+- **`a7.maxSilentShare` 0,8 (tetap).** Tidak ada efek nyata yang tertimbun senyap. Pangsa senyap
+  maksimum di jendela efek adalah 0,054. Rentang senyap nyata (ep07, batas bab) bernilai 1,0
+  bila diberi cue. Celahnya 0,054–1,0, dan 0,8 ada di dalamnya; titik tengah (±0,53) memberi
+  vonis yang sama untuk semua titik di sampel ini. Brief meminta 0,8 tetap kecuali ada efek yang
+  tertimbun, jadi nilai tidak diubah. Severity A7 tetap `warn`, karena A7 mengukur senyap pada
+  **mix**. Musik latar RustJunior terus berbunyi, sehingga A7 lolos juga bila efeknya sendiri
+  tidak ada. A7 hanya cek kehadiran suara di rentang itu.
+- **`s2.dropMinSec` 0,5, `dropRiseSec` 2,0, `dropRecoverLu` 3 (tetap).** Tidak ada positif nyata,
+  jadi aturan `silence-then-drop` **hanya teruji sintetis** (`tests/review/series.test.mjs`). Di
+  video bernarasi, deklarasi ini praktis selalu "cocok" karena jeda bicara memenuhi syaratnya.
+
+### Jalan gabungan nyata (ep02)
+
+Treatment minimal `docs/superpowers/proof/v1.23/ep02-cuemap.md` berisi cue map ch0 dari
+`cues.json` dan tiga jeda VO ≥ 0,6 dtk. Perintahnya: `node scripts/review.mjs
+…/ep02/video/out/final.mp4 --treatment ep02-cuemap.md --chapters
+0,82.44,163.8,246.23,330.98,408.34`. Laporannya disimpan di `proof/v1.23/REVIEW-ep02.md`.
+Hasilnya:
+
+- A6 PASS "hening terencana ada 3/3".
+- A7 PASS "5/5 (hadir, bukan selaras)".
+- T0 PASS. T4–T8 FAIL karena treatment sengaja minimal dan hanya bab 1 yang diberi cue.
+- Exit 1. Lama jalan 2 menit 1 dtk.
+
+Hasil ini **belum didengar**. Agen tidak bisa mendengar, jadi kecocokan vonis dengan telinga
+belum diperiksa.
+
+### Batas yang jujur
+
+- **Sampel kecil.** Tiga episode dari satu kanal dan satu resep audio. 133 positif dan 41 negatif.
+- **Positif A6 adalah jeda bicara, bukan hening yang dirancang.** Karena itu A6 juga menghitung
+  jeda bicara sebagai hening terencana.
+- **A6 dan A7 hanya cek kehadiran.** A6 memeriksa turun loudness dan A7 memeriksa tidak senyap.
+  Keduanya tidak mengukur selaras suara↔gambar, dan laporan tetap mencantumkannya di TIDAK DIUKUR.
+- **Kalibrasi ulang.** Bila ada video dengan hening desain sungguhan (mis. `bgmdip` atau musik
+  berhenti), ulangi pengukuran ini dengan hening itu sebagai positif sebelum mengubah severity.

@@ -279,7 +279,7 @@ test('A6: cue hening 7–8 pada klip tanpa lubang → gagal, saran menyebut 7,0'
   assert.equal(by.A6.status, 'FAIL');
   assert.match(by.A6.value, /0\/1/);
   assert.match(by.A6.advice, /7,0/);
-  assert.match(by.A6.advice, /≥ 10 LU/);
+  assert.match(by.A6.advice, /≥ 8,1 LU/);
   assert.match(by.A6.advice, /hapus baris hening/);
 });
 
