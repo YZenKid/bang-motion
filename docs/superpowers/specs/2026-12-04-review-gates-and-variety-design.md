@@ -311,7 +311,7 @@ TREATMENT → bukti tampilan → bangun → `review.mjs` → **satu** putaran pe
 
 1. **v1.21.0 — peninjau:** G0, G2, G3, G6, G8, A1–A5, L1, L3, contact
    sheet, `REVIEW.md`, uji sintetis, kalibrasi, wiring SKILL.md.
-2. **v1.22.0 — sutradara + anti-slop + variasi:** `TREATMENT.md` + pemeriksa, bukti
+2. **v1.22.0 — selesai (v1.22.0) — sutradara + anti-slop + variasi:** `TREATMENT.md` + pemeriksa, bukti
    tampilan, satu putaran perbaikan, bagian slop di `anti-ppt.md`, `avoid_when` di
    `techniques.md`, G7, `LEDGER.json`, `SERIES.json`, `seri.md`, `brief-pekerja.md`,
    uji pekerja kecil.
@@ -340,3 +340,35 @@ Tiap rilis lewat siklus rencana → implementasi sendiri.
   teks untuk pemeriksa treatment.
 - Daftar slop final setelah audit korpus.
 - Apakah L2 (DOM) masuk v1.21.0 atau digeser. **L2 digeser ke v1.22.0.**
+
+### Keputusan yang diambil saat membangun v1.22.0
+
+Sudah diputuskan dan dikunci di kode, `review.defaults.json`, dan uji; angka kalibrasi di
+`references/review.md` bagian (d) dan (e).
+
+- **Kemiripan teks treatment = koefisien overlap kata isi, ambang 0,6** (`treatment.maxCandidateSimilarity`).
+  Alasan: murah, deterministik, tanpa model, dan menangkap "ganti kata bendanya saja" yang
+  dimaksud T1/T6.
+- **`LEDGER.json` berformat `bang-motion-ledger/1`, rantai hash dengan kanonisasi `canonicalJson`**
+  (kunci objek diurut rekursif, hash = sha256 UTF-8). Alasan: hash harus sama di mesin mana pun
+  agar penghapusan atau penyuntingan riwayat terdeteksi.
+- **`episode.brief.json`: `{"episode", "declared": {<aspek variable>: nilai}}`**, semua aspek
+  `variable` dari `SERIES.json` wajib diisi. Alasan: menutup jalan pintas menurunkan syarat S1 dengan
+  mendeklarasikan lebih sedikit.
+- **G7 punya enam dimensi (shots, energy, camera, palette, layout, loudness) yang dipetakan ke aspek
+  `SERIES.json` (`transition-set`, `pacing-curve`, `camera-signature`, `palette`, `grid`,
+  `sound-shape`); dimensi yang aspeknya `identity` tidak dibandingkan.** Hasil kalibrasi jujur:
+  hanya palette (0,014) dan layout (0,044) yang aktif; keempat lainnya dimatikan karena tidak
+  memisahkan kelompok pada korpus. Severity **`warn`**. G7 menangkap video kembar/hampir kembar,
+  **bukan** monoton gaya; pertahanan monoton adalah T6 + S1/S2. Mode seri dengan palette+grid
+  sebagai identitas membuat G7 `NA`.
+- **L2 memakai `minTextFrac` 0,0278 (bukan 0,04 H) dan severity `warn`.** Alasan: 0,0278 × tinggi
+  adalah lantai 30 px SKILL pada 1080p; pada kalibrasi ketujuh starter 26 dari 30 temuan unik adalah
+  salah-positif bersebab jelas (teks transit, angka dekor, placeholder), jadi tidak layak `fail`.
+- **G6 aturan dua bab:** bab diam menggagalkan hanya bila ≥ 50% bab **dan** ≥ min(2, n) bab;
+  ekor end hold dikeluarkan dari G6. Alasan: end hold 1 dtk yang diminta G3 tidak boleh terbaca
+  sebagai bab diam yang menggagalkan G6 (cacat v1.21).
+
+Belum dikerjakan di v1.22.0 (ditulis supaya tidak terbaca sebagai selesai): earshot **tidak**
+dijalankan (menunggu izin eksplisit user, rencana v1.23); lompatan frame 0 pada
+`starter-opener.html` ditemukan dan belum diperbaiki; T6 meloloskan sel "tidak tersedia".

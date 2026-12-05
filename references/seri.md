@@ -143,7 +143,7 @@ node <skill>/scripts/review.mjs --treatment TREATMENT.md
 bervariasi bertumpuk (`references/review.md` bagian (d)). Keduanya diambil dari frame **awal bab**,
 jadi yang tertangkap adalah video kembar/hampir kembar ("bab dibuka dengan frame yang sama"),
 **bukan** monoton gaya (gerak masuk sama, kamera napas, resep pembuka sama). Di mode seri dengan
-`palette` dan `grid` sebagai identitas — seperti contoh di atas — G7 selalu `NA` ("semua dimensi
+`palette` dan `grid` sebagai identitas — seperti contoh di atas; juga bila hanya salah satunya yang identitas, karena dua dimensi G7 yang tersisa tidak cukup untuk memicu — G7 selalu `NA` ("semua dimensi
 dimatikan"), **bahkan untuk dua video yang identik byte demi byte**.
 
 Pertahanan terhadap monoton adalah: T6 di treatment (tabel "bukan yang sebelumnya"), S1

@@ -756,3 +756,24 @@ menyatu dengan stroke putih berlian (L2 tidak menilai warna latar), tepi keras w
 dan glow dunia yang menghapus navy pada skala dekat (bukti 3b). Juga tidak diukur: font display
 (Syne diblokir offline), mutu ide, dan G7 (episode pertama). Margin G6 paling tipis ada di bab
 gabungan 7–11 (25% vs ambang 11,3%).
+
+## (g) Batas yang diketahui (v1.22.0)
+
+- **A5 dekat ambang, belum dicek telinga.** A5 gagal di ep04 (2,8 dtk), ep10 (2,7 dtk) dan
+  oltify-motion-ad (2,6 dtk) terhadap batas 2,5 dtk. Selisihnya tipis dan kemungkinan fade musik
+  penutup sungguhan; agen tidak bisa mendengar, jadi ketiganya **belum** diperiksa telinga. Jalur
+  pengecekan: uji earshot opsional di rencana v1.23 (hanya dengan izin eksplisit user; earshot
+  perlu Python dan unduhan model besar), atau telinga user sendiri. Sampai itu terjadi, ambang 2,5
+  dtk tetap tebakan terinformasi, bukan fakta.
+- **G7 mengukur kembar/hampir kembar, bukan monoton gaya.** Hanya dimensi palette dan layout yang
+  aktif, keduanya dari frame awal bab, dan severity `warn` (bagian (d)). Pertahanan terhadap
+  monoton gaya ada di gerbang treatment T6 dan di S1/S2, bukan di G7.
+- **T6 meloloskan sel "tidak tersedia".** Pemeriksa treatment menganggap sel "sebelumnya" yang
+  berisi "tidak tersedia" sebagai terisi, sehingga pekerja yang tidak punya bahan episode
+  sebelumnya bisa menandai "beda: ya" tanpa tahu nilai lamanya (terlihat di uji pekerja, Task 19).
+  Kelemahan gerbang yang diketahui; tindak lanjut.
+- **Starter: frame 0 melompat.** `assets/starter-opener.html` menulis keadaan awal lewat `tl.set`
+  di 0 yang tidak berlaku pada timeline yang dijeda (kamera 16 → 13,2 dan bintang 0 → 0,85 di frame
+  1). Ditemukan di bukti e2e, **belum diperbaiki di v1.22.0**; tindak lanjut.
+- **Uji pekerja = satu kali jalan satu model** (bukti kepatuhan, bukan bukti mutu atau
+  keandalan).

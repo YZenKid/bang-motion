@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.22.0 — 2026-12-05
+
+**Lapisan sutradara, anti-slop, dan variasi** (pada `scripts/review.mjs` v1.21)
+
+- **Treatment + pemeriksa.** `TREATMENT.md` ditulis sebelum membangun (tiga kandidat, pilihan beralasan,
+  rencana kamera, tabel "bukan yang sebelumnya") dan diperiksa `review.mjs --treatment` (gerbang T0–T8;
+  kemiripan = koefisien overlap kata isi, ambang 0,6). T6 meloloskan sel "tidak tersedia" — kelemahan
+  gerbang yang diketahui, tindak lanjut.
+- **Bukti tampilan + batas dua jalan.** Potret `snap.mjs` di detik kunci sebelum render akhir; perbaikan
+  dibatasi dua kali jalan review (jalan kedua, bila masih `1`, diserahkan apa adanya).
+- **Sidik jari + LEDGER + G7/S1/S2.** Tiap review mencatat sidik jari video ke `LEDGER.json`
+  (`bang-motion-ledger/1`, rantai hash dengan kanonisasi `canonicalJson`); `SERIES.json` dan
+  `episode.brief.json` untuk mode seri. **Hasil kalibrasi jujur:** G7 dikirim sebagai **warn**, dengan
+  hanya dimensi palette dan layout yang aktif (empat lainnya mati karena tidak memisahkan kelompok).
+  G7 menangkap video kembar/hampir kembar (15/15 kembar terpicu, 0/84 lintas), **bukan** monoton gaya.
+  Di mode seri dengan palette+grid sebagai identitas G7 `NA`. Pertahanan terhadap monoton adalah
+  gerbang treatment T6 dan S1/S2, bukan G7. Korpus kecil (satu seri, tujuh starter satu keluarga).
+- **L2 (teks DOM terpotong/terlalu kecil).** Browser tanpa kepala lewat `--html`; `minTextFrac` 0,0278,
+  severity **warn**. Diukur pada ketujuh starter: 30 temuan unik, 4 benar-positif (cacat starter yang
+  belum diketahui), 26 salah-positif bersebab jelas (teks transit, angka dekor, placeholder).
+- **Slop + anggaran.** Daftar slop dari audit korpus di `references/anti-ppt.md`; `Pakai bila` /
+  `Jangan bila` untuk ke-19 teknik dan 30 baris menu; anggaran menahan diri (restraint budget).
+- **Starter bersih + L1 `fail`.** Ketujuh starter dibersihkan dari kode tak deterministik; L1 naik dari
+  `warn` ke `fail`. Starter opener mendapat dorongan kamera berarah.
+- **G6 end hold.** Ekor end hold dikeluarkan dari G6 dan aturan dua bab (bab diam ≥ 50% **dan**
+  ≥ min(2, n) bab); 0/17 vonis korpus berubah.
+- **Bukti nyata.** Treatment nyata lolos pemeriksa; bumper e2e 12 dtk dari treatment itu, review exit
+  `0` tanpa putaran perbaikan (frame 0 yang salah ditemukan mata, bukan mesin). Uji pekerja: **satu kali
+  jalan satu model kecil** lewat opencode — bukti kepatuhan terhadap brief, bukan bukti mutu atau
+  keandalan; videonya bersih tapi tipis.
+
+**Batas yang diketahui**
+- earshot **tidak** dijalankan; A5 ep04/ep10/oltify (2,6–2,8 dtk vs 2,5) belum dicek telinga. Jalur:
+  uji earshot opsional v1.23 hanya dengan izin user, atau telinga user.
+- Lompatan frame 0 pada `starter-opener.html` (`tl.set` di 0 tidak berlaku pada timeline yang dijeda)
+  ditemukan dan **tidak diperbaiki** di v1.22.0; tindak lanjut.
+- T6 meloloskan sel "tidak tersedia"; tindak lanjut.
+- Cue map penuh, `suara.md`, A6/A7 menyusul di v1.23.
+
+**Uji**
+- `node --test tests/review/` — 386 lulus, 14 dilewati (integrasi DOM butuh `REVIEW_PUPPETEER`).
+
+**Terinspirasi dari / kredit**
+- motion-anything (Apache-2.0): lapisan sutradara yang merencanakan sebelum membangun.
+- motionmaxxing (Apache-2.0): gerbang berskrip, laporan jujur, dan daftar yang dihindari.
+- lemo-opuscar (lisensi khusus): **metode saja**, kata-kata kami sendiri, tanpa kode atau teks disalin.
+- earshot (MIT): hanya ide, **tidak dibundel**, tidak dijalankan.
+
 ## 1.21.0 — 2026-12-04
 
 **Peninjau Mekanis — gerbang review (`scripts/review.mjs`)**

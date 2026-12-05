@@ -7,7 +7,7 @@
 **An agent skill that turns your AI coding agent into a motion designer.**<br>
 Openers, promos, product demos, kinetic typography, and explainers — built as a single `index.html` that plays like video, not like slides.
 
-[![Version](https://img.shields.io/badge/version-1.21.0-2f6fd6?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.22.0-2f6fd6?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3fa34d?style=flat-square)](LICENSE)
 [![Agent Skills](https://img.shields.io/badge/format-Agent%20Skills-1c2a4a?style=flat-square)](#install)
 [![Works with](https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Gemini%20CLI%20%C2%B7%20Cursor-7a5af5?style=flat-square)](#install)
@@ -239,7 +239,7 @@ A deliverable never needs `npm install` to be watched.
 
 ## The reviewer
 
-`scripts/review.mjs` (v1.21.0) measures a finished MP4 with ffmpeg and Node only, then hands the rest to your eyes:
+`scripts/review.mjs` (v1.22.0) measures a finished MP4 with ffmpeg and Node only, then hands the rest to your eyes:
 
 ```
 node scripts/review.mjs video.mp4 [--html index.html] [--chapters 0,31,70] [--camera off] [--out review/]
@@ -258,6 +258,13 @@ It writes `REVIEW.md`, `review.json`, and `contact-sheet.jpg`. `REVIEW.md` alway
 | L1 | `Math.random` / `Date.now` / timers / CSS animation in the page (`--html`) | warn |
 | L3 | tween uniformity: one (duration, ease) pair dominating (`--html`) | warn |
 
+v1.22.0 extends the reviewer in four short ways:
+
+- **Treatment.** Before building, the agent writes `TREATMENT.md` (three candidates, a chosen one, a camera and cue plan, a "not like the previous one" table); `node scripts/review.mjs --treatment TREATMENT.md` checks it (T0–T8). Proof frames are taken before the final render, and the fix rounds are capped at two review runs.
+- **Variety.** Each review records a fingerprint of the video in `LEDGER.json` (hash-chained). G7 compares the palette and layout of chapter-start frames with the last episodes: it catches near-duplicate videos, **not** stylistic monotony (that defence is the treatment gate T6 and, in series mode, S1/S2). Severity warn.
+- **Series.** `SERIES.json` states what stays (identity) and what must change per episode (variable); `episode.brief.json` declares this episode's values (S1), and S2 checks the declared camera/pacing against the video. See `references/seri.md`.
+- **L2.** With `--html`, a headless browser looks for text clipped by the frame edge or smaller than the size floor (severity warn; expect false positives on moving text, see `references/review.md` (e)).
+
 Thresholds live in `scripts/review.defaults.json` and were calibrated on a real corpus (see `references/review.md`). The CLI records any change you make to them in `REVIEW.md` (including `--chapters`, which decides the G3 share and the per-chapter G6 judgement); the agent is told not to edit them to pass. `--end-hold-max` can only tighten the end hold (the effective maximum is the smaller of 1.4 s and your value).
 
 Known limits, stated plainly:
@@ -266,7 +273,7 @@ Known limits, stated plainly:
 - Scene-cut chapters (`scdet`) are coarse on long videos (an 8–11 minute episode got 3–5 chapters for 7 real ones). Pass `--chapters` for long videos; without it the last-chapter share is not judged.
 - G0 still counts near-black backgrounds (about #0a0a14 and darker) as black; a dark design such as #14141e passes.
 - It takes time: seconds to a few minutes for short clips, several minutes for 8–11 minute videos.
-- Not in this release: the director layer, variety/series checks, the sound guide, and the DOM text-clipping gate L2 (moved to v1.22.0).
+- v1.22.0 added the director layer, variety/series checks and L2 (below); G7 only catches near-duplicate videos, not stylistic monotony. Not in this release: the sound guide (planned for v1.23.0).
 
 ## How the rules work
 
@@ -361,10 +368,10 @@ Yes, as a handoff: `index.html` stays the single source of truth and one optiona
 
 The reviewer borrows ideas, rewritten in our own words and code:
 
-- motionmaxxing (Tejashmakwana/motionmaxxing, Apache-2.0) — scripted gates before hand-off, and an honest report that separates what was measured from what was not.
-- motion-anything (nexu-io/motion-anything, Apache-2.0) — treating motion timing (duration and easing variety) as something that can be checked; its larger ideas are planned for a later release.
-- lemo-opuscar (lemomo-ai/lemo-opuscar, custom license, so **methods and ideas only**, described in our own words — no code or text copied) — a single round of fixes before hand-off.
-- earshot (Leonxlnx/earshot, MIT; optional and **not bundled**) — its measured profile of launch films informed the starting ranges of the sound gates A1–A5 (a small sample). A sound guide built on it comes in a later release.
+- motionmaxxing (Tejashmakwana/motionmaxxing, Apache-2.0) — scripted gates before hand-off, an honest report that separates what was measured from what was not, and the habit of listing what to avoid.
+- motion-anything (nexu-io/motion-anything, Apache-2.0) — treating motion timing (duration and easing variety) as something that can be checked, and a director layer that plans before it builds.
+- lemo-opuscar (lemomo-ai/lemo-opuscar, custom license, so **methods and ideas only**, described in our own words — no code or text copied) — a single round of fixes before hand-off, and the idea of a written treatment checked before building.
+- earshot (Leonxlnx/earshot, MIT; optional and **not bundled**) — its measured profile of launch films informed the starting ranges of the sound gates A1–A5 (a small sample). It is idea only, never bundled or run by this skill; any ear check with it needs your explicit permission. A sound guide built on it comes in v1.23.0.
 
 ## Contributing
 
