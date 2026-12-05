@@ -74,7 +74,7 @@ pacing `references/treatment.md` (5) diperiksa manual karena pemeriksa tidak men
 | Kartu judul ≥ 4 dtk | "Bang Motion" selesai masuk 7,9, terbaca sampai 12 = 4,1 dtk, melintasi bab 4–5 | lulus (tipis) |
 | Satu percepatan + satu napas | whip 0,5 dtk (bab 3) lalu diam 1,0 dtk saat berlian terisi | lulus |
 | Durasi shot = durasi video | 1,2 + 0,8 + 2,0 + 1,5 + 0,5 + 1,0 + 1,5 + 0,7 + 1,8 + 1,0 = 12,0; batas bab 0 / 2 / 5,5 / 7 / 9,2 cocok | lulus |
-| G3: tahan frame akhir 0,6–1,4 dtk (`SKILL.md` langkah 4, gerbang G3) | gerak berhenti di 11,0; diam 11–12 = 1,0 dtk (= `HOLD` starter); sebelum 11 kamera masih mendorong ±3 % skala | lulus (putaran 1; draf pertama **gagal**: diam 8,5–12 ≈ 3,4 dtk) |
+| G3: tahan frame akhir 0,6–1,4 dtk (`SKILL.md` langkah 4, gerbang G3) | gerak berhenti di 11,0; diam 11–12 = 1,0 dtk (= `HOLD` starter); sebelum 11 kamera masih mendorong (8 % skala, laju rata) | lulus (putaran 1; draf pertama **gagal**: diam 8,5–12 ≈ 3,4 dtk) |
 | G3: porsi bab terakhir ≤ 25 % (`lastChapterShareMax`, berlaku bila `--chapters` diberikan) | bab 5 = 9,2–12 = 2,8 dtk = 23 % | lulus (putaran 1; draf pertama **gagal**: bab 4 = 7–12 = 42 %) |
 
 Persetujuan treatment oleh user/orkestrator (akhir langkah 2) bukan bagian tugas ini; Task 18
@@ -136,16 +136,17 @@ gagal G3 (lihat "Temuan"); pakai keluaran jalan 2.
 
 - Bab terakhir dibelah: `Bab: 0, 2, 5.5, 7, 9.2` (bab 5 = 2,8 dtk = 23 %; 9,0 dihindari karena
   tepat di batas 25 %).
-- Ekor beku 8,5–12 diganti: hanyut pelan 8,5–9,2 (bab 4), dorongan sangat pelan ±3 % skala
-  9,2–11 (bab 5) agar G6 tetap membaca arah, lalu diam sejati 11–12 (1,0 dtk = `HOLD` starter).
+- Ekor beku 8,5–12 diganti: hanyut pelan 8,5–9,2 (bab 4), dorongan sangat pelan 9,2–11 (bab 5),
+  lalu diam sejati 11–12 (1,0 dtk = `HOLD` starter). Putaran 1 menulis ±3 % skala; putaran 2
+  menaikkannya ke 8 % karena 3 % tidak cukup untuk G6 (lihat "Putaran perbaikan 2").
   Daftar shot kini 10 baris, cue map 5 baris, rundown 5 baris; total tetap 12,0 dtk.
 - Tekstur terukur untuk G6/G2: glow radial jingga (±35 % lebar frame) dan jalur ikon ditambatkan
   di ruang dunia sehingga push-in bab 1, whip bab 3, dan mundur bab 4 menggeser bentuk besar
   berfrekuensi rendah; grain bukan satu-satunya tekstur. Denyut pembuka 0–1,2 dtk dibuat besar
   (radius dan terang glow) supaya tetap terlihat pada frame analisis 96 px.
 - Satu benchmark "Dipelajari" semula adalah menu penutup skill sendiri ("Kamera mundur: dunia
-  ternyata bentuk logo"), bukan benchmark luar. Diganti dengan rujukan luar: pull-back reveal
-  dalam title sequence film.
+  ternyata bentuk logo"), bukan benchmark luar. Diganti dengan rujukan luar; di putaran 2
+  dinamai karya spesifik: film pendek Powers of Ten (Charles dan Ray Eames, 1977).
 - Baris penutup tabel bagian 6 disesuaikan (nama terbaca 4 dtk, didekati pelan, lalu diam 1 dtk).
 
 ### Jalan 2 — teks (sesudah putaran perbaikan 1)
@@ -190,7 +191,45 @@ exit=0
 
 (Dirapatkan seperti di atas; isinya identik dengan keluaran asli, exit `0`.)
 
-## Angka (treatment final, jalan 2)
+### Putaran perbaikan 2 — hanya dokumen, tanpa jalan pemeriksa oleh pekerja
+
+Batas dua jalan pekerja sudah habis di jalan 2, jadi pekerja **tidak** menjalankan pemeriksa lagi.
+Perubahan di `TREATMENT.md` (bab, durasi shot, dan tahan 11–12 tidak berubah):
+
+- Dorongan bab 5 dinaikkan dari ±3 % ke **8 % skala, laju rata (ease linear) 9,2–11**. Alasan dan
+  hitungannya di bawah.
+- "empat bab" → "lima bab" di tabel bagian 6 (struktur) dan di sidik jari.
+- Benchmark luar dinamai: Powers of Ten (Charles dan Ray Eames, 1977), film pendek yang kameranya
+  terus mundur dari satu detail sampai menjadi bagian dari bentuk yang jauh lebih besar.
+
+**Hitungan G6 untuk bab 5.** Aturan dibaca dari `scripts/review/motion.mjs` (`windowQualifies`,
+`directed`) dan `scripts/review.defaults.json` (`g6`): sebuah jendela 1 dtk lolos sebagai zoom bila
+jumlah log-skala per pasangan frame di jendela itu ≥ `minLogScale` 0,03 dan berarah (|Σ| ≥ 0,6 ×
+Σ|·|); tiap bab butuh ≥ 11,3 % jendela lolos (`minWindowShare`).
+
+| Rencana | Log-skala total | Laju | Jendela 1 dtk terbaik | Lolos 0,03? |
+|---|---|---|---|---|
+| ±3 % dalam 1,8 dtk (putaran 1), ease inOut | ln 1,03 = 0,0296 | rata-rata 0,016/dtk | ±0,025 (perkiraan peninjau) | **tidak** — bab 5 terbaca diam |
+| 8 % dalam 1,8 dtk, ease linear (putaran 2) | ln 1,08 = 0,0770 | 0,0428/dtk tetap | 0,0428 di setiap jendela 9,2–11 | **ya**, margin ±43 % |
+| (pembanding) 6 % linear | ln 1,06 = 0,0583 | 0,0324/dtk | 0,0324 | ya, margin hanya 8 % |
+
+Dipilih 8 %: margin cukup bila pengukuran blok 96 px meremehkan skala, dan 8 % dalam 1,8 dtk
+tetap pelan untuk kartu judul. Arah satu (selalu mendekat), jadi syarat keberarahan terpenuhi.
+Angka ini aritmetika rencana, bukan ukuran video: buktinya baru ada di review video Task 18.
+
+**Catatan untuk Task 18.** Pakai ease linear (`ease:'none'`) untuk dorongan 9,2–11 supaya
+kecepatannya belum nol tepat sebelum 11 lalu berhenti tegas; tahan terukur tetap ±1,0 dtk. Ease
+yang melambat ke nol (`power1.out`, `sine.out`, inOut — catatan: `power1.out` GSAP juga berakhir
+dengan kecepatan nol) membuat frame-frame terakhir dorongan nyaris diam, sehingga freezedetect bisa
+memperpanjang tahan menjadi ±1,1–1,2 dtk (masih di bawah 1,4) dan jendela terakhir bab 5 melemah.
+
+### Jalan 3 — verifikasi pengendali sesudah putaran perbaikan 2
+
+Jalan 3 = verifikasi oleh pengendali (controller) sesudah putaran perbaikan 2, **bukan jalan
+pekerja**. Pekerja tidak menjalankannya dan tidak mencatat keluarannya di sini; hasilnya dicatat
+pengendali.
+
+## Angka (jalan 2; putaran 2 tidak mengubah kandidat, kamera, maupun tabel bagian 6 selain kata "lima bab")
 
 | Ukuran | Nilai |
 |---|---|
@@ -204,7 +243,8 @@ Catatan nilai per pasangan: `--json` hanya memuat nilai maksimum. Ketiga nilai d
 fungsi ekspor `textSimilarity` dari `scripts/review/treatment.mjs` pada teks isi tiap kandidat
 (tanpa subjudul), setelah token judul yang diabaikan pemeriksa — `treatment, bang, motion, bumper,
 detik, bisu` (himpunan disebut peninjau dari `treatmentGates`) — dibuang dari teks. Hasilnya sama
-persis dengan angka peninjau, dan maksimum 0,2045 dibulatkan pemeriksa menjadi "0,20". Perhitungan
+persis dengan angka peninjau (dihitung pada teks kandidat jalan 2; putaran 2 tidak mengubah teks
+kandidat), dan maksimum 0,2045 dibulatkan pemeriksa menjadi "0,20". Perhitungan
 pertama di laporan awal (A–B 0,196 · A–C 0,089 · B–C 0,133) memakai opsi bawaan tanpa himpunan itu
 dan karena itu sedikit meleset. Soal sumber pemeriksa: penulis tidak membaca sumber pemeriksa
 sebelum menulis treatment (agar tidak menulis untuk lulus). Sesudah treatment lulus, satu `grep`
@@ -221,7 +261,7 @@ pada review video Task 18:
   `--chapters 0,2,5.5,7`.
 - Shot "lebar | diam | 3,5" dan rundown "diam 8,5–12" berarti layar membeku sejak ±8,6 dtk:
   tahan akhir ±3,4 dtk, jauh di atas batas G3 1,4 dtk dan bertentangan dengan `SKILL.md`
-  langkah 4 (tahan 0,6–1,4 dtk). Ekor yang diam lama juga melemahkan G6 bab terakhir.
+  langkah 4 (tahan 0,6–1,4 dtk).
 
 Ini ditemukan oleh peninjau tugas, **bukan** oleh pemeriksa treatment dan bukan oleh penulis. Jadi
 pemeriksa bukan sekadar formalitas dalam arti "tidak ada yang salah"; yang benar: ada kelemahan
@@ -263,8 +303,10 @@ Celah di luar jangkauan gerbang T (bukan kerusakan pemeriksa; gerbang memang han
   menggeser reveal wordmark lebih dari 0,1 dtk setelah 7,9, aturan dilanggar tanpa ada gerbang
   yang menangkapnya. Dicek manual di tabel di atas.
 - **Risiko G6/G2 tetap harus dibuktikan di video.** Treatment kini menambatkan glow dan jalur di
-  ruang dunia dan membesarkan denyut pembuka, tetapi apakah dorongan ±3 % di bab 5 dan denyut
-  0–1,2 dtk terbaca pada analisis 96 px baru diketahui dari review video Task 18.
+  ruang dunia dan membesarkan denyut pembuka, tetapi apakah dorongan 8 % di bab 5 (aritmetika:
+  0,043 log-skala per jendela 1 dtk, ambang 0,03) dan denyut 0–1,2 dtk benar-benar terbaca pada
+  analisis 96 px baru diketahui dari review video Task 18. Putaran 1 sempat mengklaim ±3 % cukup
+  untuk G6; itu salah (±0,025 < 0,03) dan diperbaiki di putaran 2.
 - **Pembanding bersifat lemah.** Starter `?demo=1` dan opener kerangka adalah perkakas, bukan
   opener produk; "5 dari 6 beda" terhadap placeholder abu-abu mudah dicapai. Pembanding yang benar-
   benar menguji kebaruan baru ada setelah bumper ini sendiri menjadi "yang sebelumnya".

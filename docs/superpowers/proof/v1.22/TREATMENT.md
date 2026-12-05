@@ -37,7 +37,7 @@ Akhir: kamera mundur memperlihatkan ikon utuh dengan nama Bang Motion v1.22 di s
 ### Dipelajari
 - Graph editor dan timeline perangkat animasi: kurva gerak dengan berlian keyframe adalah bahasa yang langsung dikenali animator, dan ikon repo memang diturunkan dari situ.
 - Ident kanal televisi: satu gerak tanda tangan yang selesai sebelum penonton bosan, nama ditahan cukup lama untuk diingat.
-- Pull-back reveal dalam title sequence film: kamera mundur dari detail sampai detail itu ternyata bagian dari bentuk besar; dipakai sebagai prinsip, bentuk dan jalurnya dari icon.svg.
+- Film pendek Powers of Ten (Charles dan Ray Eames, 1977): kamera terus mundur dari satu detail sampai detail itu menjadi bagian dari bentuk yang jauh lebih besar; dipakai sebagai prinsip pull-back reveal, bentuk dan jalurnya dari icon.svg.
 
 ### TIDAK diambil
 - Latar WebGL abu-abu starter (grid, debu, bintang, bloom): itu placeholder arsitektur, bukan gaya brand.
@@ -57,7 +57,7 @@ Akhir: kamera mundur memperlihatkan ikon utuh dengan nama Bang Motion v1.22 di s
 | 3 | dekat | diam | 1,0 | napas: berlian ketiga terisi putih, momen istimewa satu kali |
 | 4 | lebar | pull-out | 1,5 | mundur menyingkap bahwa seluruh jalan tadi adalah ikon Bang Motion |
 | 4 | lebar | drift pelan | 0,7 | kamera mundur melambat menjadi hanyut; kartu judul mulai terbaca tanpa gerak mendadak |
-| 5 | lebar | push-in sangat pelan | 1,8 | ikon dan nama didekati sekitar 3 % skala agar kartu judul tetap hidup tanpa mengganggu baca |
+| 5 | lebar | push-in sangat pelan | 1,8 | ikon dan nama didekati 8 % skala dengan laju rata (tanpa ease) agar kartu judul tetap hidup dan arah gerak terukur, tanpa mengganggu baca |
 | 5 | lebar | diam | 1,0 | tahan frame akhir sebelum loop; semua gerak berhenti bersamaan |
 
 ## 5. Cue map
@@ -76,7 +76,7 @@ Pembanding: render starter-opener `?demo=1` (8 dtk, katalog pintu teks) dan open
 
 | aspek | sebelumnya | sekarang | beda |
 |---|---|---|---|
-| struktur | satu kalimat diulang masuk-keluar lewat pintu teks bergantian, tanpa adegan dan tanpa bab | empat bab yang mengikuti satu jalur gerak dari titik sampai ikon utuh | ya |
+| struktur | satu kalimat diulang masuk-keluar lewat pintu teks bergantian, tanpa adegan dan tanpa bab | lima bab yang mengikuti satu jalur gerak dari titik sampai ikon utuh | ya |
 | pembuka | latar abu-abu WebGL dengan grid dan debu, kalimat langsung naik dari bawah | navy gelap dan satu titik jingga redup di kiri bawah | ya |
 | shot khas | kalimat bergaris bawah di tengah frame berganti arah masuk | berlian keyframe ketiga terisi putih saat kamera diam | ya |
 | jalur kamera | napas terus-menerus ditambah dorongan maju pelan sepanjang video | diam, push-in, ikut garis, whip, lalu mundur menyingkap ikon | ya |
@@ -85,7 +85,7 @@ Pembanding: render starter-opener `?demo=1` (8 dtk, katalog pintu teks) dan open
 
 ## 7. Sidik jari
 
-struktur: jalur gerak empat bab · pembuka: titik jingga di gelap · shot khas: berlian ketiga terisi putih · kamera: diam-ikut-whip-mundur · suara: bisu penuh · penutup: kamera mundur ke ikon utuh dan nama
+struktur: jalur gerak lima bab · pembuka: titik jingga di gelap · shot khas: berlian ketiga terisi putih · kamera: diam-ikut-whip-mundur · suara: bisu penuh · penutup: kamera mundur ke ikon utuh dan nama
 
 ## 8. Rundown
 
@@ -101,4 +101,4 @@ besar berfrekuensi rendah. Grain hanya lapisan halus di atasnya, bukan satu-satu
 | 2 | jalur | Rencana sebelum gerak (masuk per kata 2,2–2,5; terbaca sampai 5,5) | garis bergradien #FF4D3D → #FFC24D menggambar diri, melewati berlian berongga pertama dan kedua; cahaya latar mengikuti kepala garis |
 | 5.5 | periksa | - | whip 0,5 dtk ke berlian ketiga; kamera diam, berlian terisi #FFFFFF dan cahaya mekar sekali |
 | 7 | ikon | Bang Motion (mask reveal 7,5–7,9) dan "v1.22 · sutradara + peninjau" per kata 8,1–8,6, terbaca sampai 12 | kamera mundur 7–8,5 menyingkap ikon utuh, lalu hanyut pelan 8,5–9,2 |
-| 9.2 | nama | (kartu judul dari bab 4 tetap terbaca) | dorongan sangat pelan ±3 % skala ke ikon dan nama 9,2–11; semua berhenti di 11, frame akhir diam 11–12 (HOLD 1,0) |
+| 9.2 | nama | (kartu judul dari bab 4 tetap terbaca) | dorongan pelan 8 % skala ke ikon dan nama 9,2–11 dengan laju rata (ease linear, kecepatan belum nol tepat sebelum 11); semua berhenti di 11, frame akhir diam 11–12 (HOLD 1,0) |
