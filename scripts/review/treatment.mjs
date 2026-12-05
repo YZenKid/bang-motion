@@ -65,6 +65,19 @@ const wordCount = (s) => (filled(s)
   ? (String(s).replace(/<[^>]*>/g, ' ').match(/[\p{L}\p{N}]+/gu) || [])
     .filter((w) => !PLACEHOLDER_WORDS.has(w.toLowerCase())).length
   : 0);
+/**
+ * Sel tanpa pengetahuan nyata ("tidak tahu", "tidak tersedia …", "n/a", "?") dihitung kosong di T6.
+ * Frasa dicocokkan di awal sel ("tidak tersedia di folder kerja" ikut); "tidak ada …" sengaja tidak
+ * masuk karena "tidak ada musik" adalah deskripsi nyata.
+ */
+const UNKNOWN_PHRASES = ['tidak tersedia', 'tidak tahu', 'tidak diketahui', 'belum ada', 'belum tahu', 'unknown', 'n a', 'na'];
+function isUnknown(s) {
+  if (!filled(s)) return true;
+  const n = norm(String(s).replace(/<[^>]*>/g, ' '));
+  if (n === '') return true;
+  if (n.split(' ').every((w) => PLACEHOLDER_WORDS.has(w))) return true;
+  return UNKNOWN_PHRASES.some((p) => matches(n, p));
+}
 const BAB_HINT = 'pakai titik desimal di Bab: (4.5, bukan 4,5)';
 
 /** Daftar pendek untuk pesan: tiga butir pertama + "dan N lainnya". */
@@ -375,6 +388,7 @@ function gateT6(t, cfg, ignore) {
   let differ = 0;
   const cosmetic = [];
   const empty = [];
+  const unknown = [];
   const tooShort = [];
   for (const r of tab.rows) {
     if (!/^ya\b/.test(norm(tab.cell(r, 'beda')))) continue;
@@ -382,6 +396,7 @@ function gateT6(t, cfg, ignore) {
     const now = tab.cell(r, 'sekarang');
     const name = tab.cell(r, 'aspek') || '?';
     if (!filled(before) || !filled(now)) empty.push(name);
+    else if (isUnknown(before) || isUnknown(now)) unknown.push(name);
     else if (norm(before) === norm(now)) cosmetic.push(name);
     else if (!tokens(before, ignore).length || !tokens(now, ignore).length) tooShort.push(name);
     else if (textSimilarity(before, now, { ignore }) >= maxSim) cosmetic.push(name);
@@ -391,11 +406,14 @@ function gateT6(t, cfg, ignore) {
     problems.push(`beda kosmetik dihitung tidak (teks sebelumnya dan sekarang mirip ≥ ${fixed2(maxSim)}): ${list(cosmetic)}`);
   }
   if (empty.length) problems.push(`baris "ya" dengan teks kosong dihitung tidak: ${list(empty)}`);
+  if (unknown.length) {
+    problems.push(`baris "ya" dengan sel tanpa pengetahuan nyata ("tidak tahu", "tidak tersedia", "n/a", "?") dihitung kosong: ${list(unknown)}`);
+  }
   if (tooShort.length) {
     problems.push(`baris "ya" dengan teks terlalu pendek untuk dibandingkan dihitung tidak: ${list(tooShort)}; tulis bedanya dengan kata yang jelas`);
   }
   if (differ < minDifferentAspects) {
-    problems.push(`baru ${differ} aspek benar-benar beda (< ${minDifferentAspects}): ubah ${minDifferentAspects - differ} aspek lagi dari episode sebelumnya`);
+    problems.push(`baru ${differ} aspek benar-benar beda (< ${minDifferentAspects}): ubah ${minDifferentAspects - differ} aspek lagi dari episode sebelumnya; bila belum ada episode sebelumnya atau isinya tidak diketahui, pakai contoh skill (references/treatment.md, Contoh terisi) sebagai pembanding`);
   }
   return gate('T6', 'Bukan yang sebelumnya', problems.length > 0, cfg, `${differ}/${ASPECTS.length} aspek beda`, problems.join('; '));
 }

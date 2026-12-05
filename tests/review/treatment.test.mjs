@@ -341,3 +341,55 @@ test('T8: baris cue dengan gambar/suara/jenis placeholder gagal', () => {
   assert.equal(g.value, '0 baris cue');
   assert.equal(byId(run(GOOD), 'T8').value, '3 baris cue');
 });
+
+// Fix wave v1.22: sel "sebelumnya" tanpa pengetahuan nyata dihitung kosong.
+
+const NOW_TEXTS = [
+  'satu ruangan berubah dari gelap ke hangat',
+  'titik jingga kecil di sudut gelap',
+  'orbit setengah melihat cahaya merayap',
+  'kamera diam lalu dorong maju perlahan',
+  'ruangan sunyi menuju dua nada piano',
+  'ikon kecil di pojok kanan bawah ditahan',
+];
+const ALL_ASPECTS = ['struktur', 'pembuka', 'shot khas', 'jalur kamera', 'bentuk suara', 'penutup'];
+const allYa = (beforeOf) => {
+  let text = GOOD;
+  ALL_ASPECTS.forEach((a, i) => {
+    text = text.replace(new RegExp(`\\| ${a} \\|[^\\n]*`), `| ${a} | ${beforeOf(i)} | ${NOW_TEXTS[i]} | ya |`);
+  });
+  return text;
+};
+
+test('T6: sel "sebelumnya" tidak tahu/tidak tersedia di keenam baris → FAIL 0/6', () => {
+  for (const unknown of ['tidak tahu', 'tidak tersedia', 'tidak tersedia di folder kerja', 'tidak diketahui',
+    'belum ada', 'belum tahu', 'unknown', 'n/a', 'NA', '-', '?', 'TBD', 'isi', '<…>']) {
+    const g = byId(run(allYa(() => unknown)), 'T6');
+    assert.equal(g.status, 'FAIL', unknown);
+    assert.match(g.value, /^0\/6/, unknown);
+    assert.match(g.advice, /contoh skill/, unknown);
+  }
+  const g = byId(run(allYa(() => 'tidak tahu')), 'T6');
+  assert.match(g.advice, /tanpa pengetahuan nyata/);
+});
+
+test('T6: campuran sel tidak tahu dan nilai nyata dihitung hanya yang nyata', () => {
+  const real = ['daftar fitur berurutan', 'logo besar berputar', 'close-up produk berputar',
+    'napas terus-menerus sepanjang video', 'musik penuh dari awal', 'logo di tengah layar'];
+  const g = byId(run(allYa((i) => (i < 4 ? 'tidak tahu' : real[i]))), 'T6');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.value, /^2\/6/);
+  // Nilai sebelumnya yang nyata tetap lulus (regresi).
+  const ok = byId(run(allYa((i) => real[i])), 'T6');
+  assert.equal(ok.status, 'PASS', ok.advice);
+  assert.match(ok.value, /^6\/6/);
+  // "tidak ada musik" adalah deskripsi nyata, bukan ketidaktahuan.
+  const noMusic = byId(run(allYa((i) => (i === 4 ? 'tidak ada musik sama sekali' : real[i]))), 'T6');
+  assert.equal(noMusic.status, 'PASS', noMusic.advice);
+});
+
+test('T6: treatment bukti v1.22 tetap lulus setelah perbaikan', () => {
+  const text = fs.readFileSync(new URL('../../docs/superpowers/proof/v1.22/TREATMENT.md', import.meta.url), 'utf8');
+  const g = byId(run(text), 'T6');
+  assert.equal(g.status, 'PASS', g.advice);
+});

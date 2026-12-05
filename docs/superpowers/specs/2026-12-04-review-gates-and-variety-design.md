@@ -370,5 +370,6 @@ Sudah diputuskan dan dikunci di kode, `review.defaults.json`, dan uji; angka kal
   sebagai bab diam yang menggagalkan G6 (cacat v1.21).
 
 Belum dikerjakan di v1.22.0 (ditulis supaya tidak terbaca sebagai selesai): earshot **tidak**
-dijalankan (menunggu izin eksplisit user, rencana v1.23); lompatan frame 0 pada
-`starter-opener.html` ditemukan dan belum diperbaiki; T6 meloloskan sel "tidak tersedia".
+dijalankan (menunggu izin eksplisit user, rencana v1.23). Lompatan frame 0 pada
+`starter-opener.html` (dan pola sama di explainer) diperbaiki di gelombang perbaikan akhir. T6 dulu meloloskan sel "tidak tersedia";
+diperbaiki di gelombang perbaikan akhir v1.22.0 (sel tanpa pengetahuan nyata dihitung kosong).

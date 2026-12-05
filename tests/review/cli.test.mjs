@@ -370,7 +370,8 @@ test('cli seri: episode pertama, kembar, berbeda, jalan ulang', async (t) => {
       const { r, out, md } = run(clipB, 'b');
       assert.equal(r.status, 0, r.stdout + r.stderr);
       assert.equal(readLedgerFile(ser).entries.length, 3);
-      assert.match(md, /tidak ditambah \(video sama dengan #2\)/);
+      assert.match(md, /tidak ditambah \(sama dengan #2\)/);
+      assert.doesNotMatch(md, /video sama dengan/, 'idempoten = video + declared + SERIES.json, bukan video saja');
       assert.match(md, /· revisi 1$/m);
       const g7 = gateOf(out, 'G7');
       assert.doesNotMatch(g7.value, /\bb: /, 'b tidak dibandingkan dengan dirinya');

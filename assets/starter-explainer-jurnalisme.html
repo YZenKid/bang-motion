@@ -103,13 +103,14 @@ const fly=(sel,at,{from={x:0,y:60,rotate:0,scale:1.04},dur=.9,ease='power4.out',
   if(float)tl.to(el,{y:-25,rotate:1.5,scale:1.03,duration:1.5+((at*7)%1)*.3,ease:'sine.inOut',yoyo:true,repeat:-1},at+dur);};
 const flyOut=(sel,at,{to={x:0,y:-700,rotate:-8,scale:1.1},dur=.45}={})=>{const el=$(sel);tl.to(el,{opacity:0,...to,duration:dur,ease:'power2.in'},at);blurTween(tl,el,at,0,50,dur+.1,{ease:'power2.in',...VERT});};
 /* anotasi: garis digambar (clip-path) — bervariasi: utuh/putus/ganda, jangan selalu lingkaran putus */
-const draw=(sel,at,dur=.7)=>{const p=$(sel);tl.set(p,{opacity:0},0);tl.set(p,{opacity:1},at);const o={v:0};
+const draw=(sel,at,dur=.7)=>{const p=$(sel);gsap.set(p,{opacity:0});tl.set(p,{opacity:0},0);   // gsap.set: frame 0 (tl.set di 0 tidak berlaku pada seek(0) pertama)
+  tl.set(p,{opacity:1},at);const o={v:0};
   tl.to(o,{v:1,duration:dur,ease:'power2.inOut',onUpdate(){p.style.clipPath=`inset(-300px ${(1-o.v)*100}% -300px -300px)`;}},at);};
 const label=(sel,at)=>tl.fromTo($(sel),{opacity:0,y:14},{opacity:1,y:0,duration:.4,ease:'power3.out',immediateRender:false},at);
 const unlabel=(sel,at)=>tl.to($(sel),{opacity:0,duration:.25},at);
 
 /* ---------- kamera: rig #world, semua gerak adegan lewat sini ---------- */
-const C={x:960,y:540,z:1};
+const C={x:530,y:490,z:1.8};   // = keadaan t=0 (tl.set(C,…,0) di bawah); ubah keduanya bersama
 function applyCam(){rig.style.transform=`translate(${960-C.x*C.z}px,${540-C.y*C.z}px) scale(${C.z})`;}
 const look=(at,x,y,z,dur=1.6,ease='sine.inOut')=>tl.to(C,{x,y,z,duration:dur,ease,onUpdate:applyCam},at);   // meluncur ke aset lain
 const home=(at,x=960,y=540,dur=1.2)=>look(at,x,y,1,dur,'power2.inOut');                                       // zoom out ke frame adegan, lalu DIAM

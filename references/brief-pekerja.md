@@ -103,7 +103,9 @@ Kegagalan dan celah yang terlihat:
   "perintah yang sama persis" dan bukan sesudah perbaikan. Untuk seri, tulis perintah lengkap
   dalam satu baris.
 - Tabel "Bukan yang sebelumnya" berisi "tidak tersedia di folder kerja" di 4 dari 6 baris kolom
-  sebelumnya, tetapi T6 tetap PASS 6/6: T6 tidak bisa membedakan "beda" dari "tidak tahu". Pekerja
+  sebelumnya, tetapi T6 waktu itu PASS 6/6. Sudah diperbaiki: sel seperti itu kini dihitung kosong
+  (treatment yang sama kini gagal T6 2/6); bila tidak ada bahan episode sebelumnya, pekerja
+  membandingkan dengan contoh skill. Pekerja
   juga membaca kalimat "bukan hanya napas/zoom pelan" di brief sebagai deskripsi kamera e2e-01
   (kamera e2e-01 sebenarnya push-in, whip, mundur). Orkestrator perlu menaruh treatment atau
   contact sheet pembanding di folder kerja.

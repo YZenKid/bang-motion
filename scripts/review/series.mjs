@@ -63,6 +63,8 @@ const EPS = 1e-9; // toleransi pembulatan floating point untuk perbandingan rasi
 const TITLES = { G7: 'Variasi antar-episode', S1: 'Deklarasi episode', S2: 'Deklarasi ↔ terukur' };
 
 const fixed2 = (n) => n.toFixed(2).replace('.', ',');
+/** Jarak/ambang G7: tiga desimal bila < 0,1 (0,0052 tidak tercetak "0,01 ≤ 0,01"). */
+const fixedDist = (n) => (Math.abs(n) < 0.1 ? n.toFixed(3) : n.toFixed(2)).replace('.', ',');
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isPlaceholder = (v) => typeof v !== 'string' || PLACEHOLDERS.has(v.trim().toLowerCase()) || /^<.*>$/.test(v.trim());
 const norm = (v) => (typeof v === 'string' ? v.trim().toLowerCase().replace(/\s+/g, ' ') : v);
@@ -250,7 +252,9 @@ export function seriesNotes({ entries, episode, seriesSha256 = null, series = nu
     const seriesMode = entries.filter((e) => e && ((e.seriesSha256 ?? null) !== null || (e.declared ?? null) !== null));
     if (seriesMode.length) notes.push(`SERIES.json hilang/kosong sejak ${rev(seriesMode[seriesMode.length - 1])}: mode seri dimatikan`);
   }
-  if (changed) notes.push(`SERIES.json berubah sejak ${rev(changed)}`);
+  if (changed && (changed.seriesSha256 ?? null) === null && sha !== null) {
+    notes.push(`SERIES.json mulai dipakai sejak ${episode}; ${rev(changed)} direkam tanpa SERIES.json`);
+  } else if (changed) notes.push(`SERIES.json berubah sejak ${rev(changed)}`);
   if (own.length && entries[entries.length - 1]?.episode !== episode) {
     notes.push(`episode ${episode} sudah ada (revisi ${own[own.length - 1].revision ?? own.length}); dibandingkan hanya dengan episode lain`);
   }
@@ -304,7 +308,7 @@ function gateG7({ fingerprint, entries, episode, series, seriesSha256, cfg }) {
   }
 
   const describe = (r) => {
-    const sim = r.similar.map((d) => `${d} ${fixed2(r.dist[d])} ≤ ${fixed2(cfg.g7.dims[d].maxDistance)}`);
+    const sim = r.similar.map((d) => `${d} ${fixedDist(r.dist[d])} ≤ ${fixedDist(cfg.g7.dims[d].maxDistance)}`);
     return `${r.episode}: ${r.different}/${r.measured.length} berbeda (perlu ≥ ${r.need}`
       + `${sim.length ? `; mirip: ${sim.join(', ')}` : ''})`;
   };
@@ -336,18 +340,24 @@ function gateS1({ entries, episode, series, seriesSha256, brief, cfg }) {
       'kembalikan SERIES.json seri ini (dari git) dan episode.brief.json; mode seri tidak boleh dimatikan dengan menghapus/mengosongkan SERIES.json');
   }
   const problems = validateSeries(series);
+  let compared = '';
   if (brief == null) {
     problems.push('episode.brief.json tidak ada');
   } else {
     problems.push(...validateBrief(brief, series, episode));
     const prev = history(entries, episode, 1)[0];
     const variable = isPlainObject(series?.variable) ? series.variable : {};
+    if (!prev) compared = 'tidak dibandingkan: belum ada episode sebelumnya';
+    else if (!isPlainObject(prev.declared)) compared = `tidak dibandingkan: ${prev.episode} tanpa deklarasi`;
     if (prev && isPlainObject(prev.declared) && isPlainObject(brief.declared)) {
       const shared = Object.keys(brief.declared)
         .filter((k) => Object.hasOwn(prev.declared, k) && Object.hasOwn(variable, k));
       const differ = shared.filter((k) => !isPlaceholder(brief.declared[k])
         && norm(brief.declared[k]) !== norm(prev.declared[k]));
       const need = Math.min(minDifferent(series, cfg).minDiff, shared.length);
+      compared = shared.length
+        ? `berbeda dari ${prev.episode} (${differ.length}/${shared.length} aspek bersama)`
+        : `tidak dibandingkan: tidak ada aspek bersama dengan ${prev.episode}`;
       if (differ.length < need) {
         const same = shared.filter((k) => !differ.includes(k));
         problems.push(`deklarasi hanya ${differ.length} kunci berbeda dari ${prev.episode} (perlu ≥ ${need}; sama: ${same.join(', ')})`);
@@ -355,7 +365,7 @@ function gateS1({ entries, episode, series, seriesSha256, brief, cfg }) {
     }
   }
   const n = isPlainObject(brief?.declared) ? Object.keys(brief.declared).length : 0;
-  const value = [problems.length ? problems.join('; ') : `${n} aspek dideklarasikan, sah dan berbeda dari episode sebelumnya`,
+  const value = [problems.length ? problems.join('; ') : `${n} aspek dideklarasikan, sah${compared ? `; ${compared}` : ''}`,
     ...notes].join('; ');
   const missing = brief == null ? [] : missingAspects(brief, series);
   const advice = (missing.length ? `deklarasikan juga ${missing.join(', ')}; ` : '')

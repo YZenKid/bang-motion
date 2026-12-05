@@ -90,7 +90,7 @@ ep04, ep07, ep08, ep10) diambil dari tabel kalibrasi di `references/review.md`.
 | Stiker yang sama berulang | 22 `stk()`: `03_thinking` 8, `12_pointing` 8, `11_idea` 4, lainnya 2; ep05 dan ep07 tanpa stiker | 8/10 |
 | Ekor film tidak diputuskan | G3 FAIL di 5 dari 6 render (hold 0,3–1,7 dtk atau tanpa hold); A5 FAIL 2 dari 6 (fade 2,7–2,8 dtk); A2 WARN 6 dari 6 (puncak −0,3…−0,7 dBFS) | 6/6 render |
 | Diam beku di tengah | G2 WARN di 6 dari 6 render (freeze terpanjang 2,7–5,9 dtk) | 6/6 render |
-| Episode kembar | G7 mode biasa: ep03–ep10 WARN "terlalu mirip", 15 dari 15 pasangan kembar terpicu, 0 dari 84 pasangan lintas | 5/6 render |
+| Episode kembar | G7 mode biasa: ep03–ep10 WARN "terlalu mirip", 15 dari 15 pasangan kembar terpicu, 0 dari 84 pasangan lintas. Episode ini bersaudara dengan isi berbeda; terpicu karena semua frame awal bab kertas krem kosong yang sama (artefak sampel, `review.md` (d)) | 5/6 render |
 
 **Tidak terbukti** di korpus ini (dicurigai, angka tidak mendukung):
 - *Satu pasangan (durasi, ease) mendominasi.* L3 pada `index.html` = NA (0 tween: semua tween ada
@@ -126,7 +126,10 @@ ep04, ep07, ep08, ep10) diambil dari tabel kalibrasi di `references/review.md`.
 7. **Beku di tengah** — frame diam lebih dari sekejap karena tidak ada yang dijadwalkan. Terbukti
    sebagai WARN (G2 6/6).
 8. **Episode kembar** — episode baru hampir identik dengan sebelumnya di palet dan tata letak.
-   Terbukti (G7 15/15 pasangan kembar).
+   Terpicu di G7 15/15, tetapi "kembar" itu episode RustJunior bersaudara yang isinya berbeda:
+   terpicu karena semua frame awal babnya kertas krem kosong yang sama (artefak sampel,
+   `review.md` (d)). Salinan encode ulang resolusi sama tertangkap (bumper 12 dtk: palette 0,0019,
+   layout 0,0094); salinan yang diperkecil ke 720p lolos (layout 0,078).
 9. **Salinan komposisi dengan kosmetik** — kerangka, urutan, dan shot episode sebelumnya dipakai
    lagi; yang berganti hanya teks dan warna. Terbukti di tingkat sumber (urutan komposisi 10/10);
    tidak ada gerbang video yang mengukurnya langsung.

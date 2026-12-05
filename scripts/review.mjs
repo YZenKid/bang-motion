@@ -232,7 +232,7 @@ async function main(argv) {
         fingerprint,
         verdict: Object.fromEntries(gates.map((g) => [g.id, g.status])),
       });
-      seriesInfo.ledger = appended ? `ditambah #${entry.seq}` : `tidak ditambah (video sama dengan #${entry.seq})`;
+      seriesInfo.ledger = appended ? `ditambah #${entry.seq}` : `tidak ditambah (sama dengan #${entry.seq})`;
       seriesInfo.ledgerError = null;
       seriesInfo.revision = entry.revision;
       final.exit = gatesExit;

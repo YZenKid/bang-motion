@@ -565,3 +565,47 @@ test('S2 rising: rasio tepat 1,2× lulus (epsilon); energi awal dan akhir nol �
   assert.equal(zero.status, 'PASS');
   assert.match(zero.value, /tidak terukur/);
 });
+
+// --- Fix wave v1.22: teks S1 jujur, "mulai dipakai", presisi jarak kecil ----------------------
+
+test('S1: episode sebelumnya tanpa deklarasi → teks "tidak dibandingkan", bukan "berbeda"', () => {
+  const g = run({ entries: [entry('ep02', fp(), { declared: null })], series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(g.S1.status, 'PASS', g.S1.value);
+  assert.match(g.S1.value, /tidak dibandingkan: ep02 tanpa deklarasi/);
+  assert.doesNotMatch(g.S1.value, /berbeda dari/);
+});
+
+test('S1: tanpa aspek bersama dengan episode sebelumnya → "tidak ada aspek bersama"', () => {
+  const g = run({ entries: [entry('ep02', fp(), { declared: { lama: 'x' } })], series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(g.S1.status, 'PASS', g.S1.value);
+  assert.match(g.S1.value, /tidak ada aspek bersama dengan ep02/);
+  assert.doesNotMatch(g.S1.value, /berbeda dari/);
+});
+
+test('S1: episode pertama → "belum ada episode sebelumnya"; dibandingkan → menyebut episode dan hitungan', () => {
+  const first = run({ entries: [], series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(first.S1.status, 'PASS', first.S1.value);
+  assert.match(first.S1.value, /belum ada episode sebelumnya/);
+  assert.doesNotMatch(first.S1.value, /berbeda dari/);
+  const ok = run({ entries: [entry('ep02', fp(), { declared: DECL_A })], series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(ok.S1.status, 'PASS', ok.S1.value);
+  assert.match(ok.S1.value, /berbeda dari ep02 \(6\/6 aspek bersama\)/);
+});
+
+test('seriesNotes: SERIES.json pertama kali dipakai → "mulai dipakai sejak", bukan "berubah sejak"', () => {
+  const entries = [entry('e2e-01', fp(), { seriesSha256: null })];
+  const notes = seriesNotes({ entries, episode: 'e2e-02', seriesSha256: NEW, series: {} });
+  assert.ok(notes.some((n) => /^SERIES\.json mulai dipakai sejak e2e-02; e2e-01 \(revisi 1\) direkam tanpa SERIES\.json$/.test(n)), notes.join(' | '));
+  assert.ok(!notes.some((n) => /berubah sejak/.test(n)), notes.join(' | '));
+  // perubahan sungguhan tetap "berubah sejak"
+  const changed = seriesNotes({ entries: [entry('e2e-01', fp(), { seriesSha256: OLD })], episode: 'e2e-02', seriesSha256: NEW, series: {} });
+  assert.ok(changed.some((n) => /SERIES\.json berubah sejak e2e-01/.test(n)));
+});
+
+test('G7: jarak dan ambang < 0,1 dicetak tiga desimal', () => {
+  const dims = structuredClone(cfg.g7.dims);
+  dims.palette.maxDistance = 0.014;
+  const g = run({ entries: [entry('ep02', fp())], fingerprint: fp(), cfg: { ...cfg, g7: { ...cfg.g7, dims } } });
+  assert.match(g.G7.value, /palette 0,000 ≤ 0,014/);
+  assert.match(g.G7.value, /layout 0,000 ≤ 0,15\b/);
+});

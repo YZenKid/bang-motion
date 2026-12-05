@@ -430,8 +430,8 @@ Dua cacat nyata ditemukan mata, keduanya **tidak akan ditangkap peninjau**:
    jadi frame 0 memakai nilai awal objek `S` (keadaan bab 3, skala 9) — satu frame berlian raksasa
    sebelum titik pembuka. Diperbaiki: nilai awal `S` = keadaan t = 0. (Starter memakai pola yang
    sama — `S.camZ` 16 di objek, `tl.set` 13,2 di 0 — diverifikasi: frame 0 starter melompat (camZ
-   16→13,2, stars 0→,85), karena tl.set di t=0 tidak diterapkan pada timeline yang di-pause; tindak
-   lanjut, bukan diperbaiki di v1.22 ini.)
+   16→13,2, stars 0→,85), karena tl.set di t=0 tidak diterapkan pada timeline yang di-pause;
+   diperbaiki di gelombang perbaikan akhir v1.22.0, lihat `references/review.md` (g).)
 2. **Kalimat bab 2 tertimpa berlian** pertama di t = 3 (teks putih menyatu dengan stroke putih,
    «Renc a se lum»). Dipindah ke kanan bawah (`left` 1060 px), lalu ke 900 px karena ujung kanan
    kalimat terlalu dekat tepi pada potret ulang.
@@ -543,7 +543,7 @@ teks laporan akhir. Jam dinding 323 dtk.
 | `LEDGER.json` | `0b5a1942…` → `07ca11d8…`; 2 entri (e2e-01 r1, e2e-02 r1) ditambah oleh `review.mjs`, `verifyChain` → `{ ok: true }` |
 | Berkas di luar folder kerja | tidak ada: semua write/edit di `$TMP/worker-v122/`; satu `find / -xdev` (baca saja, mencari GSAP) |
 | Artefak | `episode.brief.json`, `index.html`, `bukti/` 3 PNG, `check/` 4 PNG, `frames/` 480 PNG, `bumper-e2e-02.mp4` (8,0 dtk, 1920×1080, 60 fps), `review/REVIEW.md` (`worker-REVIEW.md`), `review/contact-sheet.jpg` (`worker-contact-sheet.jpg`, 63 KB) |
-| Review #2 | G0 G2 G3 (end hold 1,0 dtk, bab terakhir 20 %) G6 (3/3) G8 (CV 0,69) L1 L2 S1 S2 (lateral-sweep, rising cocok) PASS; A1–A5 NA bisu, L3 NA (0 tween, tanpa GSAP), G7 NA (semua dimensi dimatikan); "ambang diubah": `--chapters`, `SERIES.json berubah sejak e2e-01` |
+| Review #2 | G0 G2 G3 (end hold 1,0 dtk, bab terakhir 20 %) G6 (3/3) G8 (CV 0,69) L1 L2 S1 S2 (lateral-sweep, rising cocok) PASS; A1–A5 NA bisu, L3 NA (0 tween, tanpa GSAP), G7 NA (semua dimensi dimatikan); "ambang diubah": `--chapters`, `SERIES.json berubah sejak e2e-01`. **Catatan (gelombang perbaikan akhir):** teks S1 di `worker-REVIEW.md:23` ("sah dan berbeda dari episode sebelumnya") tidak jujur — entri e2e-01 di ledger pekerja punya `declared: null` dan `seriesSha256: null`, jadi tidak ada yang dibandingkan. Kini S1 menulis "tidak dibandingkan: e2e-01 tanpa deklarasi" (status tetap PASS), dan catatannya "SERIES.json mulai dipakai sejak e2e-02; e2e-01 (revisi 1) direkam tanpa SERIES.json". `worker-REVIEW.md` dibiarkan apa adanya sebagai rekaman jalan itu. |
 
 ## Kegagalan dan celah (jujur)
 
@@ -551,10 +551,12 @@ teks laporan akhir. Jam dinding 323 dtk.
    masuk ledger; jalan #2 dipakai hanya untuk menambah flag itu. Batas dua jalan tetap dipatuhi,
    tetapi jalan kedua bukan "perintah yang sama persis" sesudah perbaikan. Penyebab yang mungkin:
    langkah 6 di brief terbelah dua baris ("seri: tambahkan … di akhirnya").
-2. **T6 meloloskan "tidak tahu".** Empat dari enam baris kolom "sebelumnya" berisi "tidak tersedia
+2. **T6 meloloskan "tidak tahu" (diperbaiki).** Empat dari enam baris kolom "sebelumnya" berisi "tidak tersedia
    di folder kerja", namun ditandai `beda: ya` dan T6 PASS 6/6. Folder kerja memang tidak memuat
    video atau treatment e2e-01 (treatment Task 17 ada di `skill/docs/…`, tidak ditemukan pekerja).
    Pekerja juga menganggap frasa brief "bukan hanya napas/zoom pelan" sebagai kamera e2e-01.
+   **Diperbaiki** di gelombang perbaikan akhir: sel seperti itu kini dihitung kosong; dijalankan
+   ulang pada `worker-TREATMENT.md`, T6 FAIL 2/6 dengan saran memakai contoh skill sebagai pembanding.
 3. **Persetujuan bukan dari manusia**: pra-setuju lewat catatan orkestrator; pekerja mencatatnya
    apa adanya.
 4. **Bukti tampilan** dipotret sekali dari versi awal (jalur dan berlian saja); tidak dipotret

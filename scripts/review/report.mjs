@@ -103,7 +103,7 @@ export function emptyHistoryWarning(episode, historyCount) {
 }
 
 /**
- * Baris "Seri: …" dan sekitarnya (mode seri). `ledger`: 'ditambah #n' | 'tidak ditambah (video sama dengan #n)'
+ * Baris "Seri: …" dan sekitarnya (mode seri). `ledger`: 'ditambah #n' | 'tidak ditambah (sama dengan #n: video, declared dan SERIES.json sama)'
  * | null (belum/tidak ditulis; `ledgerError` menjelaskan sebabnya). `revision`: revisi entri episode ini
  * (yang ditambahkan atau yang cocok), null bila belum ada entri.
  * @param {{dir:string, episode:string, historyCount:number, seriesPresent:boolean, ledger:string|null,

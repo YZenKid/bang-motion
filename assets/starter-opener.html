@@ -215,7 +215,9 @@ const ACC=new THREE.Color(cssVar('--accent')),ACL=new THREE.Color(cssVar('--acce
 const scene=new THREE.Scene(); scene.fog=new THREE.FogExp2(BASE.getHex(),.012);
 const camera=new THREE.PerspectiveCamera(50,W/H,.1,400);
 
-const S={ grid:.3, dust:.5, stars:0, camX:0,camY:0,camZ:16,camRoll:0,
+/* Nilai awal S = keadaan t=0 (sama dengan tl.set(S,…,0) di LATAR). tl.set di 0 tidak berlaku pada
+   seek(0) pertama timeline yang dijeda, jadi literal inilah yang tampil di frame 0. Ubah keduanya bersama. */
+const S={ grid:.25, dust:.6, stars:.85, camX:0,camY:0,camZ:13.2,camRoll:0,
           bloom:.85, shake:0, heroO:0,heroS:1,heroX:0,heroY:0,heroZ:6 };
 
 /* debu: kelip via sinus per-seed — bukan random per frame. Posisi & seed dari PRNG BERBENIH konstanta:

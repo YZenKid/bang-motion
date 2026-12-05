@@ -6,8 +6,9 @@
 
 - **Treatment + pemeriksa.** `TREATMENT.md` ditulis sebelum membangun (tiga kandidat, pilihan beralasan,
   rencana kamera, tabel "bukan yang sebelumnya") dan diperiksa `review.mjs --treatment` (gerbang T0–T8;
-  kemiripan = koefisien overlap kata isi, ambang 0,6). T6 meloloskan sel "tidak tersedia" — kelemahan
-  gerbang yang diketahui, tindak lanjut.
+  kemiripan = koefisien overlap kata isi, ambang 0,6). Sel "sebelumnya" tanpa pengetahuan nyata ("tidak tahu", "tidak tersedia …",
+  "belum ada", "n/a", "?", placeholder) dihitung kosong untuk hitungan "beda"; bila belum ada episode
+  sebelumnya, pembandingnya contoh skill (`references/treatment.md`, Contoh terisi).
 - **Bukti tampilan + batas dua jalan.** Potret `snap.mjs` di detik kunci sebelum render akhir; perbaikan
   dibatasi dua kali jalan review (jalan kedua, bila masih `1`, diserahkan apa adanya).
 - **Sidik jari + LEDGER + G7/S1/S2.** Tiap review mencatat sidik jari video ke `LEDGER.json`
@@ -15,6 +16,10 @@
   `episode.brief.json` untuk mode seri. **Hasil kalibrasi jujur:** G7 dikirim sebagai **warn**, dengan
   hanya dimensi palette dan layout yang aktif (empat lainnya mati karena tidak memisahkan kelompok).
   G7 menangkap video kembar/hampir kembar (15/15 kembar terpicu, 0/84 lintas), **bukan** monoton gaya.
+  "Kembar" kalibrasi itu adalah episode RustJunior bersaudara yang isinya berbeda; terpicu hanya karena
+  semua frame awal babnya kertas krem kosong yang sama (artefak pengambilan sampel, `references/review.md`
+  (d)). Salinan encode ulang diukur: bumper 12 dtk CRF 23/30 resolusi sama palette 0,0019, layout 0,0094
+  (tertangkap); diperkecil ke 720p layout 0,078 > 0,044 (lolos).
   Di mode seri dengan palette+grid sebagai identitas G7 `NA`. Pertahanan terhadap monoton adalah
   gerbang treatment T6 dan S1/S2, bukan G7. Korpus kecil (satu seri, tujuh starter satu keluarga).
 - **L2 (teks DOM terpotong/terlalu kecil).** Browser tanpa kepala lewat `--html`; `minTextFrac` 0,0278,
@@ -34,13 +39,31 @@
 **Batas yang diketahui**
 - earshot **tidak** dijalankan; A5 ep04/ep10/oltify (2,6–2,8 dtk vs 2,5) belum dicek telinga. Jalur:
   uji earshot opsional v1.23 hanya dengan izin user, atau telinga user.
-- Lompatan frame 0 pada `starter-opener.html` (`tl.set` di 0 tidak berlaku pada timeline yang dijeda)
-  ditemukan dan **tidak diperbaiki** di v1.22.0; tindak lanjut.
-- T6 meloloskan sel "tidak tersedia"; tindak lanjut.
+- Lompatan frame 0 pada starter (`tl.set` di 0 tidak berlaku pada `seek(0)` pertama timeline yang
+  dijeda) **diperbaiki** di gelombang perbaikan akhir: nilai awal `S` di `starter-opener.html` dan `C`
+  di keempat explainer kolase = keadaan t=0; `draw()` dan adegan pertama `-panggung` langsung diset.
+  Diverifikasi dengan potret Chromium t=0 vs t=1/60 (GSAP lokal 3.15, bukan 3.12.5 CDN): SSIM
+  opener 0,82 → 0,92 (sisa = napas kamera dan dorongan), kartun 0,92 → 1,00, panggung 0,88 → 1,00.
+- Dibiarkan (minor): `REVIEW.md`/`review.json` tidak ditulis atomik; puppeteer untuk L2 ter-resolve
+  dari folder kerja lebih dulu; cabang tak terjangkau di `motion.mjs`; komentar kepala starter masih
+  menyebut v1.19.0; tiga cacat L2 starter (jurnalisme ×2, katalog 25 px); trailer commit campuran.
+- T6 dulu meloloskan sel "tidak tersedia" (terlihat di uji pekerja); **diperbaiki** di gelombang
+  perbaikan akhir: sel seperti itu dihitung kosong. Treatment pekerja (`worker-TREATMENT.md`) kini
+  gagal T6 2/6; treatment bukti (`TREATMENT.md`) tetap lulus. Frasa dicocokkan di awal sel; "tidak
+  ada …" sengaja tidak termasuk ("tidak ada musik" deskripsi nyata), jadi ketidaktahuan yang ditulis
+  dengan kata lain masih lolos.
+- Sisa celah S1 (`references/seri.md` "Batas yang jujur"): (a) menyusutkan `variable`/mengosongkan
+  daftarnya bersama brief menurunkan syarat = min(`min-different-from-last`, aspek bersama) — terlihat
+  sebagai "SERIES.json berubah", tidak diblokir; (b) entri sebelumnya yang deklarasinya tidak lengkap
+  menurunkan syarat episode berikutnya; (c) nilai teks bebas yang beda nama saja dihitung berbeda.
+  Teks S1 kini jujur bila tidak ada yang dibandingkan ("tidak dibandingkan: <ep> tanpa deklarasi",
+  "tidak ada aspek bersama", "belum ada episode sebelumnya").
+- Ubahan langsung pada `scripts/review.defaults.json` tidak terdeteksi dan tidak dicatat di
+  `REVIEW.md` (hanya flag CLI); jaga berkas itu di git.
 - Cue map penuh, `suara.md`, A6/A7 menyusul di v1.23.
 
 **Uji**
-- `node --test tests/review/` — 386 lulus, 14 dilewati (integrasi DOM butuh `REVIEW_PUPPETEER`).
+- `node --test tests/review/` — 400 lulus, 14 dilewati (integrasi DOM butuh `REVIEW_PUPPETEER`); sesudah gelombang perbaikan akhir.
 
 **Terinspirasi dari / kredit**
 - motion-anything (Apache-2.0): lapisan sutradara yang merencanakan sebelum membangun.

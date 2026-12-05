@@ -261,11 +261,11 @@ It writes `REVIEW.md`, `review.json`, and `contact-sheet.jpg`. `REVIEW.md` alway
 v1.22.0 extends the reviewer in four short ways:
 
 - **Treatment.** Before building, the agent writes `TREATMENT.md` (three candidates, a chosen one, a camera and cue plan, a "not like the previous one" table); `node scripts/review.mjs --treatment TREATMENT.md` checks it (T0–T8). Proof frames are taken before the final render, and the fix rounds are capped at two review runs.
-- **Variety.** Each review records a fingerprint of the video in `LEDGER.json` (hash-chained). G7 compares the palette and layout of chapter-start frames with the last episodes: it catches near-duplicate videos, **not** stylistic monotony (that defence is the treatment gate T6 and, in series mode, S1/S2). Severity warn.
+- **Variety.** Each review records a fingerprint of the video in `LEDGER.json` (hash-chained). G7 compares the palette and layout of chapter-start frames with the last episodes: it catches near-duplicate videos, **not** stylistic monotony (that defence is the treatment gate T6 and, in series mode, S1/S2). Severity warn. The 15 calibration "twins" are sibling RustJunior episodes with different content; they trigger only because every chapter-start frame there is the same blank cream paper (a sampling artifact, `references/review.md` (d)). Same-size re-encodes of a 12 s bumper were caught (palette 0.0019, layout 0.0094); a 720p downscale escaped (layout 0.078 > 0.044).
 - **Series.** `SERIES.json` states what stays (identity) and what must change per episode (variable); `episode.brief.json` declares this episode's values (S1), and S2 checks the declared camera/pacing against the video. See `references/seri.md`.
 - **L2.** With `--html`, a headless browser looks for text clipped by the frame edge or smaller than the size floor (severity warn; expect false positives on moving text, see `references/review.md` (e)).
 
-Thresholds live in `scripts/review.defaults.json` and were calibrated on a real corpus (see `references/review.md`). The CLI records any change you make to them in `REVIEW.md` (including `--chapters`, which decides the G3 share and the per-chapter G6 judgement); the agent is told not to edit them to pass. `--end-hold-max` can only tighten the end hold (the effective maximum is the smaller of 1.4 s and your value).
+Thresholds live in `scripts/review.defaults.json` and were calibrated on a real corpus (see `references/review.md`). The CLI records threshold changes made **through its flags** in `REVIEW.md` under "ambang diubah" (including `--chapters`, which decides the G3 share and the per-chapter G6 judgement); a direct edit of `scripts/review.defaults.json` is **not** detected or recorded, so keep that file under git and check `git diff` — the agent is told not to edit it to pass. `--end-hold-max` can only tighten the end hold (the effective maximum is the smaller of 1.4 s and your value).
 
 Known limits, stated plainly:
 
@@ -273,7 +273,7 @@ Known limits, stated plainly:
 - Scene-cut chapters (`scdet`) are coarse on long videos (an 8–11 minute episode got 3–5 chapters for 7 real ones). Pass `--chapters` for long videos; without it the last-chapter share is not judged.
 - G0 still counts near-black backgrounds (about #0a0a14 and darker) as black; a dark design such as #14141e passes.
 - It takes time: seconds to a few minutes for short clips, several minutes for 8–11 minute videos.
-- v1.22.0 added the director layer, variety/series checks and L2 (below); G7 only catches near-duplicate videos, not stylistic monotony. Not in this release: the sound guide (planned for v1.23.0).
+- v1.22.0 added the director layer, variety/series checks and L2 (below); G7 only catches near-duplicate videos (in the calibration, by identical blank chapter-start frames), not stylistic monotony. Not in this release: the sound guide (planned for v1.23.0).
 
 ## How the rules work
 

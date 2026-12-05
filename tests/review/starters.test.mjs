@@ -45,3 +45,30 @@ test('starter-opener: debu dari PRNG berbenih konstanta', () => {
   assert.match(html, /mulberry32\(\s*(0x[0-9a-fA-F]+|\d+|[A-Z_]+)\s*\)/);
   assert.match(html, /\bconst\s+[A-Z_]*SEED\s*=\s*(0x[0-9a-fA-F]+|\d+)\s*;/);
 });
+
+// Fix wave v1.22: tl.set(...) di 0 tidak berlaku pada seek(0) pertama timeline yang dijeda, jadi
+// keadaan awal literal harus sama dengan keadaan t=0 (frame 0 tidak boleh melompat ke frame 1).
+const num = (s) => Number(s);
+const objLit = (src) => Object.fromEntries([...src.matchAll(/(\w+)\s*:\s*(-?[\d.]+)/g)].map((m) => [m[1], num(m[2])]));
+
+test('starter-opener: literal S = keadaan tl.set(S,…,0)', () => {
+  const html = read('starter-opener.html');
+  const lit = objLit(/const S=\{([^}]*)\}/.exec(html)[1]);
+  const at0 = objLit(/tl\.set\(S,\{([^}]*)\},0\)/.exec(html)[1]);
+  for (const [k, v] of Object.entries(at0)) assert.equal(lit[k], v, `S.${k}`);
+});
+
+for (const f of ['starter-explainer-kartun.html', 'starter-explainer-jurnalisme.html',
+  'starter-explainer-katalog.html', 'starter-explainer-sketsa.html']) {
+  test(`${f}: literal C = keadaan tl.set(C,…,0); draw() menyembunyikan garis langsung`, () => {
+    const html = read(f);
+    const lit = objLit(/const C=\{([^}]*)\}/.exec(html)[1]);
+    const at0 = objLit(/tl\.set\(C,\{([^}]*)\},0\)/.exec(html)[1]);
+    for (const k of ['x', 'y', 'z']) assert.equal(lit[k], at0[k], `C.${k}`);
+    assert.match(html, /const draw=[^\n]*gsap\.set\(p,\{opacity:0\}\)/);
+  });
+}
+
+test('starter-explainer-panggung: adegan pertama tampil langsung (bukan hanya tl.set di 0)', () => {
+  assert.match(read('starter-explainer-panggung.html'), /gsap\.set\(P1\.g,\{display:'block'\}\)/);
+});

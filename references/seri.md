@@ -143,8 +143,10 @@ node <skill>/scripts/review.mjs --treatment TREATMENT.md
 bervariasi bertumpuk (`references/review.md` bagian (d)). Keduanya diambil dari frame **awal bab**,
 jadi yang tertangkap adalah video kembar/hampir kembar ("bab dibuka dengan frame yang sama"),
 **bukan** monoton gaya (gerak masuk sama, kamera napas, resep pembuka sama). Di mode seri dengan
-`palette` dan `grid` sebagai identitas — seperti contoh di atas; juga bila hanya salah satunya yang identitas, karena dua dimensi G7 yang tersisa tidak cukup untuk memicu — G7 selalu `NA` ("semua dimensi
-dimatikan"), **bahkan untuk dua video yang identik byte demi byte**.
+`palette` dan `grid` sebagai identitas — seperti contoh di atas; juga bila hanya salah satunya yang identitas, karena satu dimensi G7 yang tersisa tidak cukup untuk memicu — G7 selalu `NA`,
+**bahkan untuk dua video yang identik byte demi byte**. Pesannya "semua dimensi dimatikan" bila
+keduanya identitas, dan "kurang dari 2 dimensi terukur di kedua sisi" bila hanya salah satunya
+(di episode pertama: "belum ada riwayat").
 
 Pertahanan terhadap monoton adalah: T6 di treatment (tabel "bukan yang sebelumnya"), S1
 (deklarasi wajib berbeda dari episode sebelumnya), S2 (deklarasi kamera/tempo dicek pada video),
@@ -198,3 +200,17 @@ dicetak di `REVIEW.md` (angka yang tiba-tiba turun terlihat, plus `PERINGATAN` r
 dan folder seri yang disimpan di git (`git diff` memperlihatkan apa pun yang berubah). Hak akses
 berkas **bukan** pertahanan: berkas diganti lewat rename, yang berhasil walau `LEDGER.json`
 read-only selama foldernya bisa ditulis.
+
+S1 juga punya sisa celah yang diketahui (hanya membandingkan deklarasi, bukan video):
+
+1. **Menyusutkan `SERIES.json`.** Mengurangi daftar `variable` atau mengosongkan daftar nilainya
+   bersamaan dengan brief menurunkan syarat, karena yang dituntut adalah min(`min-different-from-last`,
+   aspek bersama). Terlihat sebagai "SERIES.json berubah sejak …" di "ambang diubah", tidak
+   diblokir; `git diff` folder seri yang menangkapnya.
+2. **Entri sebelumnya yang deklarasinya tidak lengkap** (mis. dari sebelum semua aspek `variable`
+   diwajibkan, atau `declared: null`) menurunkan syarat episode berikutnya: aspek yang tidak ada di
+   entri itu tidak dihitung bersama. Tanpa deklarasi sama sekali S1 menulis "tidak dibandingkan:
+   <ep> tanpa deklarasi"; tanpa aspek bersama "tidak dibandingkan: tidak ada aspek bersama".
+3. **Nilai teks bebas yang beda nama saja** (mis. `hero-moment` "jam pasir terbalik" lalu "jam
+   pasir dibalik") dihitung berbeda; S1 membandingkan teks yang dinormalkan, bukan makna. Mata
+   dan T6 yang menangkapnya.

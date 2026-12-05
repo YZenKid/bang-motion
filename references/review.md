@@ -555,8 +555,13 @@ dan loudness bertumpuk) — itu kebetulan korpus, bukan bukti.
 - Kelompok bervariasi pendek (8–50 dtk) dan kembar panjang (8–11 menit): sebagian jarak
   mungkin mencerminkan durasi/jumlah bab, bukan gaya.
 - Loudness hanya terukur pada 9 dari 16 video (starter bisu → `null`).
-- Ambang palette 0,014 sangat dekat dengan nol; derau encode atau satu elemen yang masuk lebih
-  awal di awal bab bisa membuat kembar "berbeda". Tidak diuji.
+- Ambang palette 0,014 sangat dekat dengan nol. Derau encode diukur (gelombang perbaikan akhir,
+  bumper e2e 12 dtk, `--chapters 0,2,5.5,7,9.2`): encode ulang x264 CRF 23 dan CRF 30 resolusi
+  sama → palette 0,0019, layout 0,0094 (tertangkap, G7 WARN 0/2 berbeda); diperkecil ke 720p lalu
+  CRF 26 → palette 0,0027, layout 0,078 > 0,044 (lolos, 1/2 berbeda). Peninjau Task 9 melaporkan
+  salinan RustJunior yang di-encode ulang di palette 0,0006–0,0052 dan layout ≤ 0,031 (angka
+  peninjau, tidak diulang di sini). Satu elemen yang masuk lebih awal di awal bab tetap bisa membuat
+  kembar "berbeda"; itu tidak diuji.
 - Tidak ada uji mata bahwa episode RustJunior "terlalu mirip" dalam arti yang dimaksud spec
   (komposisi tetap memang aturan seri itu, SERIES-STYLE §2–3, §7.9).
 
@@ -591,6 +596,7 @@ Gerbang opsional, hanya dengan `--html`, urutan setelah L3. Berkas: `scripts/rev
   skrip (pola `loadPuppeteer` di `snap.mjs`). `puppeteer-core` memakai `PUPPETEER_EXECUTABLE_PATH` atau
   Chromium/Chrome pertama yang ada di daftar tetap (`/usr/bin/chromium`, …, path macOS/Windows
   standar). Tidak ketemu → L2 `NA` "puppeteer/Chromium tidak ditemukan". Tidak pernah mengunduh.
+  Karena folder kerja dicoba lebih dulu, paket puppeteer milik proyek menang atas milik skill.
 - **Isolasi**: satu Chromium per review (berurutan, tidak paralel), profil `user-data-dir` sementara
   yang unik dan dihapus sesudahnya; browser ditutup di `finally` (galat, batas waktu, seek gagal),
   dan bila `close()` macet prosesnya di-`SIGKILL`; unduhan ditolak (`Browser.setDownloadBehavior deny`).
@@ -768,12 +774,19 @@ gabungan 7–11 (25% vs ambang 11,3%).
 - **G7 mengukur kembar/hampir kembar, bukan monoton gaya.** Hanya dimensi palette dan layout yang
   aktif, keduanya dari frame awal bab, dan severity `warn` (bagian (d)). Pertahanan terhadap
   monoton gaya ada di gerbang treatment T6 dan di S1/S2, bukan di G7.
-- **T6 meloloskan sel "tidak tersedia".** Pemeriksa treatment menganggap sel "sebelumnya" yang
-  berisi "tidak tersedia" sebagai terisi, sehingga pekerja yang tidak punya bahan episode
-  sebelumnya bisa menandai "beda: ya" tanpa tahu nilai lamanya (terlihat di uji pekerja, Task 19).
-  Kelemahan gerbang yang diketahui; tindak lanjut.
-- **Starter: frame 0 melompat.** `assets/starter-opener.html` menulis keadaan awal lewat `tl.set`
-  di 0 yang tidak berlaku pada timeline yang dijeda (kamera 16 → 13,2 dan bintang 0 → 0,85 di frame
-  1). Ditemukan di bukti e2e, **belum diperbaiki di v1.22.0**; tindak lanjut.
+- **T6 dan sel "tidak tahu" (diperbaiki).** Uji pekerja (Task 19) menunjukkan T6 dulu menganggap
+  sel "sebelumnya" berisi "tidak tersedia" sebagai terisi. Kini sel tanpa pengetahuan nyata
+  ("tidak tersedia …", "tidak tahu", "tidak diketahui", "belum ada", "belum tahu", "unknown",
+  "n/a", "na", "-", "?", kata placeholder) dihitung kosong untuk hitungan "beda", dan saran T6
+  menunjuk contoh skill sebagai pembanding bila belum ada episode sebelumnya. Sisa batas: frasa
+  dicocokkan di awal sel, "tidak ada …" sengaja tidak termasuk, jadi ketidaktahuan yang ditulis
+  dengan kata lain masih lolos.
+- **Starter: frame 0 melompat (diperbaiki).** `assets/starter-opener.html` menulis keadaan awal
+  lewat `tl.set` di 0 yang tidak berlaku pada `seek(0)` pertama timeline yang dijeda (kamera 16 →
+  13,2 dan bintang 0 → 0,85 di frame 1). Pola sama ada di keempat explainer kolase (kamera `C`
+  penuh → close-up, garis `draw()` tampak di frame 0) dan `-panggung` (adegan pertama kosong di
+  frame 0). Kini nilai awal literal = keadaan t=0 dan `draw()`/adegan pertama diset langsung; potret
+  Chromium t=0 vs t=1/60: SSIM opener 0,82 → 0,92 (sisa napas + dorongan kamera), kartun 0,92 →
+  1,00, panggung 0,88 → 1,00 (GSAP lokal 3.15 menggantikan CDN 3.12.5).
 - **Uji pekerja = satu kali jalan satu model** (bukti kepatuhan, bukan bukti mutu atau
   keandalan).
