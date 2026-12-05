@@ -32,11 +32,11 @@
   "a3": { "maxFirstSound": 0.5 },
   "a4": { "maxHole": 1.5 },
   "a5": { "maxFade": 2.5, "maxDropLu": 6, "declineLu": 2, "declinePercentile": 0.9, "declineWarmupSec": 0.4 },
-  "a6": { "minDipLu": 10, "minDipSec": 0.3, "tolSec": 0.25 },
+  "a6": { "minDipLu": 10, "minDipSec": 0.3, "tolSec": 0.25, "windowSec": 0.4 },
   "a7": { "maxSilentShare": 0.8 },
   "l2": { "sampleSec": 1, "maxSamples": 60, "edgePx": 2, "minTextFrac": 0.0278, "readyTimeoutSec": 30, "totalTimeoutSec": 120, "allowCdn": true },
   "l3": { "maxShare": 0.6, "minTweens": 5, "window": 300 },
-  "chapters": { "minLen": 3, "fallbackWindow": 10 },
+  "chapters": { "minLen": 3, "fallbackWindow": 10, "treatmentDriftSec": 1 },
   "allowSilenceWarnShare": 0.2,
   "treatment": {
     "maxCandidateSimilarity": 0.6,

@@ -233,20 +233,40 @@ const curve = (hole, depth = -40) => Array.from({ length: 101 }, (_, i) => {
   return { t, m: t >= hole[0] - 1e-9 && t <= hole[1] + 1e-9 ? depth : -14 };
 });
 
-test('findDips: lubang -40 LUFS di 5–6 dtk pada kurva -14 → satu dip ≈5–6', () => {
-  const dips = findDips(curve([5, 6]), -14, cfg);
+// Kurva M ebur128 = jendela 0,4 dtk (a6.windowSec) yang BERAKHIR di t: hening nyata a–b tampak
+// sebagai frame rendah kira-kira dari a + 0,4 sampai b. findDips mengembalikan rentang waktu audio.
+test('findDips: frame rendah 5,4–6,0 (hening nyata 5–6) → satu dip ≈5–6 dalam waktu audio', () => {
+  const dips = findDips(curve([5.4, 6]), -14, cfg);
   assert.equal(dips.length, 1);
   assert.ok(Math.abs(dips[0].start - 5) < 0.11, String(dips[0].start));
   assert.ok(Math.abs(dips[0].end - 6) < 0.11, String(dips[0].end));
   assert.ok(dips[0].depthLu >= cfg.a6.minDipLu);
 });
 
-test('findDips: lubang 0,2 dtk → tidak ada dip; -inf dihitung sebagai hening', () => {
-  assert.deepEqual(findDips(curve([5, 5.2]), -14, cfg), []);
+test('findDips: panjang dip = rentang frame + a6.windowSec; lebih pendek dari minDipSec → tidak ada dip', () => {
+  // satu frame rendah = 0,4 dtk audio ≥ 0,3: dip
+  assert.equal(findDips(curve([5, 5]), -14, cfg).length, 1);
+  // minDipSec 1 dtk: rentang 0,2 + 0,4 = 0,6 dtk < 1 → bukan dip
+  const long = { ...cfg, a6: { ...cfg.a6, minDipSec: 1 } };
+  assert.deepEqual(findDips(curve([5, 5.2]), -14, long), []);
   assert.equal(findDips(curve([3, 4], -Infinity), -14, cfg).length, 1);
   // turun 3 LU saja bukan dip
   assert.deepEqual(findDips(curve([3, 6], -17), -14, cfg), []);
 });
+
+// Lubang nyata pendek pada klip sine (Important 1, fix round 1): lubang 0,5 dan 0,65 dtk dulu
+// "terlalu singkat" karena panjang diukur pada kurva M tanpa panjang jendela.
+for (const [len, ok] of [[0.5, true], [0.65, true], [0.75, true], [0.2, false]]) {
+  test(`A6: lubang nyata ${len} dtk + cue hening yang sama → ${ok ? 'PASS' : 'gagal'}`, async () => {
+    const by = await cueGates(`au-hole-${len}`, { gainDb: 10, holes: [[4, 4 + len]] }, [cue('hening', 4, 4 + len)]);
+    if (ok) assert.equal(by.A6.status, 'PASS', by.A6.value + by.A6.advice);
+    else {
+      assert.equal(by.A6.status, 'FAIL');
+      assert.match(by.A6.advice, /tidak ada hening/);
+      assert.doesNotMatch(by.A6.advice, /< 0,3 dtk\)/); // tidak pernah mengaku lubang < minDipSec tanpa ukuran
+    }
+  });
+}
 
 test('A6: lubang 4–5 dtk + cue hening 4–5 → PASS "hening terencana ada 1/1"', async () => {
   const by = await cueGates('au-holes45', { gainDb: 10, holes: [[4, 5]] }, [cue('hening', 4, 5)]);
@@ -320,11 +340,12 @@ test('parseEbur: "M: nan" (senyap digital) tidak masuk frames tetapi masuk curve
   assert.deepEqual(parsed.curve, [{ t: 0.4, m: -20.5 }, { t: 0.5, m: -Infinity }]);
 });
 
-test('A6 (murni): turun dalam tetapi terlalu singkat → saran menyebut "terlalu singkat", bukan "hanya turun"', () => {
-  const frames = curve([5.0, 5.1], -40); // 0,1 dtk < a6.minDipSec
-  const g = plannedSilenceGate([cue('hening', 5, 6)], { I: -14, frames, curve: frames }, strict);
+test('A6 (murni): turun dalam tetapi lebih singkat dari minDipSec → saran menyebut panjang terukur', () => {
+  const long = { ...strict, a6: { ...cfg.a6, minDipSec: 1 } };
+  const frames = curve([5.0, 5.2], -40); // 0,2 + 0,4 = 0,6 dtk audio < 1
+  const g = plannedSilenceGate([cue('hening', 5, 6)], { I: -14, frames, curve: frames }, long);
   assert.equal(g.status, 'FAIL');
-  assert.match(g.advice, /turun 26,0 LU tetapi terlalu singkat/);
+  assert.match(g.advice, /turun 26,0 LU tetapi hanya 0,6 dtk \(< 1 dtk\)/);
   assert.doesNotMatch(g.advice, /hanya turun/);
   const flat = curve([5, 6], -17);
   const h = plannedSilenceGate([cue('hening', 5, 6)], { I: -14, frames: flat, curve: flat }, strict);

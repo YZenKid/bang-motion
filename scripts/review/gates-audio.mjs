@@ -11,7 +11,7 @@ const TAIL_WINDOW = 3; // detik
 export const SILENT_LUFS = -69.9; // ebur128 memberi -70,0 LUFS (ambang gating absolut) untuk trek senyap
 const SILENT_TEXT = 'audio senyap (tanpa suara)';
 
-const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+export const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 const fmt2 = (n) => String(Math.round(n * 100) / 100).replace('.', ',');
 const pct = (x) => Math.round(x * 100);
 const num = (s) => (/inf/.test(s) ? (s.startsWith('-') ? -Infinity : Infinity) : Number(s));
@@ -26,7 +26,7 @@ const TITLES = {
   A7: 'Suara yang dijanjikan terdengar',
 };
 const IDS = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
-const SOUND_KINDS = new Set(['musik', 'foley', 'ambience', 'vo']);
+export const SOUND_KINDS = new Set(['musik', 'foley', 'ambience', 'vo']);
 const PRESENCE = '(hadir, bukan selaras)';
 const M_FLOOR = -120; // ebur128 menulis sekitar -120 LUFS (atau -inf) untuk jendela senyap
 
@@ -253,30 +253,35 @@ function a5(full, tail, sil, allow, duration, cfg) {
 // --- A6/A7: cue map ------------------------------------------------------
 
 /**
- * Rentang kontinu kurva M yang turun ≤ integrated − a6.minDipLu selama ≥ a6.minDipSec (start/end =
- * detik frame pertama/terakhir; -inf dihitung turun). depthLu = turun terdalam (lantai -120 LUFS).
- * @param {{t:number,m:number}[]} frames  @param {number} integrated  @param {object} cfg
- * @returns {{start:number,end:number,depthLu:number}[]}
+ * Semua rentang kontinu kurva M dengan M ≤ integrated − a6.minDipLu, dalam WAKTU AUDIO: M di frame t
+ * adalah jendela a6.windowSec (0,4 dtk) yang berakhir di t, jadi rentang frame t1..t2 berarti hening
+ * kira-kira dari t1 − windowSec sampai t2 (panjang = t2 − t1 + windowSec). -inf dihitung turun.
+ * depthLu = turun terdalam (lantai -120 LUFS).
  */
-export function findDips(frames, integrated, cfg) {
-  const { minDipLu, minDipSec } = cfg.a6;
+function lowRuns(frames, integrated, cfg) {
+  const { minDipLu, windowSec } = cfg.a6;
   if (!Number.isFinite(integrated)) return [];
   const th = integrated - minDipLu;
   const out = [];
   let cur = null;
-  const close = () => {
-    if (cur && cur.end - cur.start >= minDipSec - 1e-9) out.push(cur);
-    cur = null;
-  };
   for (const f of frames || []) {
     if (f.m <= th) {
       const depth = integrated - Math.max(f.m, M_FLOOR);
-      if (!cur) cur = { start: f.t, end: f.t, depthLu: depth };
+      if (!cur) { cur = { start: f.t - windowSec, end: f.t, depthLu: depth }; out.push(cur); }
       else { cur.end = f.t; cur.depthLu = Math.max(cur.depthLu, depth); }
-    } else close();
+    } else cur = null;
   }
-  close();
+  for (const r of out) r.start = Math.max(0, r.start);
   return out;
+}
+
+/**
+ * Dip = rentang lowRuns sepanjang ≥ a6.minDipSec waktu audio.
+ * @param {{t:number,m:number}[]} frames  @param {number} integrated  @param {object} cfg
+ * @returns {{start:number,end:number,depthLu:number}[]}
+ */
+export function findDips(frames, integrated, cfg) {
+  return lowRuns(frames, integrated, cfg).filter((r) => r.end - r.start >= cfg.a6.minDipSec - 1e-9);
 }
 
 /**
@@ -314,9 +319,12 @@ export function plannedSilenceGate(cues, full, cfg) {
     if (dips.some((d) => d.start <= hi && d.end >= lo)) continue;
     const ms = curve.filter((f) => f.t >= lo && f.t <= hi).map((f) => Math.max(f.m, M_FLOOR));
     const drop = ms.length ? Math.max(0, full.I - Math.min(...ms)) : 0;
-    // Turun cukup dalam tetapi tidak selama a6.minDipSec: sebut itu, jangan "hanya turun".
-    const why = drop >= minDipLu
-      ? `turun ${fmt(drop)} LU tetapi terlalu singkat (< ${fmt2(minDipSec)} dtk)`
+    // Turun cukup dalam tetapi lebih pendek dari a6.minDipSec: sebut panjang terukurnya (waktu audio).
+    // Dengan windowSec 0,4 ≥ minDipSec 0,3 cabang ini praktis tak tercapai (satu frame rendah = 0,4 dtk).
+    const short = lowRuns(curve, full.I, cfg).filter((r) => r.start <= hi && r.end >= lo);
+    const longest = short.reduce((m, r) => Math.max(m, r.end - r.start), 0);
+    const why = short.length
+      ? `turun ${fmt(drop)} LU tetapi hanya ${fmt(longest)} dtk (< ${fmt2(minDipSec)} dtk)`
       : `hanya turun ${fmt(drop)} LU`;
     missing.push(`di ${fmt(c.start)}–${fmt(c.end)} dtk tidak ada hening (${why})`);
   }

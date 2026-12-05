@@ -18,10 +18,14 @@ test('severity default: G2, G7, G8, A6, A7, L2, L3, S2, T9 = warn; gerbang lain 
 
 // A6/A7 (v1.23 Task 2): tebakan awal, dikalibrasi Task 4; warn sampai terbukti memisahkan.
 test('a6/a7 default: tebakan awal hening dan kehadiran suara, severity warn', () => {
-  assert.deepEqual(cfg.a6, { minDipLu: 10, minDipSec: 0.3, tolSec: 0.25 });
+  assert.deepEqual(cfg.a6, { minDipLu: 10, minDipSec: 0.3, tolSec: 0.25, windowSec: 0.4 });
   assert.deepEqual(cfg.a7, { maxSilentShare: 0.8 });
   assert.equal(cfg.severity.A6, 'warn');
   assert.equal(cfg.severity.A7, 'warn');
+});
+
+test('chapters.treatmentDriftSec = 1 (peringatan Bab: treatment jauh dari potongan scdet)', () => {
+  assert.equal(cfg.chapters.treatmentDriftSec, 1);
 });
 
 test('severity.L1 = fail (starter bersih sejak v1.22)', () => {

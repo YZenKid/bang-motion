@@ -11,6 +11,7 @@
 //   sweep-then-static sapuan separuh pertama lalu diam
 // tint:'0xRRGGBB' menimpa kanvas dengan warna itu (semi-transparan); seed:N = benih kanvas (default 1234).
 // Keduanya ikut hash nama berkas cache (seluruh spec di-hash) dan nama berkas kanvas (seed).
+// invertAfter:N membalik warna (negate) mulai detik N: satu potongan adegan keras untuk scdet.
 // freeze:[a,b] menahan frame pada [a,b]; tailHold:N menahan frame terakhir selama N detik
 // (durasi total tetap `seconds`: N detik terakhir adalah frame yang ditahan).
 //
@@ -93,6 +94,7 @@ function buildArgs(spec, out) {
   if (video === 'dark') {
     graph = `color=c=white:s=40x40:r=${fps}[box];${graph}[bg];[bg][box]overlay=x='mod(t*120,${w - 40})':y=${Math.round(h / 2 - 20)}:shortest=0,format=yuv420p`;
   }
+  if (spec.invertAfter != null) graph += `,negate=enable='gte(t,${spec.invertAfter})'`;
   if (spec.freeze) {
     const [fa, fb] = spec.freeze;
     const first = Math.round(fa * fps), last = Math.max(first, Math.round(fb * fps) - 1);

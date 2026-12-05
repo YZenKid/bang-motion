@@ -379,11 +379,31 @@ test('bab treatment melewati durasi → bab dipotong, satu baris peringatan', as
     assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
     const { md, j } = readOut(out);
     assert.deepEqual(j.chapters.map((c) => c.start), [0, 4.5]);
-    const warn = md.split('\n').filter((l) => /^PERINGATAN: .*bab/i.test(l));
+    const warn = md.split('\n').filter((l) => /^PERINGATAN: .*dipotong/i.test(l));
     assert.equal(warn.length, 1, md);
     assert.match(warn[0], /9/);
-    assert.match(warn[0], /dipotong/);
-    assert.equal(j.warnings.length, 1);
+    assert.equal(j.warnings.filter((w) => /dipotong/.test(w)).length, 1);
+  }));
+});
+
+test('Bab: treatment jauh dari potongan scdet → satu PERINGATAN menyebut batas dan potongan terdekat', async () => {
+  // klip 12 dtk, satu potongan keras di 4,5 dtk; Bab: 0, 4.5, 9 → batas 9 tidak didukung scdet.
+  const clip = await makeClip('cli-cut45', { ...TREAT_CLIP, video: 'static', invertAfter: 4.5 });
+  await withOut((out) => withTreatment(TREATMENT_GOOD, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    const drift = md.split('\n').filter((l) => /^PERINGATAN: .*scdet/.test(l));
+    assert.equal(drift.length, 1, md);
+    assert.match(drift[0], /\b9 dtk/);
+    assert.match(drift[0], /terdekat 4,5 dtk/);
+    assert.doesNotMatch(drift[0], /bab TREATMENT\.md di 4\.5 dtk/);
+    assert.ok(!j.gates.some((x) => /drift|scdet/.test(x.id)), 'peringatan, bukan gerbang');
+  }));
+  // --chapters eksplisit: Bab: treatment tidak dipakai → tanpa peringatan geser
+  await withOut((out) => withTreatment(TREATMENT_GOOD, (f) => {
+    cli([clip, '--treatment', f, '--chapters', '0,4.5', '--out', out]);
+    assert.doesNotMatch(readOut(out).md, /PERINGATAN: .*scdet/);
   }));
 });
 

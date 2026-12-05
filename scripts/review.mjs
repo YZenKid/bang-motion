@@ -10,7 +10,7 @@ import { parseArgs, HELP } from './review/args.mjs';
 import { ffprobeInfo, grayFrames, loadDefaults, ReviewError } from './review/ffmpeg.mjs';
 import { sceneCuts, chapterBounds } from './review/chapters.mjs';
 import { videoHealthGates } from './review/gates-video.mjs';
-import { audioGates, isSilentAudio, fitCues } from './review/gates-audio.mjs';
+import { audioGates, isSilentAudio, fitCues, SOUND_KINDS, fmt as fmt1 } from './review/gates-audio.mjs';
 import { analyzeMotion, cameraGate, rhythmGate, analysisSize, ANALYSIS_FPS } from './review/motion.mjs';
 import { htmlGates } from './review/gates-html.mjs';
 import { domGate } from './review/gates-dom.mjs';
@@ -89,9 +89,7 @@ function readTreatment(file) {
   }
 }
 
-const SOUND_KINDS = new Set(['musik', 'foley', 'ambience', 'vo']);
 const secs = (n) => String(Math.round(n * 100) / 100);
-const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 
 /**
  * Video + --treatment (v1.23): bab dan hening yang diizinkan diturunkan dari TREATMENT.md dan dicatat.
@@ -99,8 +97,10 @@ const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
  *   treatment dipotong ke durasi video (bab yang mulai ≥ durasi dibuang, satu PERINGATAN).
  * - Hening: baris `hening` cue map yang muat di durasi ditambahkan ke --allow-silence (ikut aturan 20 %).
  * - Cue yang mulai ≥ durasi dilewati (nomor barisnya dilaporkan); A6/A7 hanya menilai yang muat.
+ * - Geser: batas Bab: treatment (> 0, di dalam durasi) yang jaraknya ke potongan scdet terdekat
+ *   > chapters.treatmentDriftSec → satu PERINGATAN (bukan gerbang, tidak mengubah kode keluar).
  */
-function treatmentPlan(t, duration, o, cfg) {
+function treatmentPlan(t, duration, o, cfg, cuts) {
   const changes = [];
   const warnings = [];
   let chapters = null;
@@ -114,6 +114,17 @@ function treatmentPlan(t, duration, o, cfg) {
       }
       chapters = kept;
       changes.push(`--chapters dari TREATMENT.md ${kept.join(',')}`);
+      const tol = cfg.chapters.treatmentDriftSec;
+      const drift = kept.filter((b) => b > 0).map((b) => {
+        const near = cuts.reduce((best, c) => (best == null || Math.abs(c - b) < Math.abs(best - b) ? c : best), null);
+        return { b, near };
+      }).filter(({ b, near }) => near == null || Math.abs(near - b) > tol);
+      if (drift.length) {
+        const parts = drift.map(({ b, near }) => (near == null
+          ? `${b} dtk (scdet tanpa potongan)`
+          : `${b} dtk (potongan scdet terdekat ${fmt1(near)} dtk, selisih ${fmt1(Math.abs(near - b))} dtk)`));
+        warnings.push(`bab TREATMENT.md di ${parts.join('; ')} bergeser > ${fmt1(tol)} dtk dari potongan adegan scdet: samakan Bab: dengan video atau pakai --chapters`);
+      }
     }
   }
   const { cues } = parseCueMap(t, undefined, cfg);
@@ -158,8 +169,8 @@ async function main(argv) {
   const treatment = o.treatment != null ? readTreatment(o.treatment) : null;
 
   const info = await ffprobeInfo(o.video);
-  const plan = treatment ? treatmentPlan(treatment, info.duration, o, cfg) : null;
   const cuts = await sceneCuts(o.video, cfg);
+  const plan = treatment ? treatmentPlan(treatment, info.duration, o, cfg, cuts) : null;
   const chapters = chapterBounds(info.duration, cuts, o.chapters ?? plan?.chapters ?? null, cfg);
 
   const { gates: video, holdSeconds } = await videoHealthGates(o.video, info, chapters, cfg, {
