@@ -123,7 +123,11 @@ export function seriesLines(s) {
  * @param {{file:string, info:object, gates:object[], chapters:{start:number,end:number,synthetic?:boolean,source?:string}[],
  *   sheet:string|null, frames:number, sheetChapters?:object[]|null, sheetError?:string|null, changes:string[],
  *   series?:object|null, fingerprint?:object|null, fingerprintError?:string|null,
- *   exit?:number, exitReason?:string}} r  `exit`: kode akhir dari CLI (default: dari gerbang); 2 butuh `exitReason`.
+ *   exit?:number, exitReason?:string, warnings?:string[], cueSkipped?:number[], soundPromised?:boolean}} r
+ *   `exit`: kode akhir dari CLI (default: dari gerbang); 2 butuh `exitReason`.
+ *   v1.23 (video + --treatment): `warnings` dicetak "PERINGATAN: …" di kepala laporan; `cueSkipped` = nomor
+ *   baris cue map di luar durasi video (disebut di bawah tabel gerbang); `soundPromised` = cue map
+ *   menjanjikan suara (TIDAK DIUKUR menyebutnya bila videonya bisu/senyap).
  *   `series` lihat seriesLines (plus `seriesSha256`, `problems` untuk review.json); tanpa seri: null.
  */
 export function renderReport(r) {
@@ -137,6 +141,10 @@ export function renderReport(r) {
   const info = r.info || {};
   const measured = gates.filter((g) => g.status !== 'NA');
   const na = gates.filter((g) => g.status === 'NA');
+  const warnings = r.warnings || [];
+  const cueSkipped = r.cueSkipped || [];
+  const a1 = gates.find((g) => g.id === 'A1');
+  const mute = a1 && /video bisu|audio senyap/.test(String(a1.value));
 
   const md = [];
   md.push(`# REVIEW ${r.file}`, '');
@@ -148,6 +156,7 @@ export function renderReport(r) {
   if (code === 2) md.push(`Hasil: ${notFullyMeasured(gates, r.exitReason || 'review tidak lengkap')}.`, '');
   else md.push(`Hasil: ${code === 1 ? 'ADA GERBANG FAIL' : 'tidak ada gerbang FAIL'}.`, '');
   if (changes.length) md.push(`ambang diubah: ${changes.join(', ')}`, '');
+  if (warnings.length) md.push(...warnings.map((w) => `PERINGATAN: ${w}`), '');
   if (r.series) md.push(...seriesLines(r.series), '');
   md.push(`Bab (${chapters.length}): ${chapters.map((c) => `${fmt(c.start)}–${fmt(c.end)}${c.synthetic ? '*' : ''}`).join(', ') || '-'}`);
   if (chapters.some((c) => c.synthetic)) md.push('(* bab dari jendela tetap, bukan potongan adegan sungguhan)');
@@ -156,6 +165,9 @@ export function renderReport(r) {
   md.push('## DIUKUR', '');
   if (!measured.length) md.push('(tidak ada gerbang yang terukur)');
   for (const g of measured) md.push(`- ${g.id} ${g.status} — ${g.title}: ${detail(g)}`);
+  if (cueSkipped.length) {
+    md.push('', `Cue map: baris ${cueSkipped.join(', ')} di luar durasi video (${fmt(info.duration ?? 0)} dtk), tidak dinilai A6/A7.`);
+  }
   md.push('');
 
   md.push('## DINILAI MATA', '');
@@ -185,6 +197,7 @@ export function renderReport(r) {
   for (const g of na) md.push(`- ${g.id} NA — ${g.title}: ${g.value}`);
   if (sheetError) md.push(`- contact sheet gagal: ${sheetError}`);
   if (r.fingerprintError) md.push(`- sidik jari gagal diekstrak: ${r.fingerprintError}`);
+  if (r.soundPromised && mute) md.push(`- cue map menjanjikan suara tetapi ${/senyap/.test(a1.value) ? 'trek audio senyap' : 'video bisu'}`);
   for (const t of FIXED_UNMEASURED) md.push(`- ${t}`);
   if (gates.some((g) => SERIES_IDS.has(g.id) && g.status !== 'NA')) for (const t of SERIES_UNMEASURED) md.push(`- ${t}`);
   if (gates.some((g) => g.id === 'L2' && g.status !== 'NA')) for (const t of DOM_UNMEASURED) md.push(`- ${t}`);
@@ -196,6 +209,8 @@ export function renderReport(r) {
     exit: code,
     ...(code === 2 ? { exitReason: r.exitReason || 'review tidak lengkap' } : {}),
     changes,
+    ...(warnings.length ? { warnings: [...warnings] } : {}),
+    ...(cueSkipped.length ? { cueSkipped: [...cueSkipped] } : {}),
     gates,
     chapters: chapters.map((c) => ({
       start: c.start, end: c.end, ...(c.source ? { source: c.source } : {}), ...(c.synthetic ? { synthetic: true } : {}),

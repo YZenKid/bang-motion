@@ -6,14 +6,22 @@ import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 // Mengubah nilai-nilai ini berarti mengkalibrasi ulang dan memperbarui dokumen.
 const cfg = loadDefaults();
 
-test('severity default: G2, G7, G8, L2, L3, S2, T9 = warn; gerbang lain (termasuk L1) = fail', () => {
-  const warn = new Set(['G2', 'G7', 'G8', 'L2', 'L3', 'S2', 'T9']);
-  const ids = ['G0', 'G2', 'G3', 'G6', 'G7', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'L1', 'L2', 'L3',
+test('severity default: G2, G7, G8, A6, A7, L2, L3, S2, T9 = warn; gerbang lain (termasuk L1) = fail', () => {
+  const warn = new Set(['G2', 'G7', 'G8', 'A6', 'A7', 'L2', 'L3', 'S2', 'T9']);
+  const ids = ['G0', 'G2', 'G3', 'G6', 'G7', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'L1', 'L2', 'L3',
     'T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'S1', 'S2'];
   assert.deepEqual(Object.keys(cfg.severity).sort(), [...ids].sort());
   for (const id of ids) {
     assert.equal(cfg.severity[id], warn.has(id) ? 'warn' : 'fail', `severity ${id}`);
   }
+});
+
+// A6/A7 (v1.23 Task 2): tebakan awal, dikalibrasi Task 4; warn sampai terbukti memisahkan.
+test('a6/a7 default: tebakan awal hening dan kehadiran suara, severity warn', () => {
+  assert.deepEqual(cfg.a6, { minDipLu: 10, minDipSec: 0.3, tolSec: 0.25 });
+  assert.deepEqual(cfg.a7, { maxSilentShare: 0.8 });
+  assert.equal(cfg.severity.A6, 'warn');
+  assert.equal(cfg.severity.A7, 'warn');
 });
 
 test('severity.L1 = fail (starter bersih sejak v1.22)', () => {

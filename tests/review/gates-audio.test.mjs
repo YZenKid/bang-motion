@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { audioGates, parseEbur, assertFrames } from '../../scripts/review/gates-audio.mjs';
+import { audioGates, parseEbur, assertFrames, findDips, plannedSilenceGate } from '../../scripts/review/gates-audio.mjs';
 import { ffprobeInfo, loadDefaults, ReviewError } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
@@ -14,14 +14,18 @@ async function gatesFor(name, audio, o = {}, seconds = 10) {
   return { gates, by: Object.fromEntries(gates.map((g) => [g.id, g])), info };
 }
 
-const IDS = ['A1', 'A2', 'A3', 'A4', 'A5'];
+const IDS = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
 
-test('selalu lima gate A1..A5', async () => {
-  const { gates } = await gatesFor('au-ln14', { gainDb: 0, loudnorm: -14 });
+test('selalu tujuh gate A1..A7 (A6/A7 NA tanpa cue map)', async () => {
+  const { gates, by } = await gatesFor('au-ln14', { gainDb: 0, loudnorm: -14 });
   assert.deepEqual(gates.map((g) => g.id), IDS);
+  for (const id of ['A6', 'A7']) {
+    assert.equal(by[id].status, 'NA');
+    assert.match(by[id].value, /tanpa cue map/);
+  }
 });
 
-test('tanpa audio + optional → kelima gate NA "video bisu"', async () => {
+test('tanpa audio + optional → ketujuh gate NA "video bisu"', async () => {
   const { gates } = await gatesFor('au-silent-video', null);
   assert.deepEqual(gates.map((g) => g.id), IDS);
   for (const g of gates) {
@@ -143,7 +147,8 @@ test('A5: fade-out 1 dtk → PASS', async () => {
 test('klip 2 dtk beraudio tidak melempar', async () => {
   const { gates } = await gatesFor('au-short2', { gainDb: 10 }, {}, 2);
   assert.deepEqual(gates.map((g) => g.id), IDS);
-  assert.ok(gates.every((g) => ['PASS', 'WARN', 'FAIL'].includes(g.status)));
+  assert.ok(gates.slice(0, 5).every((g) => ['PASS', 'WARN', 'FAIL'].includes(g.status)));
+  assert.ok(gates.slice(5).every((g) => g.status === 'NA'));
 });
 
 test('senyap sampai akhir dihitung ke A5, bukan A4', async () => {
@@ -185,7 +190,7 @@ test('parseEbur: baris frame normal terbaca', () => {
   assert.equal(parsed.peak, -3);
 });
 
-test('trek audio senyap + optional → A1..A5 NA "audio senyap (tanpa suara)"', async () => {
+test('trek audio senyap + optional → A1..A7 NA "audio senyap (tanpa suara)"', async () => {
   const { gates } = await gatesFor('au-anullsrc', { silent: true }, {}, 6);
   assert.deepEqual(gates.map((g) => g.id), IDS);
   for (const g of gates) {
@@ -206,4 +211,122 @@ test('trek pelan tapi ada (-30 dB) tetap diukur, bukan NA', async () => {
   assert.notEqual(by.A1.status, 'NA');
   assert.match(by.A1.value, /LUFS/);
   assert.notEqual(by.A4.status, 'NA');
+});
+
+// --- A6/A7: cue map (v1.23). Kehadiran suara/hening yang direncanakan, bukan selaras suara↔gambar. ---
+
+// Logika deteksi diuji dengan severity fail eksplisit (pola v1.21); default A6/A7 = warn.
+const strict = { ...cfg, severity: { ...cfg.severity, A6: 'fail', A7: 'fail' } };
+const cue = (kind, start, end, row = 1) => ({
+  row, chapter: 1, start, end, image: 'gambar', sound: 'suara', kind, cause: null, explicitEnd: true,
+});
+
+async function cueGates(name, audio, cues, extra = {}, seconds = 10) {
+  const p = await makeClip(name, { seconds, video: 'static', audio });
+  const info = await ffprobeInfo(p);
+  const gates = await audioGates(p, info, { mode: 'optional', allowSilence: [], cues, ...extra }, strict);
+  return Object.fromEntries(gates.map((g) => [g.id, g]));
+}
+
+const curve = (hole, depth = -40) => Array.from({ length: 101 }, (_, i) => {
+  const t = Math.round(i) / 10;
+  return { t, m: t >= hole[0] - 1e-9 && t <= hole[1] + 1e-9 ? depth : -14 };
+});
+
+test('findDips: lubang -40 LUFS di 5–6 dtk pada kurva -14 → satu dip ≈5–6', () => {
+  const dips = findDips(curve([5, 6]), -14, cfg);
+  assert.equal(dips.length, 1);
+  assert.ok(Math.abs(dips[0].start - 5) < 0.11, String(dips[0].start));
+  assert.ok(Math.abs(dips[0].end - 6) < 0.11, String(dips[0].end));
+  assert.ok(dips[0].depthLu >= cfg.a6.minDipLu);
+});
+
+test('findDips: lubang 0,2 dtk → tidak ada dip; -inf dihitung sebagai hening', () => {
+  assert.deepEqual(findDips(curve([5, 5.2]), -14, cfg), []);
+  assert.equal(findDips(curve([3, 4], -Infinity), -14, cfg).length, 1);
+  // turun 3 LU saja bukan dip
+  assert.deepEqual(findDips(curve([3, 6], -17), -14, cfg), []);
+});
+
+test('A6: lubang 4–5 dtk + cue hening 4–5 → PASS "hening terencana ada 1/1"', async () => {
+  const by = await cueGates('au-holes45', { gainDb: 10, holes: [[4, 5]] }, [cue('hening', 4, 5)]);
+  assert.equal(by.A6.status, 'PASS', by.A6.value + by.A6.advice);
+  assert.match(by.A6.value, /hening terencana ada 1\/1/);
+});
+
+test('A6: cue hening 7–8 pada klip tanpa lubang → gagal, saran menyebut 7,0', async () => {
+  const by = await cueGates('au-g10', { gainDb: 10 }, [cue('hening', 7, 8)]);
+  assert.equal(by.A6.status, 'FAIL');
+  assert.match(by.A6.value, /0\/1/);
+  assert.match(by.A6.advice, /7,0/);
+  assert.match(by.A6.advice, /≥ 10 LU/);
+  assert.match(by.A6.advice, /hapus baris hening/);
+});
+
+test('A6: turun 3 dB di 4–5 (bukan bisu) → gagal "hanya turun"', async () => {
+  const by = await cueGates('au-dip3', { gainDb: 10, holes: [[4, 5]], dipDb: 3 }, [cue('hening', 4, 5)]);
+  assert.equal(by.A6.status, 'FAIL');
+  assert.match(by.A6.advice, /hanya turun \d/);
+});
+
+test('A6/A7: severity default warn → WARN, bukan FAIL', async () => {
+  const p = await makeClip('au-g10', { seconds: 10, video: 'static', audio: { gainDb: 10 } });
+  const info = await ffprobeInfo(p);
+  const gates = await audioGates(p, info, { mode: 'optional', allowSilence: [], cues: [cue('hening', 7, 8)] }, cfg);
+  assert.equal(gates.find((g) => g.id === 'A6').status, 'WARN');
+});
+
+test('A7: cue musik 2–4 pada klip bersuara → PASS, nilai memuat "(hadir, bukan selaras)"', async () => {
+  const by = await cueGates('au-g10', { gainDb: 10 }, [cue('musik', 2, 4)]);
+  assert.equal(by.A7.status, 'PASS', by.A7.value + by.A7.advice);
+  assert.match(by.A7.value, /\(hadir, bukan selaras\)/);
+  assert.equal(by.A6.status, 'NA'); // tanpa baris hening
+});
+
+test('A7: cue musik 4–6 pada klip bisu 4–6 → gagal, nilai tetap "(hadir, bukan selaras)"', async () => {
+  const by = await cueGates('au-holes46', { gainDb: 10, holes: [[4, 6]] }, [cue('musik', 4, 6)]);
+  assert.equal(by.A7.status, 'FAIL');
+  assert.match(by.A7.value, /\(hadir, bukan selaras\)/);
+  assert.match(by.A7.advice, /4,0/);
+});
+
+test('A6/A7: cue di luar durasi diabaikan, yang muat tetap dinilai', async () => {
+  const by = await cueGates('au-g10', { gainDb: 10 }, [cue('musik', 2, 4, 1), cue('hening', 12, 14, 2), cue('musik', 15, 20, 3)]);
+  assert.equal(by.A7.status, 'PASS');
+  assert.match(by.A7.value, /1\/1/);
+  assert.equal(by.A6.status, 'NA');
+});
+
+test('bisu dengan cue suara → A1..A7 NA "video bisu"', async () => {
+  const by = await cueGates('au-silent-video', null, [cue('musik', 0, 4), cue('hening', 4, 5)]);
+  for (const id of IDS) {
+    assert.equal(by[id].status, 'NA', id);
+    assert.match(by[id].value, /video bisu/);
+  }
+});
+
+test('trek senyap dengan cue suara → A6/A7 NA "audio senyap"', async () => {
+  const by = await cueGates('au-anullsrc', { silent: true }, [cue('musik', 0, 4)], {}, 6);
+  assert.match(by.A7.value, /audio senyap/);
+  assert.equal(by.A7.status, 'NA');
+});
+
+test('parseEbur: "M: nan" (senyap digital) tidak masuk frames tetapi masuk curve sebagai -inf', () => {
+  const canned = '[Parsed_ebur128_0 @ 0x1] t: 0.4 TARGET:-23 LUFS    M: -20.5 S: -120.7 I: -20.5 LUFS LRA: 0.0 LU\n'
+    + '[Parsed_ebur128_0 @ 0x1] t: 0.5 TARGET:-23 LUFS    M:   nan S: -12.9 I: -20.5 LUFS LRA: 0.0 LU\n'
+    + 'Summary:\n  I:   -20.5 LUFS\n  Peak:  -3.0 dBFS\n';
+  const parsed = parseEbur(canned);
+  assert.deepEqual(parsed.frames, [{ t: 0.4, m: -20.5 }]);
+  assert.deepEqual(parsed.curve, [{ t: 0.4, m: -20.5 }, { t: 0.5, m: -Infinity }]);
+});
+
+test('A6 (murni): turun dalam tetapi terlalu singkat → saran menyebut "terlalu singkat", bukan "hanya turun"', () => {
+  const frames = curve([5.0, 5.1], -40); // 0,1 dtk < a6.minDipSec
+  const g = plannedSilenceGate([cue('hening', 5, 6)], { I: -14, frames, curve: frames }, strict);
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /turun 26,0 LU tetapi terlalu singkat/);
+  assert.doesNotMatch(g.advice, /hanya turun/);
+  const flat = curve([5, 6], -17);
+  const h = plannedSilenceGate([cue('hening', 5, 6)], { I: -14, frames: flat, curve: flat }, strict);
+  assert.match(h.advice, /hanya turun 3,0 LU/);
 });

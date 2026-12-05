@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeClip } from './fixtures.mjs';
 import { parseArgs } from '../../scripts/review/args.mjs';
-import { GOOD as TREATMENT_GOOD, nearCopyCandidates } from './treatment-fixtures.mjs';
+import { GOOD as TREATMENT_GOOD, nearCopyCandidates, cueSection, CUE_ROWS } from './treatment-fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../../scripts/review.mjs', import.meta.url));
 
@@ -259,15 +259,6 @@ test('--treatment berkas tidak ada → exit 2, stderr satu baris', () => {
   assert.doesNotMatch(r.stderr, /\bat .*\.mjs/);
 });
 
-test('video + --treatment → exit 2 dengan pesan v1.22', () => {
-  withTreatment(TREATMENT_GOOD, (f) => {
-    const r = cli(['klip.mp4', '--treatment', f]);
-    assert.equal(r.status, 2);
-    assert.equal(r.stderr.trim().split('\n').length, 1, r.stderr);
-    assert.match(r.stderr, /v1\.22: jalankan pemeriksa treatment dan review video terpisah/);
-  });
-});
-
 test('--treatment dengan flag khusus video → exit 2 satu kalimat', () => {
   withTreatment(TREATMENT_GOOD, (f) => {
     for (const extra of [['--html', 'x.html'], ['--chapters', '0,4'], ['--out', 'o'], ['--camera', 'off']]) {
@@ -289,12 +280,111 @@ test('--treatment x.md --json → JSON valid berisi gates', () => {
   });
 });
 
-test('parseArgs: --treatment tanpa video; video+treatment ditolak', () => {
+test('parseArgs: --treatment tanpa video; video + --treatment sah sejak v1.23', () => {
   const o = parseArgs(['--treatment', 'T.md']);
   assert.equal(o.treatment, 'T.md');
   assert.equal(o.video, null);
   assert.equal(parseArgs(['v.mp4']).treatment, null);
-  assert.throws(() => parseArgs(['v.mp4', '--treatment', 'T.md']), /v1\.22: jalankan pemeriksa treatment dan review video terpisah/);
+  const both = parseArgs(['v.mp4', '--treatment', 'T.md', '--chapters', '0,3', '--allow-silence', '1-2']);
+  assert.equal(both.video, 'v.mp4');
+  assert.equal(both.treatment, 'T.md');
+  assert.deepEqual(both.chapters, [0, 3]);
+  assert.deepEqual(both.allowSilence, [[1, 2]]);
+});
+
+// --- video + --treatment (v1.23): bab dan hening dari cue map, T0–T9 dan A6/A7 di laporan ---
+
+const TREAT_CLIP = { seconds: 12, video: 'sweep', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14 } };
+const SHORT_CLIP = { seconds: 6, video: 'sweep', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14 } };
+const readOut = (out) => ({
+  md: fs.readFileSync(path.join(out, 'REVIEW.md'), 'utf8'),
+  j: JSON.parse(fs.readFileSync(path.join(out, 'review.json'), 'utf8')),
+});
+
+test('video + --treatment → REVIEW.md memuat T0, A6, bab dan hening dari TREATMENT.md di "ambang diubah"', async () => {
+  const clip = await makeClip('cli-treat12', TREAT_CLIP);
+  await withOut((out) => withTreatment(TREATMENT_GOOD, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    assert.match(md, /^- T0 /m);
+    assert.match(md, /\bA6\b/);
+    assert.match(md, /\bA7\b/);
+    assert.match(md, /ambang diubah: [^\n]*--chapters dari TREATMENT\.md/);
+    assert.match(md, /ambang diubah: [^\n]*--allow-silence dari cue map 5\.5-7/);
+    assert.deepEqual(j.chapters.map((c) => c.start), [0, 4.5, 9]);
+    assert.ok(j.gates.some((x) => x.id === 'T9'));
+    const a7 = j.gates.find((x) => x.id === 'A7');
+    assert.match(a7.value, /\(hadir, bukan selaras\)/);
+    assert.match(md.slice(md.indexOf('TIDAK DIUKUR')), /selaras suara↔gambar/);
+    assert.match(r.stdout, /^T0\s/m);
+  }));
+});
+
+test('video + --treatment + --chapters eksplisit → --chapters menang, keduanya dicatat', async () => {
+  const clip = await makeClip('cli-treat12', TREAT_CLIP);
+  await withOut((out) => withTreatment(TREATMENT_GOOD, (f) => {
+    const r = cli([clip, '--treatment', f, '--chapters', '0,6', '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    assert.deepEqual(j.chapters.map((c) => c.start), [0, 6]);
+    const line = md.split('\n').find((l) => l.startsWith('ambang diubah:'));
+    assert.match(line, /--chapters 0,6/);
+    assert.match(line, /Bab TREATMENT\.md 0,4\.5,9 tidak dipakai/);
+    assert.doesNotMatch(line, /--chapters dari TREATMENT\.md/);
+  }));
+});
+
+test('hening cue map > 20 % → A4 WARN "senyap diizinkan > 20 %", dicatat di ambang diubah', async () => {
+  const clip = await makeClip('cli-treat12', TREAT_CLIP);
+  const rows = [CUE_ROWS[0], CUE_ROWS[1], ['2', '5-9', 'cahaya diam', 'hening panjang', 'hening', '-'], CUE_ROWS[3]];
+  const text = TREATMENT_GOOD.replace(cueSection(), cueSection(rows));
+  assert.notEqual(text, TREATMENT_GOOD);
+  await withOut((out) => withTreatment(text, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    const a4 = j.gates.find((x) => x.id === 'A4');
+    assert.equal(a4.status, 'WARN', JSON.stringify(a4));
+    assert.match(`${a4.value} ${a4.advice}`, /senyap diizinkan > 20 %/);
+    assert.match(md, /--allow-silence dari cue map 5-9/);
+  }));
+});
+
+test('cue di luar durasi (treatment 30 dtk, klip 6 dtk) → exit 0/1, baris yang dilewati disebut', async () => {
+  const clip = await makeClip('cli-treat6', SHORT_CLIP);
+  const rows = [
+    ['1', '0', 'kamar gelap', 'dengung kulkas', 'ambience', '-'],
+    ['2', '12', 'cahaya merayap', 'klik saklar', 'foley', 'jari menekan saklar'],
+    ['2', '14-16', 'cahaya diam', 'hening', 'hening', '-'],
+    ['3', '25', 'logo', 'dua nada piano', 'musik', '-'],
+  ];
+  const text = TREATMENT_GOOD.replace(cueSection(), cueSection(rows)).replace('Bab: 0, 4.5, 9', 'Bab: 0, 10, 20');
+  await withOut((out) => withTreatment(text, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    assert.match(md, /baris 2, 3, 4 di luar durasi video/);
+    assert.deepEqual(j.cueSkipped, [2, 3, 4]);
+    assert.deepEqual(j.chapters.map((c) => c.start), [0]);
+    const a7 = j.gates.find((x) => x.id === 'A7');
+    assert.match(a7.value, /1\/1/);
+  }));
+});
+
+test('bab treatment melewati durasi → bab dipotong, satu baris peringatan', async () => {
+  const clip = await makeClip('cli-good', GOOD); // 8 dtk; Bab: 0, 4.5, 9
+  await withOut((out) => withTreatment(TREATMENT_GOOD, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    assert.deepEqual(j.chapters.map((c) => c.start), [0, 4.5]);
+    const warn = md.split('\n').filter((l) => /^PERINGATAN: .*bab/i.test(l));
+    assert.equal(warn.length, 1, md);
+    assert.match(warn[0], /9/);
+    assert.match(warn[0], /dipotong/);
+    assert.equal(j.warnings.length, 1);
+  }));
 });
 
 // --- mode seri (v1.22): --series/--episode/--brief, LEDGER.json, G7/S1/S2 ---

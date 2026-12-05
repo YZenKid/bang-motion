@@ -1,5 +1,8 @@
-// Gerbang suara A1-A5: loudness, true peak, awal suara, lubang senyap, dan ekor.
-// Tiga lintasan ffmpeg: ebur128 penuh (I, true peak, kurva M), silencedetect, dan ebur128 atas jendela akhir.
+// Gerbang suara A1-A7: loudness, true peak, awal suara, lubang senyap, ekor, dan (dengan cue map
+// TREATMENT.md) hening yang direncanakan ada (A6) serta suara yang dijanjikan terdengar (A7).
+// A6/A7 mengukur KEHADIRAN pada rentang yang direncanakan, bukan selaras suara↔gambar.
+// Tiga lintasan ffmpeg: ebur128 penuh (I, true peak, kurva M), silencedetect, dan ebur128 atas jendela akhir;
+// A6/A7 memakai ulang kurva M dan hasil silencedetect (tanpa lintasan tambahan).
 import { run, ReviewError } from './ffmpeg.mjs';
 import { status } from './gate.mjs';
 
@@ -19,8 +22,13 @@ const TITLES = {
   A3: 'Suara mulai segera',
   A4: 'Tidak ada lubang senyap',
   A5: 'Ekor suara tidak melorot',
+  A6: 'Hening yang direncanakan ada',
+  A7: 'Suara yang dijanjikan terdengar',
 };
-const IDS = ['A1', 'A2', 'A3', 'A4', 'A5'];
+const IDS = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
+const SOUND_KINDS = new Set(['musik', 'foley', 'ambience', 'vo']);
+const PRESENCE = '(hadir, bukan selaras)';
+const M_FLOOR = -120; // ebur128 menulis sekitar -120 LUFS (atau -inf) untuk jendela senyap
 
 function make(id, st, value, advice = '') {
   return { id, title: TITLES[id], status: st, value, advice: st === 'PASS' || st === 'NA' ? '' : advice };
@@ -73,10 +81,15 @@ export function parseEbur(stderr) {
   const i = sum.match(/I:\s+(-?[\d.]+|-?inf)\s+LUFS/);
   const tp = sum.match(/Peak:\s+(-?[\d.]+|-?inf)\s+dBFS/);
   const frames = [];
-  for (const m of body.matchAll(/\bt:\s*([\d.]+)\s+TARGET:.*?\bM:\s*(-?[\d.]+|-?inf)/g)) {
-    frames.push({ t: Number(m[1]), m: num(m[2]) });
+  // curve: seperti frames, ditambah frame "M: nan" (ebur128 menulisnya untuk senyap digital) sebagai -inf.
+  // frames tetap tanpa nan agar sidik jari loudness v1.22 tidak berubah; A6 memakai curve.
+  const curve = [];
+  for (const m of body.matchAll(/\bt:\s*([\d.]+)\s+TARGET:.*?\bM:\s*(-?[\d.]+|-?inf|-?nan)/g)) {
+    const f = { t: Number(m[1]), m: /nan/.test(m[2]) ? -Infinity : num(m[2]) };
+    curve.push(f);
+    if (!/nan/.test(m[2])) frames.push(f);
   }
-  return { I: i ? num(i[1]) : -Infinity, peak: tp ? num(tp[1]) : -Infinity, frames };
+  return { I: i ? num(i[1]) : -Infinity, peak: tp ? num(tp[1]) : -Infinity, frames, curve };
 }
 
 /** Kurva M wajib ada pada audio > ~1 dtk; kosong berarti format log ffmpeg tak terbaca. */
@@ -237,6 +250,101 @@ function a5(full, tail, sil, allow, duration, cfg) {
   return make('A5', problems.length ? status('A5', true, cfg) : 'PASS', value, problems.join('; '));
 }
 
+// --- A6/A7: cue map ------------------------------------------------------
+
+/**
+ * Rentang kontinu kurva M yang turun ≤ integrated − a6.minDipLu selama ≥ a6.minDipSec (start/end =
+ * detik frame pertama/terakhir; -inf dihitung turun). depthLu = turun terdalam (lantai -120 LUFS).
+ * @param {{t:number,m:number}[]} frames  @param {number} integrated  @param {object} cfg
+ * @returns {{start:number,end:number,depthLu:number}[]}
+ */
+export function findDips(frames, integrated, cfg) {
+  const { minDipLu, minDipSec } = cfg.a6;
+  if (!Number.isFinite(integrated)) return [];
+  const th = integrated - minDipLu;
+  const out = [];
+  let cur = null;
+  const close = () => {
+    if (cur && cur.end - cur.start >= minDipSec - 1e-9) out.push(cur);
+    cur = null;
+  };
+  for (const f of frames || []) {
+    if (f.m <= th) {
+      const depth = integrated - Math.max(f.m, M_FLOOR);
+      if (!cur) cur = { start: f.t, end: f.t, depthLu: depth };
+      else { cur.end = f.t; cur.depthLu = Math.max(cur.depthLu, depth); }
+    } else close();
+  }
+  close();
+  return out;
+}
+
+/**
+ * Pisahkan cue yang muat di durasi video dari yang di luarnya (mulai ≥ durasi). Akhir dipotong ke
+ * durasi; cue titik dengan akhir tersimpulkan (bab terakhir tanpa batas) berlaku sampai akhir video.
+ * @param {object[]} cues  hasil parseCueMap  @param {number} duration
+ * @returns {{cues:object[], skipped:number[]}}  skipped = nomor baris cue map
+ */
+export function fitCues(cues, duration) {
+  const fit = [];
+  const skipped = [];
+  for (const c of cues || []) {
+    if (!(c.start < duration - EPS)) { skipped.push(c.row); continue; }
+    let end = c.end;
+    if (!c.explicitEnd && !(end > c.start)) end = duration;
+    fit.push({ ...c, end: Math.min(end, duration) });
+  }
+  return { cues: fit, skipped };
+}
+
+/**
+ * A6 murni: tiap cue `hening` (sudah lewat fitCues) harus beririsan dengan sebuah Dip (rentang cue
+ * diperlebar a6.tolSec). `full` = {I, frames, curve?} dari ebur128. Diekspor untuk uji.
+ */
+export function plannedSilenceGate(cues, full, cfg) {
+  const hen = cues.filter((c) => c.kind === 'hening');
+  if (!hen.length) return make('A6', 'NA', 'cue map tanpa baris hening di durasi video');
+  const { tolSec, minDipLu, minDipSec } = cfg.a6;
+  const curve = full.curve ?? full.frames;
+  const dips = findDips(curve, full.I, cfg);
+  const missing = [];
+  for (const c of hen) {
+    const lo = c.start - tolSec;
+    const hi = c.end + tolSec;
+    if (dips.some((d) => d.start <= hi && d.end >= lo)) continue;
+    const ms = curve.filter((f) => f.t >= lo && f.t <= hi).map((f) => Math.max(f.m, M_FLOOR));
+    const drop = ms.length ? Math.max(0, full.I - Math.min(...ms)) : 0;
+    // Turun cukup dalam tetapi tidak selama a6.minDipSec: sebut itu, jangan "hanya turun".
+    const why = drop >= minDipLu
+      ? `turun ${fmt(drop)} LU tetapi terlalu singkat (< ${fmt2(minDipSec)} dtk)`
+      : `hanya turun ${fmt(drop)} LU`;
+    missing.push(`di ${fmt(c.start)}–${fmt(c.end)} dtk tidak ada hening (${why})`);
+  }
+  const value = `hening terencana ada ${hen.length - missing.length}/${hen.length}`;
+  return make('A6', status('A6', missing.length > 0, cfg), value,
+    `${missing.join('; ')}: turunkan musik ≥ ${fmt2(minDipLu)} LU selama ≥ ${fmt2(minDipSec)} dtk atau hapus baris hening dari cue map`);
+}
+
+function a7(cues, sil, duration, cfg) {
+  const snd = cues.filter((c) => SOUND_KINDS.has(c.kind));
+  if (!snd.length) return make('A7', 'NA', 'cue map tanpa baris suara di durasi video');
+  const max = cfg.a7.maxSilentShare;
+  const quiet = mergeRanges(sil.map((x) => [x.start, x.end]), 0, duration);
+  const problems = [];
+  for (const c of snd) {
+    const len = c.end - c.start;
+    const share = len > 0
+      ? (len - total(subtract([c.start, c.end], quiet))) / len
+      : (quiet.some(([a, b]) => c.start >= a && c.start <= b) ? 1 : 0);
+    if (share > max) {
+      problems.push(`di ${fmt(c.start)}–${fmt(c.end)} dtk ${c.kind} dijanjikan tetapi ${pct(share)} % senyap`);
+    }
+  }
+  const value = `suara yang dijanjikan terdengar ${snd.length - problems.length}/${snd.length} ${PRESENCE}`;
+  return make('A7', status('A7', problems.length > 0, cfg), value,
+    `${problems.join('; ')} (> ${pct(max)} %): pasang suara itu atau ubah baris cue map; ini cek kehadiran, bukan selaras suara↔gambar`);
+}
+
 /**
  * true bila gerbang A memutuskan trek audio senyap total (semua NA "audio senyap", atau A1 FAIL
  * karena --audio required). Sidik jari memakai keputusan yang sama (loudness null).
@@ -247,11 +355,13 @@ export function isSilentAudio(gates) {
 }
 
 /**
- * Lima gerbang suara A1..A5.
+ * Tujuh gerbang suara A1..A7. A6/A7 NA "tanpa cue map" bila `cues` kosong; NA "video bisu"/"audio
+ * senyap" seperti A1–A5.
  * @param {string} path
  * @param {object} info  hasil ffprobeInfo
- * @param {{mode:'none'|'optional'|'required', allowSilence:[number,number][],
- *   onLoudness?:(frames:{t:number,m:number}[])=>void}} o  onLoudness menerima kurva M lintasan
+ * @param {{mode:'none'|'optional'|'required', allowSilence:[number,number][], cues?:object[], turn?:number|null,
+ *   onLoudness?:(frames:{t:number,m:number}[])=>void}} o  `cues` = parseCueMap(...).cues (cue di luar durasi
+ *   diabaikan, lihat fitCues); `turn` diterima untuk antarmuka, belum dipakai. onLoudness menerima kurva M lintasan
  *   ebur128 penuh (hanya bila trek tidak senyap), agar sidik jari tidak men-decode audio lagi.
  * @param {object} cfg
  * @returns {Promise<object[]>}
@@ -288,11 +398,20 @@ export async function audioGates(path, info, o, cfg) {
     ? await ebur(path, ['-ss', String(Math.max(0, duration - w))], false)
     : { I: -Infinity, frames: [] };
 
+  const given = o?.cues ?? [];
+  const { cues } = fitCues(given, duration);
+  let cueGates;
+  if (!given.length) cueGates = [make('A6', 'NA', 'tanpa cue map'), make('A7', 'NA', 'tanpa cue map')];
+  else if (!cues.length) {
+    cueGates = ['A6', 'A7'].map((id) => make(id, 'NA', 'semua baris cue map di luar durasi video'));
+  } else cueGates = [plannedSilenceGate(cues, full, cfg), a7(cues, sil, duration, cfg)];
+
   return [
     a1(full, cfg),
     a2(full, cfg),
     a3(sil, allow, cfg),
     a4(sil, allow, allowShare, duration, cfg),
     a5(full, tail, sil, allow, duration, cfg),
+    ...cueGates,
   ];
 }

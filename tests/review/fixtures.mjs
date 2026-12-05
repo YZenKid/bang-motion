@@ -16,6 +16,8 @@
 //
 // Audio: sine 440 Hz + volume gainDb (sine mentah ~ -21,7 LUFS, jadi loudness ~ gainDb - 21,7
 // kecuali `loudnorm` dipasang). startDelay -> adelay; silence:[a,b] -> bisu pada [a,b];
+// holes:[[a,b],…] -> beberapa rentang bisu (silence tetap didukung); dipDb:n -> rentang holes hanya
+// turun n dB, bukan bisu (uji "hanya turun");
 // fadeOutLast:N -> fade-out N detik terakhir; loudnorm:I -> loudnorm=I=<I>.
 // audio { silent: true } -> trek audio ada tetapi senyap total (anullsrc).
 import { createHash } from 'node:crypto';
@@ -111,6 +113,9 @@ function buildArgs(spec, out) {
     const af = [`volume=${a.gainDb}dB`];
     if (a.startDelay) af.push(`adelay=${Math.round(a.startDelay * 1000)}:all=1`);
     if (a.silence) af.push(`volume=0:enable='between(t,${a.silence[0]},${a.silence[1]})'`);
+    for (const [ha, hb] of a.holes ?? []) {
+      af.push(`volume=${a.dipDb != null ? `-${a.dipDb}dB` : 0}:enable='between(t,${ha},${hb})'`);
+    }
     if (a.fadeOutLast) af.push(`afade=t=out:st=${Math.max(0, seconds - a.fadeOutLast)}:d=${a.fadeOutLast}`);
     if (a.loudnorm != null) af.push(`loudnorm=I=${a.loudnorm}:TP=-1:LRA=11`, 'aresample=48000');
     graph += `;[1:a]${af.join(',')}[a]`;

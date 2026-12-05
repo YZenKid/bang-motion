@@ -3,13 +3,9 @@ import { ReviewError } from './ffmpeg.mjs';
 
 export const USAGE = 'Pemakaian: node scripts/review.mjs <video> [--html f] [--chapters 0,31,70]'
   + ' [--audio none|optional|required] [--end-hold-max N] [--allow-silence a-b[,c-d]]'
-  + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json]'
+  + ' [--camera off] [--expect WxH[@fps]] [--out dir] [--json] [--treatment TREATMENT.md]'
   + ' [--series dir --episode id [--brief episode.brief.json]]'
   + ' | node scripts/review.mjs --treatment TREATMENT.md [--json]';
-
-// Sementara untuk v1.22: mode treatment dan mode video dijalankan terpisah. v1.23 berencana
-// melonggarkannya (treatment + video sekaligus); sampai itu, kombinasi ini exit 2.
-export const TREATMENT_WITH_VIDEO = 'v1.22: jalankan pemeriksa treatment dan review video terpisah';
 
 /** Teks --help: USAGE plus catatan yang tidak muat di pesan galat satu kalimat. */
 export const HELP = `${USAGE}
@@ -21,8 +17,11 @@ export const HELP = `${USAGE}
   --brief         episode.brief.json (default ./episode.brief.json); hanya dibaca dalam mode seri.
                   --series/--episode/--brief bukan ambang: tidak dicatat di "ambang diubah", tetapi
                   REVIEW.md selalu mencetak baris "Seri: …".
-  --treatment     periksa TREATMENT.md (T0–T8) sebelum membangun; tanpa video dan tanpa berkas keluaran.
-                  Hanya --json yang boleh menyertainya. Lihat references/treatment.md.`;
+  --treatment     tanpa video: periksa TREATMENT.md (T0–T9) sebelum membangun, tanpa berkas keluaran; hanya
+                  --json yang boleh menyertainya. Dengan video: T0–T9 ikut di laporan, bab diambil dari
+                  "Bab:" (kecuali --chapters), baris hening cue map ditambahkan ke --allow-silence (keduanya
+                  dicatat di "ambang diubah"), A6/A7 memeriksa hening dan suara yang direncanakan hadir
+                  (bukan selaras suara↔gambar). Lihat references/treatment.md.`;
 
 const VALUE_FLAGS = new Set([
   '--html', '--treatment', '--chapters', '--audio', '--end-hold-max', '--allow-silence', '--camera', '--expect', '--out',
@@ -105,14 +104,15 @@ export function parseArgs(argv) {
     }
   }
   if (o.help) return o;
-  if (raw['--treatment'] != null) {
-    if (o.video != null) throw new ReviewError(TREATMENT_WITH_VIDEO);
+  if (raw['--treatment'] != null && o.video == null) {
     const videoOnly = Object.keys(raw).filter((f) => f !== '--treatment');
     if (videoOnly.length) throw bad(`Flag ${videoOnly.join(', ')} hanya untuk review video, bukan --treatment`);
     o.treatment = raw['--treatment'];
     return o;
   }
   if (o.video == null) throw bad('Path video belum diberikan');
+  // v1.23: video + --treatment sah (bab dan hening dari cue map; lihat scripts/review.mjs).
+  if (raw['--treatment'] != null) o.treatment = raw['--treatment'];
 
   // Mode seri: --series dan --episode berpasangan; --brief hanya bermakna dalam mode seri
   // (diabaikan diam-diam akan menyembunyikan salah ketik).

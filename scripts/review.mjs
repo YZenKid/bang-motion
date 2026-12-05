@@ -2,6 +2,7 @@
 // Review video bang-motion: gerbang terukur + laporan untuk mata.
 // Pemakaian: node scripts/review.mjs <video> [opsi]; lihat scripts/review/args.mjs.
 //           node scripts/review.mjs --treatment TREATMENT.md [--json] (pemeriksa treatment, v1.22).
+//           node scripts/review.mjs <video> --treatment TREATMENT.md [opsi] (v1.23: bab dan hening dari cue map).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,11 +10,11 @@ import { parseArgs, HELP } from './review/args.mjs';
 import { ffprobeInfo, grayFrames, loadDefaults, ReviewError } from './review/ffmpeg.mjs';
 import { sceneCuts, chapterBounds } from './review/chapters.mjs';
 import { videoHealthGates } from './review/gates-video.mjs';
-import { audioGates, isSilentAudio } from './review/gates-audio.mjs';
+import { audioGates, isSilentAudio, fitCues } from './review/gates-audio.mjs';
 import { analyzeMotion, cameraGate, rhythmGate, analysisSize, ANALYSIS_FPS } from './review/motion.mjs';
 import { htmlGates } from './review/gates-html.mjs';
 import { domGate } from './review/gates-dom.mjs';
-import { parseTreatment, treatmentGates } from './review/treatment.mjs';
+import { parseTreatment, treatmentGates, parseCueMap } from './review/treatment.mjs';
 import { extractFingerprint } from './review/fingerprint.mjs';
 import { readLedger, appendEntry } from './review/ledger.mjs';
 import { readSeries, readBrief, validateBrief, seriesGates, seriesNotes } from './review/series.mjs';
@@ -82,13 +83,53 @@ function seriesChangeNotes(ctx, episode, cfg) {
   return notes;
 }
 
-/** Mode --treatment: baca, periksa T0–T8, cetak. Tidak menulis berkas apa pun. */
-function reviewTreatment(file, cfg, asJson) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch {
+function readTreatment(file) {
+  try { return parseTreatment(fs.readFileSync(file, 'utf8')); } catch {
     throw new ReviewError(`Berkas treatment tidak bisa dibaca: ${file}`);
   }
-  const t = parseTreatment(text);
+}
+
+const SOUND_KINDS = new Set(['musik', 'foley', 'ambience', 'vo']);
+const secs = (n) => String(Math.round(n * 100) / 100);
+const fmt1 = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
+
+/**
+ * Video + --treatment (v1.23): bab dan hening yang diizinkan diturunkan dari TREATMENT.md dan dicatat.
+ * - Bab: --chapters eksplisit menang (Bab: treatment dicatat sebagai tidak dipakai); selain itu Bab:
+ *   treatment dipotong ke durasi video (bab yang mulai ≥ durasi dibuang, satu PERINGATAN).
+ * - Hening: baris `hening` cue map yang muat di durasi ditambahkan ke --allow-silence (ikut aturan 20 %).
+ * - Cue yang mulai ≥ durasi dilewati (nomor barisnya dilaporkan); A6/A7 hanya menilai yang muat.
+ */
+function treatmentPlan(t, duration, o, cfg) {
+  const changes = [];
+  const warnings = [];
+  let chapters = null;
+  if (t.chapters?.length) {
+    if (o.chapters) changes.push(`Bab TREATMENT.md ${t.chapters.join(',')} tidak dipakai (--chapters eksplisit menang)`);
+    else {
+      const kept = t.chapters.filter((c) => c < duration);
+      const dropped = t.chapters.filter((c) => c >= duration);
+      if (dropped.length) {
+        warnings.push(`bab TREATMENT.md yang mulai di ${dropped.join(', ')} dtk melewati durasi video (${fmt1(duration)} dtk): bab dipotong ke durasi`);
+      }
+      chapters = kept;
+      changes.push(`--chapters dari TREATMENT.md ${kept.join(',')}`);
+    }
+  }
+  const { cues } = parseCueMap(t, undefined, cfg);
+  const { cues: fit, skipped } = fitCues(cues, duration);
+  const hening = fit.filter((c) => c.kind === 'hening' && c.end > c.start).map((c) => [c.start, c.end]);
+  if (hening.length) changes.push(`--allow-silence dari cue map ${hening.map(([a, b]) => `${secs(a)}-${secs(b)}`).join(',')}`);
+  return {
+    chapters, changes, warnings, cues, skipped,
+    allowSilence: [...o.allowSilence, ...hening],
+    soundPromised: t.sound === 'ada' || (t.sound !== 'bisu' && cues.some((c) => SOUND_KINDS.has(c.kind))),
+  };
+}
+
+/** Mode --treatment: baca, periksa T0–T9, cetak. Tidak menulis berkas apa pun. */
+function reviewTreatment(file, cfg, asJson) {
+  const t = readTreatment(file);
   const gates = treatmentGates(t, cfg);
   const exit = exitCodeFor(gates);
   if (asJson) {
@@ -101,7 +142,7 @@ async function main(argv) {
   const o = parseArgs(argv);
   if (o.help) { console.log(HELP); return 0; }
   const cfg = loadDefaults();
-  if (o.treatment != null) return reviewTreatment(o.treatment, cfg, o.json);
+  if (o.treatment != null && o.video == null) return reviewTreatment(o.treatment, cfg, o.json);
   removeStaleOutputs(o.out);
   // Mode seri dibaca lebih dulu: ledger yang rantainya putus menghentikan review sebelum
   // analisis mahal dan sebelum menulis apa pun (exit 2, keluaran lama sudah dihapus di atas).
@@ -114,9 +155,12 @@ async function main(argv) {
     }
   }
 
+  const treatment = o.treatment != null ? readTreatment(o.treatment) : null;
+
   const info = await ffprobeInfo(o.video);
+  const plan = treatment ? treatmentPlan(treatment, info.duration, o, cfg) : null;
   const cuts = await sceneCuts(o.video, cfg);
-  const chapters = chapterBounds(info.duration, cuts, o.chapters, cfg);
+  const chapters = chapterBounds(info.duration, cuts, o.chapters ?? plan?.chapters ?? null, cfg);
 
   const { gates: video, holdSeconds } = await videoHealthGates(o.video, info, chapters, cfg, {
     endHoldMax: o.endHoldMax ?? undefined, expect: o.expect,
@@ -136,7 +180,9 @@ async function main(argv) {
   // "ambang diubah").
   let loud;
   const audio = await audioGates(o.video, info, {
-    mode: o.audio, allowSilence: o.allowSilence, onLoudness: (frames) => { loud = frames; },
+    mode: o.audio, allowSilence: plan ? plan.allowSilence : o.allowSilence,
+    cues: plan ? plan.cues : [], turn: treatment?.turn ?? null,
+    onLoudness: (frames) => { loud = frames; },
   }, cfg);
   // L2 (opsional) hanya dengan --html: browser dijalankan sekali, berurutan, sesudah gerbang lain; tanpa
   // puppeteer/Chromium → NA. Tanpa --html tidak ada baris L2 sama sekali.
@@ -157,7 +203,7 @@ async function main(argv) {
 
   let series = [];
   let seriesInfo = null;
-  const changes = [...o.changes];
+  const changes = [...o.changes, ...(plan ? plan.changes : [])];
   if (ctx) {
     if (fingerprint) {
       series = seriesGates({
@@ -180,7 +226,7 @@ async function main(argv) {
   } else {
     series = seriesGates({ fingerprint, entries: null, episode: null, series: null, seriesSha256: null, brief: null, cfg });
   }
-  const gates = [...video, camera, rhythm, ...audio, ...page, ...series];
+  const gates = [...video, camera, rhythm, ...audio, ...page, ...series, ...(treatment ? treatmentGates(treatment, cfg) : [])];
 
   fs.mkdirSync(o.out, { recursive: true });
   // Contact sheet gagal tidak membatalkan hasil gerbang: dicatat di laporan, exit tetap dari gerbang.
@@ -203,6 +249,7 @@ async function main(argv) {
       sheet: sheet ? path.basename(sheet.path) : null, frames: sheet ? sheet.frames : 0,
       sheetChapters: sheet ? sheet.chapters : null, sheetError, changes,
       fingerprint, fingerprintError, series: seriesInfo, exit: final.exit, exitReason: final.reason,
+      warnings: plan ? plan.warnings : [], cueSkipped: plan ? plan.skipped : [], soundPromised: plan ? plan.soundPromised : false,
     });
     fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
     fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);

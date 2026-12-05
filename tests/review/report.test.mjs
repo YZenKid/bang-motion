@@ -226,3 +226,36 @@ test('renderReport/consoleSummary: kode akhir 2 dari CLI dipakai di Hasil, json 
   assert.equal(renderReport(base()).json.exit, 1, 'tanpa override: dari gerbang');
   assert.equal(renderReport(base()).json.exitReason, undefined);
 });
+
+// --- v1.23: cue map dari TREATMENT.md (A6/A7, peringatan, baris di luar durasi) ---
+
+test('renderReport: TIDAK DIUKUR selalu memuat "selaras suara↔gambar" walau A6/A7 PASS', () => {
+  const gates = [g('A6', 'PASS', 'hening terencana ada 1/1'), g('A7', 'PASS', 'suara yang dijanjikan terdengar 2/2 (hadir, bukan selaras)')];
+  const { markdown } = renderReport({ ...base(), gates });
+  const tak = markdown.slice(markdown.indexOf('TIDAK DIUKUR'));
+  assert.match(tak, /selaras suara↔gambar/);
+});
+
+test('renderReport: cue map menjanjikan suara tetapi video bisu → baris di TIDAK DIUKUR', () => {
+  const gates = [g('A1', 'NA', 'video bisu'), g('A6', 'NA', 'video bisu'), g('A7', 'NA', 'video bisu')];
+  const tak = (r) => r.markdown.slice(r.markdown.indexOf('TIDAK DIUKUR'));
+  assert.match(tak(renderReport({ ...base(), gates, soundPromised: true })), /cue map menjanjikan suara tetapi video bisu/);
+  assert.doesNotMatch(tak(renderReport({ ...base(), gates, soundPromised: false })), /cue map menjanjikan/);
+  // bersuara: tidak ada baris itu walau suara dijanjikan
+  assert.doesNotMatch(tak(renderReport({ ...base(), gates: [g('A1', 'PASS', '-14 LUFS')], soundPromised: true })), /cue map menjanjikan/);
+});
+
+test('renderReport: baris cue di luar durasi disebut di bawah tabel gerbang; peringatan dicetak; json memuatnya', () => {
+  const r = renderReport({
+    ...base(),
+    cueSkipped: [2, 4],
+    warnings: ['bab TREATMENT.md 9 melewati durasi video (6,0 dtk): bab dipotong ke durasi'],
+  });
+  const ukur = r.markdown.slice(r.markdown.indexOf('## DIUKUR'), r.markdown.indexOf('## DINILAI MATA'));
+  assert.match(ukur, /baris 2, 4 di luar durasi video/);
+  assert.match(r.markdown, /^PERINGATAN: bab TREATMENT\.md 9 melewati durasi/m);
+  assert.deepEqual(r.json.cueSkipped, [2, 4]);
+  assert.deepEqual(r.json.warnings, ['bab TREATMENT.md 9 melewati durasi video (6,0 dtk): bab dipotong ke durasi']);
+  const plain = renderReport(base());
+  assert.doesNotMatch(plain.markdown, /PERINGATAN|di luar durasi/);
+});
