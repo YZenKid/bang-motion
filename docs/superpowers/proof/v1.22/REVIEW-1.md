@@ -38,8 +38,9 @@ Dilihat di `e2e-contact-sheet-1.jpg` (salinan `contact-sheet.jpg` jalan 1, folde
 - G1 teks terbaca: [x] «Rencana sebelum gerak» (76 px) dan «Bang Motion» (128 px) jelas di atas
   navy/coklat gelap; «v1.22 · sutradara + peninjau» (40 px mono) terbaca tetapi kecil di lembar
   kontak — di atas lantai 30 px, di 1080p cukup. Tidak ada teks terpotong.
-- G4 satu hero per frame: [x] di 13 dari 15 frame; frame 6 dan 7 punya dua berlian (berlian kedua
-  dan tepi berlian ketiga di kanan) — disengaja (sapuan menuju whip), mata tetap ke berlian tengah.
+- G4 satu hero per frame: [x] hero tetap jelas di semua frame; frame 6, 7, 8, 9 dan 10 menampilkan
+  garis luar putih berlian kedua yang terpotong tepi kiri (frame 6–7 juga tepi berlian ketiga di
+  kanan) — akibat sapuan/whip, mata tetap ke berlian tengah.
 
 bab 1 (0,0–2,0 dtk):
 [x] frame 1: navy gelap, satu titik jingga di kiri bawah dengan glow redup — sesuai pembuka.
@@ -57,8 +58,8 @@ bab 3 (5,5–7,0 dtk):
 [x] frame 9: kamera hampir diam, berlian putih tetap pusat.
 bab 4 (7,0–9,2 dtk):
 [x] frame 10: masih dekat (kamera baru mulai mundur), berlian putih + garis.
-[x] frame 11: mundur menyingkap panel ikon utuh (jalur + tiga berlian) — "ternyata ikon" terbaca;
-    «Bang Motion» sudah tampil, sub belum.
+[x] frame 11: tengah mundur; panel ikon masih terpotong tepi kiri (jalur + tiga berlian terlihat,
+    "ternyata ikon" mulai terbaca); «Bang Motion» sudah tampil, sub belum. Panel utuh baru di frame 12.
 [x] frame 12: ikon + nama + sub; komposisi kiri-kanan seimbang.
 bab 5 (9,2–12,0 dtk):
 [x] frame 13–15: dorongan 8 % nyaris tak terasa di lembar kontak (frame 13→14 sedikit membesar),

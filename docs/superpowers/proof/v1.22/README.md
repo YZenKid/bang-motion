@@ -429,8 +429,9 @@ Dua cacat nyata ditemukan mata, keduanya **tidak akan ditangkap peninjau**:
 1. **Frame 0 salah.** `seek(0)` pada timeline yang belum pernah jalan tidak menulis `tl.set(S, …, 0)`,
    jadi frame 0 memakai nilai awal objek `S` (keadaan bab 3, skala 9) — satu frame berlian raksasa
    sebelum titik pembuka. Diperbaiki: nilai awal `S` = keadaan t = 0. (Starter memakai pola yang
-   sama — `S.camZ` 16 di objek, `tl.set` 13,2 di 0 — **tidak diperiksa** apakah frame 0 ekspornya
-   ikut melompat; pada starter beda itu kecil.)
+   sama — `S.camZ` 16 di objek, `tl.set` 13,2 di 0 — diverifikasi: frame 0 starter melompat (camZ
+   16→13,2, stars 0→,85), karena tl.set di t=0 tidak diterapkan pada timeline yang di-pause; tindak
+   lanjut, bukan diperbaiki di v1.22 ini.)
 2. **Kalimat bab 2 tertimpa berlian** pertama di t = 3 (teks putih menyatu dengan stroke putih,
    «Renc a se lum»). Dipindah ke kanan bawah (`left` 1060 px), lalu ke 900 px karena ujung kanan
    kalimat terlalu dekat tepi pada potret ulang.
