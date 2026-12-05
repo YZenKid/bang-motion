@@ -1,0 +1,194 @@
+# Seri — identitas, variasi, dan `LEDGER.json`
+
+Dokumen ini untuk video yang **diminta sebagai seri** (beberapa episode dengan satu wajah). Isinya:
+kapan mode seri berlaku, apa yang boleh tetap dan apa yang wajib berganti, dua berkas yang ditulis
+manusia (`SERIES.json`, `episode.brief.json`), perintah review, arti gerbang G7/S1/S2, format
+`LEDGER.json`, dan batas yang jujur. Brief salin-tempel untuk pekerja ada di
+`references/brief-pekerja.md`; treatment dan batas dua putaran ada di `references/treatment.md`.
+
+## Kapan mode seri berlaku
+
+- **Hanya bila user meminta seri.** Tanpa permintaan itu tidak ada `SERIES.json`; yang berlaku
+  adalah aturan **"berbeda dari sebelumnya"**: tabel `## 6. Bukan yang sebelumnya` di
+  `TREATMENT.md` (gerbang T6) wajib menunjukkan ≥ 4 dari 6 aspek yang benar-benar berganti.
+- Riwayat tetap boleh dicatat tanpa seri: jalankan review dengan `--series <folder>` yang **tidak**
+  berisi `SERIES.json`. Itu mode "berbeda dari sebelumnya": G7 membandingkan palet dan tata letak
+  dengan ≤ 3 episode terakhir, S1/S2 `NA`, entri tetap masuk `LEDGER.json`.
+- Tanpa `--series` sama sekali: G7, S1, S2 semuanya `NA` ("review tanpa --series").
+
+## Identitas vs variabel
+
+Identitas adalah yang membuat penonton tahu "ini seri yang sama". Variabel adalah keputusan
+sutradara per episode. Yang salah bukan punya identitas, tetapi mengunci hal yang seharusnya
+variabel lalu menyebutnya identitas.
+
+Contoh nyata, audit seri RustJunior (`content-claude/RustJunior`, 10 episode, 73 bab; angka dari
+bagian Slop di `references/anti-ppt.md`):
+
+| | Aspek | Di RustJunior |
+|---|---|---|
+| identitas yang sah | palet, font, grid, wordmark, end card | kertas krem + aksen vermilion, judul serif, grid latar, watermark, kartu penutup — tetap di semua episode, dan memang harus |
+| seharusnya variabel, tetapi terkunci | komposisi bab | urutan komposisi pertama-muncul HOOK-FIG → … → PAYOFF-FIG sama di 10/10 storyboard |
+| seharusnya variabel, tetapi terkunci | bab pembuka (`ch0`) yang sama | `say` + `slap` + `breath` + `bg` di `ch0` 10/10, label `FIG. 01` di `ch0` 10/10 |
+| seharusnya variabel, tetapi terkunci | kamera napas | 70 dari 73 bab hanya memanggil `breath()` (zoom pelan sepanjang bab); G6 pada render: 1 dari 24 bab bergerak |
+
+Aturan praktis: masukkan ke `identity` hanya yang dilihat penonton sebagai **merek** (warna, huruf,
+grid, logo, kartu penutup). Cara membuka, gerak kamera, kurva tempo, transisi, bentuk suara, dan
+momen puncak adalah `variable`.
+
+## `SERIES.json`
+
+Satu berkas di folder seri, ditulis oleh user/orkestrator **sekali**, disimpan di git. Pekerja
+tidak pernah menyuntingnya. Contoh yang mencerminkan RustJunior:
+
+```json
+{
+  "identity": ["palette", "font", "grid", "wordmark", "end-card"],
+  "variable": {
+    "opening-device": ["cold-open-claim", "object-in-motion", "question-on-screen"],
+    "camera-signature": ["push-in", "lateral-sweep", "orbit", "cut-rhythm-only"],
+    "hero-moment": [],
+    "pacing-curve": ["flat", "rising", "two-peaks"],
+    "transition-set": [],
+    "sound-shape": ["music-led", "foley-led", "silence-then-drop"]
+  },
+  "min-different-from-last": 3
+}
+```
+
+- Kunci yang boleh hanya tiga ini; kunci lain, aspek yang ada di `identity` **dan** `variable`,
+  atau daftar berisi placeholder (`""`, `tbd`, `-`, `<...>`) membuat S1 FAIL.
+- Daftar kosong (`[]`) berarti nilainya bebas, asal terisi.
+- `min-different-from-last`: berapa aspek yang dideklarasikan harus berbeda dari episode
+  sebelumnya. Hanya bisa **menaikkan**: nilai di bawah `g7.minDifferentFloor` (2, di
+  `scripts/review.defaults.json`) diganti 2 dan disebut di laporan; nilai bukan bilangan bulat
+  ≥ 0 membuat S1 FAIL.
+- `SERIES.json` yang berubah di tengah seri dicatat di "ambang diubah" (`SERIES.json berubah sejak
+  …`). `SERIES.json` yang dihapus/dikosongkan sesudah ada entri mode seri membuat S1 FAIL.
+
+## `episode.brief.json`
+
+Ditulis per episode sebelum membangun, berisi nilai tiap aspek `variable` untuk episode ini.
+Contoh (episode ke-11 seri di atas):
+
+```json
+{
+  "episode": "ep11",
+  "declared": {
+    "opening-device": "question-on-screen",
+    "camera-signature": "lateral-sweep",
+    "hero-moment": "jam pasir pecah menjadi grafik waktu kompilasi",
+    "pacing-curve": "two-peaks",
+    "transition-set": "whip pan + match cut pada bentuk",
+    "sound-shape": "silence-then-drop"
+  }
+}
+```
+
+- `episode` harus sama persis dengan `--episode`. Id episode cocok dengan regex
+  `^[A-Za-z0-9._-]{1,64}$` (huruf, angka, titik, garis, garis bawah; 1–64 karakter).
+- `declared`: hanya aspek yang ada di `variable`; nilai dari daftarnya bila daftarnya tidak kosong
+  (huruf besar/kecil dan spasi tidak dibedakan).
+- **Isi semua aspek `variable`.** S1 hanya membandingkan aspek yang dideklarasikan di kedua episode,
+  jadi deklarasi yang dikurangi ikut menurunkan syaratnya. Kode tidak mewajibkan semua aspek (hanya
+  menolak `declared` kosong); brief pekerja yang mewajibkannya, dan mata orkestrator yang memeriksa.
+- Kunci `chapters` (opsional, detik mulai 0, naik) hanya diperiksa bentuknya; batas bab untuk
+  review tetap dari `--chapters`.
+
+## Perintah
+
+Folder seri harus **sudah ada** (review tidak pernah membuatnya; tidak ada → exit 2). Dari folder
+proyek episode:
+
+```
+node <skill>/scripts/review.mjs out/ep11.mp4 --html index.html --chapters 0,42,95,160 --series ../seri-rustjunior --episode ep11 --brief episode.brief.json --out review
+```
+
+- `--series` dan `--episode` wajib berpasangan; `--brief` hanya bersama keduanya (default
+  `./episode.brief.json`). Ketiganya bukan ambang: tidak masuk "ambang diubah", tetapi `REVIEW.md`
+  selalu mencetak baris `Seri: <folder> · episode <id> · riwayat N entri · SERIES.json ada/tidak ada`.
+- Kode keluar: `0` tidak ada FAIL (WARN/NA boleh), `1` ada FAIL, `2` tidak bisa mengukur. Di mode
+  seri, `2` juga bila `LEDGER.json` rusak/rantainya putus (disebut nomor entrinya, tidak ada entri
+  baru), folder seri tidak ada, atau entri tidak bisa ditulis (folder read-only: `REVIEW.md` tetap
+  ditulis, lalu exit 2). `2` bukan lulus.
+- Episode pertama: G7 `NA` "belum ada riwayat (episode pertama)", `LEDGER.json` dibuat dengan
+  entri #1. Riwayat kosong padahal id episode berakhir dengan angka > 1 → baris `PERINGATAN` di
+  laporan (rantai tidak bisa membuktikan riwayat tidak dihapus).
+- **Putaran perbaikan** (episode yang sama dijalankan lagi): tidak dibandingkan dengan dirinya
+  sendiri. Video, `declared`, dan sha256 `SERIES.json` yang sama dengan entri terakhir episode itu
+  → tidak ada entri baru ("tidak ditambah"). Video yang berubah → entri baru dengan `revision` naik.
+
+Pemeriksa treatment tetap jalan terpisah dan lebih dulu:
+
+```
+node <skill>/scripts/review.mjs --treatment TREATMENT.md
+```
+
+## Gerbang G7, S1, S2
+
+| Gerbang | Severity | Yang diukur | Bukan |
+|---|---|---|---|
+| G7 Variasi antar-episode | **warn** | jarak sidik jari video ini ke episode terbaru lain (≤ 3, `g7.lastN`) per dimensi; terpicu bila dimensi yang berbeda < min(`min-different-from-last`, dimensi terukur); tanpa `SERIES.json` dipakai `g7.minDifferent` (3) | bukan detektor monoton gaya |
+| S1 Deklarasi episode | **fail** | `SERIES.json` sah, `episode.brief.json` ada dan sah, dan ≥ min(`min-different-from-last`, aspek bersama) aspek yang dideklarasikan berbeda dari episode sebelumnya | tidak melihat video sama sekali |
+| S2 Deklarasi ↔ terukur | **warn** | `camera-signature` (`push-in`, `lateral-sweep`, `cut-rhythm-only`) dan `pacing-curve` (`flat`, `rising`, `two-peaks`) dicocokkan dengan sidik jari | nilai lain (mis. `orbit`) dan aspek lain "tidak terukur" |
+
+**G7 jujur.** Severity G7 = `warn`: ia dilaporkan, tetapi tidak pernah membuat exit 1. Dari enam dimensi sidik jari, hanya `palette` dan `layout` yang menyala di
+`scripts/review.defaults.json`; empat lainnya mati karena pada korpus kalibrasi kembar dan
+bervariasi bertumpuk (`references/review.md` bagian (d)). Keduanya diambil dari frame **awal bab**,
+jadi yang tertangkap adalah video kembar/hampir kembar ("bab dibuka dengan frame yang sama"),
+**bukan** monoton gaya (gerak masuk sama, kamera napas, resep pembuka sama). Di mode seri dengan
+`palette` dan `grid` sebagai identitas — seperti contoh di atas — G7 selalu `NA` ("semua dimensi
+dimatikan"), **bahkan untuk dua video yang identik byte demi byte**.
+
+Pertahanan terhadap monoton adalah: T6 di treatment (tabel "bukan yang sebelumnya"), S1
+(deklarasi wajib berbeda dari episode sebelumnya), S2 (deklarasi kamera/tempo dicek pada video),
+G6 untuk kamera yang hanya bernapas, dan mata.
+
+Pemetaan dimensi terukur → aspek `SERIES.json` (dimensi yang aspeknya ada di `identity` tidak
+dibandingkan):
+
+| Dimensi | Aspek | Di defaults |
+|---|---|---|
+| `shots` | `transition-set` | mati |
+| `energy` | `pacing-curve` | mati |
+| `camera` | `camera-signature` | mati |
+| `palette` | `palette` | nyala, `maxDistance` 0,014 |
+| `layout` | `grid` | nyala, `maxDistance` 0,044 |
+| `loudness` | `sound-shape` | mati |
+
+## `LEDGER.json`
+
+Ditulis **hanya** oleh `review.mjs` di folder seri; tidak pernah dengan tangan. Bentuknya:
+
+```text
+{"format": "bang-motion-ledger/1", "entries": [
+  {episode, tool, video {name, sha256, duration, width, height}, seriesSha256, declared,
+   fingerprint, verdict {G0: "PASS", …}, seq, revision, recordedAt, prev, hash}, …]}
+```
+
+- `seq` = urutan entri tanpa celah, mulai 1; `revision` = entri ke-berapa untuk episode itu.
+- `prev` = `hash` entri sebelumnya (64 nol untuk entri pertama); `hash` = sha256 dari JSON kanonik
+  entri tanpa kunci `hash` (kunci diurutkan, tanpa spasi). Spasi tampilan berkas tidak ikut hash.
+- Satu penulis pada satu waktu (berkas kunci `LEDGER.json.lock`); ditulis ke berkas sementara lalu
+  diganti, tidak pernah setengah jadi.
+
+## Batas yang jujur
+
+Rantai hash menangkap perubahan pada entri yang **masih punya entri sesudahnya**: isi entri yang
+diubah, entri yang dihapus atau disisipkan di tengah, dan urutan yang ditukar. Hasilnya exit 2
+dengan nomor entri, dan tidak ada entri baru ditambahkan.
+
+Rantai **tidak** menangkap:
+
+1. pemotongan entri paling baru (mundur ke N−1 entri, atau ke 0, tetap rantai yang sah);
+2. salinan lama berkas yang dikembalikan utuh;
+3. `entries` yang dikosongkan;
+4. `LEDGER.json` yang dihapus atau diganti (dibaca sebagai "belum ada riwayat");
+5. orang yang sengaja menghitung ulang hash untuk menulis ulang riwayat atau menambah entri palsu.
+
+Kelima hal itu hanya tertangkap pertahanan kedua: brief pekerja yang melarang menyentuh
+`LEDGER.json`, `SERIES.json`, dan `scripts/review.defaults.json`; jumlah entri riwayat yang selalu
+dicetak di `REVIEW.md` (angka yang tiba-tiba turun terlihat, plus `PERINGATAN` riwayat kosong);
+dan folder seri yang disimpan di git (`git diff` memperlihatkan apa pun yang berubah). Hak akses
+berkas **bukan** pertahanan: berkas diganti lewat rename, yang berhasil walau `LEDGER.json`
+read-only selama foldernya bisa ditulis.

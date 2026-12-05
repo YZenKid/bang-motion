@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
+import { validateSeries, validateBrief, readSeries, DIM_ASPECT } from '../../scripts/review/series.mjs';
+import { parseArgs } from '../../scripts/review/args.mjs';
 
-// Uji dokumen skill (references/*.md, SKILL.md). Hanya membaca; tidak menulis apa pun.
+// Uji dokumen skill (references/*.md, SKILL.md). Membaca; satu uji menulis ke os.tmpdir().
 // Helper di bawah sengaja kecil supaya bisa dipakai ulang oleh uji dokumen lain.
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -222,4 +225,177 @@ test('ada bagian Anggaran restraint dengan ≥ 4 butir', () => {
   for (const name of [/push-through/i, /light leak/i, /motion blur/i, /bloom/i, /grainy/i])
     assert.ok(t.rows.some((r) => name.test(r[0])), `tabel tidak memuat ${name}`);
   assert.match(s, /mata/i, 'harus jujur: batas dinilai mata');
+});
+
+// --- seri.md dan brief-pekerja.md (Task 15) ------------------------------------------------
+
+const seri = () => readDoc('references/seri.md');
+const briefDoc = () => readDoc('references/brief-pekerja.md');
+const BRIEF_START = '<!-- brief:mulai -->';
+const BRIEF_END = '<!-- brief:selesai -->';
+
+/** Isi semua blok berpagar dengan bahasa `lang` (mis. 'json'); '' = blok apa pun. */
+function fencedBlocks(md, lang = '') {
+  const out = [];
+  const re = /^```([\w-]*)[^\n]*\n([\s\S]*?)^```\s*$/gm;
+  let m;
+  while ((m = re.exec(md))) if (!lang || m[1] === lang) out.push(m[2]);
+  return out;
+}
+
+/** Objek JSON dari blok ```json yang punya kunci `key`. */
+function jsonExample(md, key) {
+  const found = fencedBlocks(md, 'json').map((b) => JSON.parse(b)).filter((o) => o && Object.hasOwn(o, key));
+  assert.equal(found.length, 1, `harus tepat satu blok \`\`\`json dengan kunci "${key}" (ada ${found.length})`);
+  return found[0];
+}
+
+/** Baris di antara penanda brief (tanpa penandanya). */
+function briefBlock() {
+  const md = briefDoc();
+  assert.equal(md.split(BRIEF_START).length - 1, 1, `penanda ${BRIEF_START} harus tepat sekali`);
+  assert.equal(md.split(BRIEF_END).length - 1, 1, `penanda ${BRIEF_END} harus tepat sekali`);
+  const a = md.indexOf(BRIEF_START) + BRIEF_START.length;
+  const b = md.indexOf(BRIEF_END);
+  assert.ok(b > a, 'penanda selesai harus sesudah penanda mulai');
+  return md.slice(a, b).replace(/^\n/, '').replace(/\n$/, '');
+}
+
+/** Butir Markdown yang cocok `re` beserta baris lanjutannya yang menjorok (≥ 2 spasi). */
+function listItems(text, re = /^(?:- |\d+\. )/) {
+  const items = [];
+  let open = false;
+  for (const line of text.split('\n')) {
+    if (re.test(line)) { items.push(line); open = true; }
+    else if (open && /^ {2,}\S/.test(line)) items[items.length - 1] += ` ${line.trim()}`;
+    else open = false;
+  }
+  return items;
+}
+
+/** Flag yang dikenal parser CLI: isi VALUE_FLAGS dan BOOL_FLAGS di scripts/review/args.mjs. */
+function knownFlags() {
+  const src = readDoc('scripts/review/args.mjs');
+  const flags = new Set();
+  for (const name of ['VALUE_FLAGS', 'BOOL_FLAGS']) {
+    const m = src.match(new RegExp(`const ${name} = new Set\\(\\[([\\s\\S]*?)\\]\\)`));
+    assert.ok(m, `${name} tidak ditemukan di args.mjs`);
+    for (const f of m[1].matchAll(/'(-{1,2}[a-z-]+)'/g)) flags.add(f[1]);
+  }
+  assert.ok(flags.has('--series') && flags.has('--json'), 'ekstraksi flag args.mjs gagal');
+  return flags;
+}
+
+test('contoh SERIES.json di seri.md lulus validateSeries', () => {
+  const s = jsonExample(seri(), 'identity');
+  assert.deepEqual(validateSeries(s), []);
+  // Contoh RustJunior: identitas yang sah.
+  for (const a of ['palette', 'font', 'grid', 'wordmark', 'end-card']) assert.ok(s.identity.includes(a), `identity tanpa ${a}`);
+  // Dibaca lewat readSeries yang sebenarnya dari folder sementara.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'seri-doc-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'SERIES.json'), JSON.stringify(s, null, 2));
+    const r = readSeries(dir);
+    assert.deepEqual(r.problems, []);
+    assert.ok(r.series && r.sha256);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('contoh episode.brief.json lulus validateBrief', () => {
+  const md = seri();
+  const s = jsonExample(md, 'identity');
+  const b = jsonExample(md, 'declared');
+  assert.match(b.episode, /^[A-Za-z0-9._-]{1,64}$/, 'id episode harus cocok dengan regex --episode');
+  assert.deepEqual(validateBrief(b, s, b.episode), []);
+  // Brief mewajibkan semua aspek variable diisi; contohnya harus memberi teladan itu.
+  assert.deepEqual(Object.keys(b.declared).sort(), Object.keys(s.variable).sort());
+  // Perintah di seri.md memakai id episode contoh yang sama.
+  assert.ok(md.includes(`--episode ${b.episode}`), `seri.md tidak menjalankan --episode ${b.episode}`);
+});
+
+test('brief memuat urutan wajib', () => {
+  const block = briefBlock();
+  const steps = listItems(block, /^\d+\. /);
+  assert.ok(steps.length >= 6, `urutan wajib bernomor terlalu pendek (${steps.length} langkah)`);
+  steps.forEach((s, i) => assert.ok(s.startsWith(`${i + 1}. `), `langkah ${i + 1} salah nomor: ${s.slice(0, 20)}`));
+  // Kata kunci muncul berurutan (tanpa membedakan huruf besar) di dalam langkah bernomor saja,
+  // bukan di bagian lain blok: tiap kata dicari sesudah posisi kata sebelumnya.
+  const text = steps.join('\n');
+  const lower = text.toLowerCase();
+  let at = 0;
+  for (const kw of ['TREATMENT', '--treatment', 'bukti', 'snap.mjs', 'bangun', 'export', 'review.mjs',
+    '--html', '--chapters', '--series', '--episode', 'satu putaran', 'sekali lagi']) {
+    const i = lower.indexOf(kw.toLowerCase(), at);
+    assert.ok(i >= 0, `"${kw}" tidak muncul sesudah kata kunci sebelumnya di urutan wajib`);
+    at = i + kw.length;
+  }
+  // Bukti tampilan: tiga frame.
+  assert.match(text, /3 frame|tiga frame/);
+  // Berhenti dan lapor dengan REVIEW.md bila masih gagal.
+  assert.match(block, /berhenti[\s\S]*REVIEW\.md/i);
+});
+
+test('brief melarang menyunting tiga berkas', () => {
+  const items = listItems(briefBlock(), /^- /);
+  const names = ['scripts/review.defaults.json', 'LEDGER.json', 'SERIES.json'];
+  const hit = items.filter((it) => names.every((n) => it.includes(n)));
+  assert.equal(hit.length, 1, 'ketiga nama berkas harus ada di SATU butir');
+  assert.match(hit[0], /dilarang|jangan/i);
+  assert.ok(items.some((it) => /lebih dari dua kali/.test(it)), 'larangan review lebih dari dua kali per artefak tidak ada');
+  assert.ok(items.some((it) => /kode keluar/i.test(it)), 'bentuk laporan akhir (kode keluar tiap jalan) tidak ada');
+});
+
+test('brief ≤ 60 baris', () => {
+  const n = briefBlock().split('\n').length;
+  assert.ok(n <= 60, `blok brief ${n} baris, maksimal 60`);
+  assert.ok(n >= 15, `blok brief ${n} baris, terlalu pendek`);
+});
+
+test('setiap --flag di seri.md dan brief-pekerja.md dikenal args.mjs', () => {
+  const known = knownFlags();
+  for (const [name, md] of [['seri.md', seri()], ['brief-pekerja.md', briefDoc()]]) {
+    const used = new Set([...md.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map((m) => m[0]));
+    assert.ok(used.size > 0, `${name} tidak menyebut flag apa pun`);
+    for (const f of used) assert.ok(known.has(f), `${name}: ${f} bukan flag scripts/review.mjs`);
+  }
+});
+
+test('perintah review.mjs di blok kode seri.md dan brief-pekerja.md terbaca parseArgs', () => {
+  let n = 0;
+  for (const md of [seri(), briefDoc()]) {
+    for (const block of fencedBlocks(md)) {
+      for (const line of block.split('\n')) {
+        const m = line.match(/review\.mjs\s+(.*)$/);
+        if (!m) continue;
+        n++;
+        const argv = m[1].trim().split(/\s+/);
+        assert.doesNotThrow(() => parseArgs(argv), `perintah tidak sah: ${line.trim()}`);
+      }
+    }
+  }
+  assert.ok(n >= 2, `perintah review.mjs di blok kode terlalu sedikit (${n})`);
+});
+
+test('seri.md jujur tentang G7 dan batas ledger', () => {
+  const md = seri();
+  const limits = section(md, '## Batas yang jujur');
+  assert.ok(limits, 'bagian "## Batas yang jujur" tidak ada');
+  for (const [what, re] of [
+    ['pemotongan entri terbaru', /entri (paling )?(baru|terbaru)/i],
+    ['salinan lama dikembalikan', /dikembalikan/i],
+    ['entries dikosongkan', /dikosongkan/i],
+    ['berkas dihapus/diganti', /dihapus atau diganti/i],
+    ['hash dihitung ulang', /menghitung ulang/i],
+  ]) assert.match(limits, re, `batas ledger tidak menyebut ${what}`);
+  assert.match(md, /severity[^\n]*warn|warn[^\n]*severity/i, 'severity G7 = warn tidak disebut');
+  assert.match(md, /monoton/i);
+  assert.match(md, /identik/i, 'kembar identik → G7 NA di mode seri tidak disebut');
+  assert.match(md, /berbeda dari sebelumnya/);
+  assert.match(md, /\^\[A-Za-z0-9\._-\]\{1,64\}\$/, 'regex id episode tidak disebut');
+  // Pemetaan dimensi → aspek sama dengan kode.
+  for (const [dim, aspect] of Object.entries(DIM_ASPECT)) {
+    assert.match(md, new RegExp(`\\|\\s*\`?${dim}\`?\\s*\\|\\s*\`?${aspect}\`?\\s*\\|`), `pemetaan ${dim} → ${aspect} tidak ada di tabel`);
+  }
 });
