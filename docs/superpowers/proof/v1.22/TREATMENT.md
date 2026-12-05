@@ -50,11 +50,11 @@ Akhir: kamera mundur memperlihatkan ikon utuh dengan nama Bang Motion v1.22 di s
 | bab | ukuran | kamera | durasi | mengapa |
 |---|---|---|---|---|
 | 1 | detail | diam | 1,2 | gelap dan satu titik jingga yang denyut cahayanya besar; penonton menunggu sesuatu menyala |
-| 1 | detail | push-in pelan | 0,8 | mendekat sampai titik itu terbaca sebagai berlian keyframe pertama; glow radial tertambat di dunia ikut membesar |
+| 1 | detail | push-in pelan | 0,8 | ±6 % skala, ease linear, 1,2–2,0; mendekat sampai titik itu terbaca sebagai berlian keyframe pertama; glow radial tertambat di dunia ikut membesar |
 | 2 | dekat | ikut | 2,0 | kamera menempel kepala garis yang sedang menggambar; rencana ditulis sebelum gerak |
 | 2 | sedang | sapuan ke kanan atas | 1,5 | garis menikung naik melewati berlian kedua sementara kalimat terbaca utuh |
-| 3 | sedang | whip | 0,5 | satu-satunya percepatan: melompat ke keyframe terakhir seperti waktu dipercepat |
-| 3 | dekat | diam | 1,0 | napas: berlian ketiga terisi putih, momen istimewa satu kali |
+| 3 | sedang | whip | 0,5 | satu-satunya percepatan: translasi kamera kontinu ±60 % lebar frame dalam 0,5 dtk (±2 % per frame pada 60 fps, tanpa lompatan satu frame) ke keyframe terakhir |
+| 3 | dekat | diam | 1,0 | napas: berlian ketiga terisi putih, momen istimewa satu kali; kamera hanya hanyut lurus ±3 % lebar frame (linear) agar tidak beku |
 | 4 | lebar | pull-out | 1,5 | mundur menyingkap bahwa seluruh jalan tadi adalah ikon Bang Motion |
 | 4 | lebar | drift pelan | 0,7 | kamera mundur melambat menjadi hanyut; kartu judul mulai terbaca tanpa gerak mendadak |
 | 5 | lebar | push-in sangat pelan | 1,8 | ikon dan nama didekati 8 % skala dengan laju rata (tanpa ease) agar kartu judul tetap hidup dan arah gerak terukur, tanpa mengganggu baca |
@@ -97,8 +97,8 @@ besar berfrekuensi rendah. Grain hanya lapisan halus di atasnya, bukan satu-satu
 
 | detik | adegan | kalimat | visual |
 |---|---|---|---|
-| 0 | titik | - | navy gradien #0A0D1C ke #151A33 berbutir, satu titik jingga #FF6A3D di kiri bawah dengan glow radial yang berdenyut besar (radius dan terang berubah jelas tiap ±0,6 dtk, tetap terlihat pada frame kecil); push-in dari 1,2 dtk |
+| 0 | titik | - | navy gradien #0A0D1C ke #151A33 berbutir, satu titik jingga #FF6A3D di kiri bawah dengan glow radial yang berdenyut besar (radius dan terang berubah jelas tiap ±0,6 dtk, tetap terlihat pada frame kecil); push-in ±6 % skala linear 1,2–2,0 dtk |
 | 2 | jalur | Rencana sebelum gerak (masuk per kata 2,2–2,5; terbaca sampai 5,5) | garis bergradien #FF4D3D → #FFC24D menggambar diri, melewati berlian berongga pertama dan kedua; cahaya latar mengikuti kepala garis |
-| 5.5 | periksa | - | whip 0,5 dtk ke berlian ketiga; kamera diam, berlian terisi #FFFFFF dan cahaya mekar sekali |
+| 5.5 | periksa | - | whip 0,5 dtk sebagai translasi kontinu (tanpa lompatan satu frame) ke berlian ketiga; kamera nyaris diam (hanyut lurus ±3 % lebar frame 6,0–7,0), berlian terisi #FFFFFF dan cahaya mekar sekali |
 | 7 | ikon | Bang Motion (mask reveal 7,5–7,9) dan "v1.22 · sutradara + peninjau" per kata 8,1–8,6, terbaca sampai 12 | kamera mundur 7–8,5 menyingkap ikon utuh, lalu hanyut pelan 8,5–9,2 |
 | 9.2 | nama | (kartu judul dari bab 4 tetap terbaca) | dorongan pelan 8 % skala ke ikon dan nama 9,2–11 dengan laju rata (ease linear, kecepatan belum nol tepat sebelum 11); semua berhenti di 11, frame akhir diam 11–12 (HOLD 1,0) |

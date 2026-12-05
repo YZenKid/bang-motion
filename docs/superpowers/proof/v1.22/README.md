@@ -202,26 +202,46 @@ Perubahan di `TREATMENT.md` (bab, durasi shot, dan tahan 11–12 tidak berubah):
 - Benchmark luar dinamai: Powers of Ten (Charles dan Ray Eames, 1977), film pendek yang kameranya
   terus mundur dari satu detail sampai menjadi bagian dari bentuk yang jauh lebih besar.
 
-**Hitungan G6 untuk bab 5.** Aturan dibaca dari `scripts/review/motion.mjs` (`windowQualifies`,
-`directed`) dan `scripts/review.defaults.json` (`g6`): sebuah jendela 1 dtk lolos sebagai zoom bila
-jumlah log-skala per pasangan frame di jendela itu ≥ `minLogScale` 0,03 dan berarah (|Σ| ≥ 0,6 ×
-Σ|·|); tiap bab butuh ≥ 11,3 % jendela lolos (`minWindowShare`).
+### Putaran perbaikan 3 — hanya dokumen, tanpa jalan pemeriksa oleh pekerja
 
-| Rencana | Log-skala total | Laju | Jendela 1 dtk terbaik | Lolos 0,03? |
-|---|---|---|---|---|
-| ±3 % dalam 1,8 dtk (putaran 1), ease inOut | ln 1,03 = 0,0296 | rata-rata 0,016/dtk | ±0,025 (perkiraan peninjau) | **tidak** — bab 5 terbaca diam |
-| 8 % dalam 1,8 dtk, ease linear (putaran 2) | ln 1,08 = 0,0770 | 0,0428/dtk tetap | 0,0428 di setiap jendela 9,2–11 | **ya**, margin ±43 % |
-| (pembanding) 6 % linear | ln 1,06 = 0,0583 | 0,0324/dtk | 0,0324 | ya, margin hanya 8 % |
+Pekerja tidak menjalankan pemeriksa (batas dua jalan sudah habis); pengendali menjalankannya ulang
+sesudahnya. Bab, durasi shot, dan tahan 11–12 tidak berubah. Di `TREATMENT.md` hanya isi kolom
+`mengapa` dan rundown yang dikuantifikasi: push-in bab 1 ±6 % skala linear 1,2–2,0; whip bab 3
+sebagai translasi kontinu ±60 % lebar frame dalam 0,5 dtk (±2 % per frame pada 60 fps, tanpa
+lompatan satu frame); beat diam 6,0–7,0 hanyut lurus ±3 % lebar frame. Hitungan G6 di bawah
+ditulis ulang karena versi putaran 2 salah menganggap bab 5 dinilai sendiri.
 
-Dipilih 8 %: margin cukup bila pengukuran blok 96 px meremehkan skala, dan 8 % dalam 1,8 dtk
-tetap pelan untuk kartu judul. Arah satu (selalu mendekat), jadi syarat keberarahan terpenuhi.
-Angka ini aritmetika rencana, bukan ukuran video: buktinya baru ada di review video Task 18.
+**Hitungan G6 — dikoreksi di putaran 3.** Aturan dibaca dari `scripts/review/motion.mjs`
+(`windowQualifies`, `directed`, `chaptersWithoutHold`) dan `scripts/review.defaults.json` (`g6`,
+`chapters.minLen` 3): jendela 1 dtk lolos bila jumlah log-skala per pasangan frame ≥ `minLogScale`
+0,03 atau translasi ≥ 2 % frame (`minShiftPct`), dan berarah (|Σ| ≥ 0,6 × Σ|·|); bab "bergerak" bila
+≥ 11,3 % jendelanya lolos. Tahan akhir 11–12 dikeluarkan sebelum menilai.
+
+**Bab mana yang dinilai.** Dengan `--chapters 0,2,5.5,7,9.2` dan video 12 dtk: bab 5 (9,2–12)
+dipotong di 11 menjadi 9,2–11 = 1,8 dtk < `minLen` 3, lalu **digabung ke bab 4** (hanya bab hasil
+potong yang digabung; bab pendek lain dinilai apa adanya). G6 menilai **empat** bab: 0–2 (bab 1),
+2–5,5 (bab 2), 5,5–7 (bab 3), 7–11 (bab 4 + 5). FAIL bila bab diam ≥ `maxStillShare` 0,5 × 4 = 2
+**dan** ≥ `minStillChapters` 2 — jadi **dua bab diam sudah gagal**. Catatan tinjauan sebelumnya
+bahwa satu atau dua dari lima bab diam masih lulus tidak berlaku dan ditarik. Bab 5 tidak pernah
+dinilai sendirian (koreksi atas putaran 2, yang menghitung seolah-olah begitu).
+
+| Bab yang dinilai G6 | Gerak yang direncanakan | Aritmetika | Risiko |
+|---|---|---|---|
+| 0–2 (bab 1) | diam berdenyut 0–1,2, push-in **±6 % skala linear 1,2–2,0** | pasangan pada t = (i + 0,5)/5 → 1,3 · 1,5 · 1,7 · 1,9 di dalam push-in; ln 1,06 = 0,058 ≥ 0,03 (cukup 3,1 % bila seluruh push-in masuk satu jendela; 6 % memberi margin bila satu pasangan terlewat) | **mengikat**: denyut glow tanpa arah tidak dihitung |
+| 2–5,5 (bab 2) | ikut kepala garis + sapuan | translasi jauh di atas 2 % frame per detik | rendah |
+| 5,5–7 (bab 3) | whip 0,5 dtk sebagai translasi kontinu ±60 % frame + hanyut lurus ±3 % frame 6,0–7,0 | whip lolos translasi bila pasangannya tidak dibuang sebagai cut (deteksi cut membuang pasangan di sekitar potongan — karena itu tanpa lompatan satu frame); hanyut 3 %/dtk ≥ 2 % memberi jendela kedua | **mengikat**: whip yang terbaca cut + beat diam = bab diam |
+| 7–11 (bab 4 + 5) | pull-out 7–8,5, hanyut 8,5–9,2, push **8 % skala linear 9,2–11** | pull-out sendiri sudah cukup; 0,0428 log-skala per jendela 1 dtk di 9,2–11 (ln 1,08 / 1,8) adalah **margin** untuk bab gabungan ini, bukan syarat | rendah |
+
+Rencana dorongan bab 5 yang tetap tercatat untuk sejarah: ±3 % (putaran 1) = ln 1,03 = 0,0296 total,
+jendela terbaik ±0,025; 8 % linear (putaran 2) = 0,0428 per jendela; 6 % linear = 0,0324. Kini
+angka itu hanya menggambarkan bab gabungan 7–11. Semua di atas aritmetika rencana; **bukti G6 yang
+sebenarnya baru datang dari review video Task 18.**
 
 **Catatan untuk Task 18.** Pakai ease linear (`ease:'none'`) untuk dorongan 9,2–11 supaya
 kecepatannya belum nol tepat sebelum 11 lalu berhenti tegas; tahan terukur tetap ±1,0 dtk. Ease
 yang melambat ke nol (`power1.out`, `sine.out`, inOut — catatan: `power1.out` GSAP juga berakhir
 dengan kecepatan nol) membuat frame-frame terakhir dorongan nyaris diam, sehingga freezedetect bisa
-memperpanjang tahan menjadi ±1,1–1,2 dtk (masih di bawah 1,4) dan jendela terakhir bab 5 melemah.
+memperpanjang tahan menjadi ±1,1–1,2 dtk (masih di bawah 1,4).
 
 ### Jalan 3 — verifikasi pengendali sesudah putaran perbaikan 2
 
@@ -309,10 +329,11 @@ Celah di luar jangkauan gerbang T (bukan kerusakan pemeriksa; gerbang memang han
   menggeser reveal wordmark lebih dari 0,1 dtk setelah 7,9, aturan dilanggar tanpa ada gerbang
   yang menangkapnya. Dicek manual di tabel di atas.
 - **Risiko G6/G2 tetap harus dibuktikan di video.** Treatment kini menambatkan glow dan jalur di
-  ruang dunia dan membesarkan denyut pembuka, tetapi apakah dorongan 8 % di bab 5 (aritmetika:
-  0,043 log-skala per jendela 1 dtk, ambang 0,03) dan denyut 0–1,2 dtk benar-benar terbaca pada
-  analisis 96 px baru diketahui dari review video Task 18. Putaran 1 sempat mengklaim ±3 % cukup
-  untuk G6; itu salah (±0,025 < 0,03) dan diperbaiki di putaran 2.
+  ruang dunia dan membesarkan denyut pembuka, tetapi apakah push-in ±6 % di bab 1 dan whip
+  kontinu + hanyut di bab 3 benar-benar terbaca pada analisis 96 px (dua bab yang mengikat; G6
+  menilai empat bab dan gagal pada dua bab diam) baru diketahui dari review video Task 18. Bab 5
+  digabung ke 7–11, jadi dorongan 8 % hanya margin. Putaran 1 sempat mengklaim ±3 % cukup untuk
+  bab 5 dan putaran 2 menghitung bab 5 seolah dinilai sendiri; keduanya keliru dan dikoreksi.
 - **Pembanding bersifat lemah.** Starter `?demo=1` dan opener kerangka adalah perkakas, bukan
   opener produk; "5 dari 6 beda" terhadap placeholder abu-abu mudah dicapai. Pembanding yang benar-
   benar menguji kebaruan baru ada setelah bumper ini sendiri menjadi "yang sebelumnya".
