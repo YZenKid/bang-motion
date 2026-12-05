@@ -525,3 +525,50 @@ test('treatment v1.22 tetap terbaca: T0–T8 PASS, T9 WARN menyebut penyebab dan
   assert.match(g9.advice, /penyebab/);
   assert.match(g9.advice, /@ detik/);
 });
+
+// --- Fix round 1: batas bab, hening eksplisit ---
+
+test('cue tepat di awal bab berikutnya bukan milik bab sebelumnya (bab 1 hilang → T8 FAIL)', () => {
+  const rows = [
+    ['1', '4.5', 'a', 'b', 'ambience', '-'],
+    ['2', '9', 'a', 'b', 'ambience', '-'],
+    ['3', '9', 'a', 'b', 'musik', '-'],
+  ];
+  const text = GOOD.replace(/## 5\. Cue map[\s\S]*?(?=## 6\.)/, `${cueSection(rows)}\n`);
+  const g = byId(run(text), 'T8');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /bab 1/);
+  // pesan bab 1 hanya sekali
+  assert.equal((g.advice.match(/bab 1\b/g) ?? []).length, 1, g.advice);
+});
+
+test('end di bawah start ditolak', () => {
+  const t = parseTreatment(GOOD.replace('5.5-7', '7-5.5'));
+  assert.ok(parseCueMap(t).problems.some((p) => /sebelum mulai/.test(p)));
+});
+
+const withHening = (rows) => GOOD.replace(/## 5\. Cue map[\s\S]*?(?=## 6\.)/, `${cueSection([CUE_ROWS[0], ...rows, CUE_ROWS[3]])}\n`);
+
+test('hening tanpa rentang (akhir disimpulkan) tidak memenuhi T9', () => {
+  const g = byId(run(withHening([['2', '4.5', 'x', 'hening', 'hening', '-'], ['2', '4.6', 'y', 'klik', 'foley', 'jari']])), 'T9');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.advice, /rentang a-b/);
+});
+
+test('hening 4.5-5.5 sebelum belokan 7 memenuhi T9; terlalu pendek tidak', () => {
+  const ok = byId(run(withHening([['2', '5.9-7', 'x', 'hening', 'hening', '-']])), 'T9');
+  assert.equal(ok.status, 'PASS', ok.advice);
+  const ok2 = byId(run(withHening([['2', '4.5-5.5', 'x', 'hening', 'hening', '-']])), 'T9');
+  assert.equal(ok2.status, 'PASS', ok2.advice);
+});
+
+test('hening di bawah cueMinHeningSec tidak dihitung', () => {
+  const g = byId(run(withHening([['2', '6.5-7', 'x', 'hening', 'hening', '-']])), 'T9');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.advice, /rentang a-b/);
+});
+
+test('toleransi bab dibaca dari cfg.treatment', () => {
+  assert.equal(cfg.treatment.cueBabToleranceSec, 0.05);
+  assert.equal(cfg.treatment.cueMinHeningSec, 1);
+});

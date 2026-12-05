@@ -35,7 +35,7 @@ test('g6.minStillChapters default = 2', () => {
 test('treatment default: ambang dan severity T0–T8 = fail, T9 = warn', () => {
   assert.deepEqual(cfg.treatment, {
     maxCandidateSimilarity: 0.6, minCandidateWords: 12, minReasonWords: 3, minCameraKinds: 4, minDifferentAspects: 4,
-    cueTurnWindowSec: 3, cueSfxMin: 2, cueSfxMax: 5,
+    cueTurnWindowSec: 3, cueSfxMin: 2, cueSfxMax: 5, cueBabToleranceSec: 0.05, cueMinHeningSec: 1,
   });
   for (let i = 0; i <= 8; i++) assert.equal(cfg.severity[`T${i}`], 'fail', `severity T${i}`);
   assert.equal(cfg.severity.T9, 'warn');

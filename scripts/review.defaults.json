@@ -44,7 +44,9 @@
     "minDifferentAspects": 4,
     "cueTurnWindowSec": 3,
     "cueSfxMin": 2,
-    "cueSfxMax": 5
+    "cueSfxMax": 5,
+    "cueBabToleranceSec": 0.05,
+    "cueMinHeningSec": 1
   },
   "severity": {
     "G0": "fail",
