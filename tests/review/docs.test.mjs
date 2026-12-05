@@ -170,22 +170,33 @@ test('techniques.md punya 19 bagian resep', () => {
   assert.equal(techniqueSections(techniques()).length, 19);
 });
 
-test('bagian batch A punya Pakai bila dan Jangan bila', () => {
+test('semua 19 bagian punya Pakai bila dan Jangan bila', () => {
   const secs = techniqueSections(techniques());
-  for (const id of ['1', '1b', '2', '3', '3b']) {
+  assert.equal(secs.length, 19);
+  for (const id of ['1', '1b', '2', '3', '3b', '4', '4b', '4c', '5', '6', '7', '7b', '7c', '7d', 'grainy', '7e', '8', '9', '9b']) {
     const s = secs.find((x) => x.id === id);
     assert.ok(s, `bagian ${id} tidak ada`);
     assert.ok(hasUseAvoid(s), `bagian ${id} tidak punya baris Pakai bila/Jangan bila dalam 6 baris pertama`);
   }
 });
 
-test('bagian batch B punya Pakai bila dan Jangan bila', () => {
-  const secs = techniqueSections(techniques());
-  for (const id of ['4', '4b', '4c', '5', '6', '7', '7b']) {
-    const s = secs.find((x) => x.id === id);
-    assert.ok(s, `bagian ${id} tidak ada`);
-    assert.ok(hasUseAvoid(s), `bagian ${id} tidak punya baris Pakai bila/Jangan bila dalam 6 baris pertama`);
+function menuJanganBila(heading, titleRe, n) {
+  const s = section(techniques(), heading);
+  assert.ok(s, `bagian ${heading} tidak ada`);
+  const t = tables(s).find((x) => titleRe.test(x.header.slice(0, 2).join(' ')));
+  assert.ok(t, `tabel menu ${heading} tidak ada`);
+  assert.equal(t.header.at(-1).toLowerCase(), 'jangan bila');
+  assert.equal(t.rows.length, n);
+  for (const r of t.rows) {
+    assert.equal(r.length, t.header.length, `baris ${r[0]} jumlah kolom salah`);
+    assert.ok(r.at(-1).length >= 15, `baris ${r[0]} sel Jangan bila kosong/terlalu pendek`);
   }
+  assert.equal(new Set(t.rows.map((r) => r.at(-1))).size, n, 'sel Jangan bila harus unik per baris');
+}
+
+test('menu 7c 12 baris dan 7e 9 baris punya Jangan bila', () => {
+  menuJanganBila('## 7c.', /gerak latar/i, 12);
+  menuJanganBila('## 7e.', /gaya render/i, 9);
 });
 
 test('menu 4c punya kolom Jangan bila terisi di 9 baris', () => {

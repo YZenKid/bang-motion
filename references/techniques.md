@@ -499,26 +499,29 @@ contoh: `background:linear-gradient(160deg,color-mix(in srgb,var(--accent-lit) 3
 
 ## 7c. Menu gerak latar — "gerak tiap detik" bukan berarti benda melintas
 
+**Pakai bila:** style brief perlu memilih satu bahasa gerak latar (boleh dua bila latar berganti antar segmen) yang berbeda dari proyek sebelumnya, dan latar harus bergerak di setiap adegan.
+**Jangan bila:** latar dibiarkan diam di satu adegan, bahasa yang sama diulang dari proyek sebelumnya, atau baris #11 atau #12 dipilih sementara denyut ikon atau partikel dekat teks sudah menjadi loop yang menarik perhatian (§0).
+
 Kegagalan yang umum: opener untuk produk berbeda sama-sama memakai
 batang/potongan cahaya yang melesat ke samping, karena aturan "gerak harus
 ada di dunia (objek melintas) tiap detik" dibaca sempit — model memilih cara
 termurah lalu mencari alasannya dari produk. Gerak latar dipilih di style brief dari
 menu ini, dan harus berbeda dari proyek sebelumnya:
 
-| # | Bahasa gerak latar | Rasa | Catatan |
-|---|---|---|---|
-| 1 | Latar bertekstur + kamera bernapas + satu gerak halus (tint/cahaya/grain bergeser pelan) | tenang, mahal | pilihan paling tenang yang masih sah; latar yang benar-benar diam ditolak |
-| 2 | Gradien besar yang berpindah/berputar pelan (2–3 warna palet) | lembut, modern | `background-position`/sudut di-tween 8–15 dtk |
-| 3 | Blob warna mengambang (2–4 lingkaran blur) | ramah, ringan | ikut palet; drift ±60 px, 4–6 dtk |
-| 4 | Grain/tekstur kertas yang hidup (offset mask per frame dari t) | organik, cetak | jangan noise acak — offset dari `t` |
-| 5 | Sapuan cahaya SEKALI per segmen (light sweep) | premium | bukan sapuan terus-menerus |
-| 6 | Bentuk geometris besar (lingkaran/garis/logo negatif) berputar 20–40 dtk per putaran, 2 lapis parallax | brand, kuat | bentuk dari logo/tema |
-| 7 | Partikel NAIK pelan (debu, gelembung, percik) | hangat, hidup | bukan horizontal; opacity ≤ .35 di kantong teks |
-| 8 | Grid/pola yang bernapas (skala/opacity 1.0↔1.04, 6–10 dtk) | teknis, presisi | tanpa scroll |
-| 9 | Teks hantu raksasa bergeser lambat di belakang | editorial | kontras rendah ≥ .12, satu gaya |
-| 10 | Foto/ilustrasi tema dengan Ken Burns + parallax 2 lapis | naratif | butuh gradasi gelap di sisi teks |
-| 11 | Aliran horizontal (streak/lane/range/hujan partikel) | kecepatan, data | HANYA bila tema = kecepatan/aliran; sudah dipakai dua proyek berturut → hindari kecuali dengan cara yang jelas baru |
-| 12 | Medan warna palet bergantian (sapuan/snap 0,15–0,3 dtk, dipicu benda, aksi UI, atau ketukan) | pop, energik | untuk brand warna-warni; tiap medan diisi bentuk flat/objek yang bergerak |
+| # | Bahasa gerak latar | Rasa | Catatan | Jangan bila |
+|---|---|---|---|---|
+| 1 | Latar bertekstur + kamera bernapas + satu gerak halus (tint/cahaya/grain bergeser pelan) | tenang, mahal | pilihan paling tenang yang masih sah; latar yang benar-benar diam ditolak | tekstur dibiarkan statis tanpa satu pun gerak halus (tint, cahaya, atau grain) dan kamera tidak bernapas |
+| 2 | Gradien besar yang berpindah/berputar pelan (2–3 warna palet) | lembut, modern | `background-position`/sudut di-tween 8–15 dtk | latar hanya satu warna sehingga tidak ada 2–3 warna palet untuk digeser, atau tween dipercepat di bawah 8 dtk sampai terbaca sebagai denyut |
+| 3 | Blob warna mengambang (2–4 lingkaran blur) | ramah, ringan | ikut palet; drift ±60 px, 4–6 dtk | lingkaran blur lebih dari 4, warnanya keluar dari palet, atau drift melebihi ±60 px sehingga blob menutupi kantong teks |
+| 4 | Grain/tekstur kertas yang hidup (offset mask per frame dari t) | organik, cetak | jangan noise acak — offset dari `t` | offset dibuat dari noise acak alih-alih dari `t`, atau ada loop lain yang menarik perhatian: offset berubah tiap frame sehingga bukan siklus lambat 4 dtk atau lebih yang dibebaskan §0 |
+| 5 | Sapuan cahaya SEKALI per segmen (light sweep) | premium | bukan sapuan terus-menerus | sapuan cahaya diulang terus-menerus sepanjang segmen, padahal bahasanya hanya sekali per segmen |
+| 6 | Bentuk geometris besar (lingkaran/garis/logo negatif) berputar 20–40 dtk per putaran, 2 lapis parallax | brand, kuat | bentuk dari logo/tema | bentuk bukan berasal dari logo/tema, putarannya lebih cepat dari 20 dtk per putaran, atau hanya satu lapis tanpa parallax |
+| 7 | Partikel NAIK pelan (debu, gelembung, percik) | hangat, hidup | bukan horizontal; opacity ≤ .35 di kantong teks | partikel bergerak horizontal (itu #11) atau opacity di kantong teks melebihi .35 |
+| 8 | Grid/pola yang bernapas (skala/opacity 1.0↔1.04, 6–10 dtk) | teknis, presisi | tanpa scroll | grid ikut di-scroll, napasnya melebihi 1.0↔1.04 hingga terbaca sebagai zoom, atau topik tidak teknis/presisi |
+| 9 | Teks hantu raksasa bergeser lambat di belakang | editorial | kontras rendah ≥ .12, satu gaya | kontras teks hantu di bawah .12 sehingga tidak terbaca sebagai lapisan, atau dipakai lebih dari satu gaya teks |
+| 10 | Foto/ilustrasi tema dengan Ken Burns + parallax 2 lapis | naratif | butuh gradasi gelap di sisi teks | tidak ada foto/ilustrasi bertema, atau sisi teks tidak diberi gradasi gelap sehingga kontras kantong teks hilang |
+| 11 | Aliran horizontal (streak/lane/range/hujan partikel) | kecepatan, data | HANYA bila tema = kecepatan/aliran; sudah dipakai dua proyek berturut → hindari kecuali dengan cara yang jelas baru | tema bukan kecepatan/aliran, dua proyek berturut-turut sudah memakainya tanpa cara yang jelas baru, atau ada denyut ikon yang berjalan bersamanya (dihitung loop bersaing di §0) |
+| 12 | Medan warna palet bergantian (sapuan/snap 0,15–0,3 dtk, dipicu benda, aksi UI, atau ketukan) | pop, energik | untuk brand warna-warni; tiap medan diisi bentuk flat/objek yang bergerak | brand tidak warna-warni, medan dibiarkan kosong tanpa bentuk flat/objek yang bergerak, atau snap 0,15–0,3 dtk berjalan bersama loop lain (dihitung loop bersaing di §0) |
 
 Aturan: satu bahasa per opener (boleh dua bila latar berganti antar
 segmen), ditulis di style brief pada baris "gerak latar", terpisah dari
@@ -529,6 +532,9 @@ diam di adegan mana pun; pergantian warna latar (§7b) boleh ditambahkan di atas
 bahasa gerak mana pun.
 
 ## 7d. Menu permukaan latar — gradien, cahaya, tekstur (jangan flat)
+
+**Pakai bila:** latar perlu dasar plus cahaya, blob, atau tekstur dari token palet, dengan kantong teks tetap menjaga kontras di bawah tulisan.
+**Jangan bila:** latar dibuat satu warna flat di luar arah "poster color-block" (yang tetap diberi grain halus) dan "flat pop berfoto", hanya satu lapis, atau memakai hitam/putih murni alih-alih warna palet tema.
 
 "Gelap ≤ 25 % / terang ≥ 80 % di bawah teks" adalah aturan KANTONG TEKS,
 bukan perintah membuat seluruh latar flat satu warna. Opener yang diterima
@@ -551,6 +557,9 @@ cepat dan selalu diisi bentuk flat/objek yang bergerak). Setiap latar punya ≥ 
 tekstur/blob). Warna latar dari palet tema, bukan hitam/putih murni.
 
 ### Grainy gradient (gradien berbutir)
+
+**Pakai bila:** arah visualnya cetak/analog: gradien jenuh 2–3 warna yang berjauhan diletakkan di bentuk, lengkap dengan butiran halus yang melompat 12× per detik dari `t`.
+**Jangan bila:** sudah ada permukaan grainy layar penuh lain di video ini (batas ≤ 1 di §0), MP4 akan di-encode dengan bitrate rendah tanpa dicek hasilnya (butiran hilang dan banding muncul), atau butiran dibuat dengan `Math.random` atau bintik besar.
 
 Istilah populernya *grainy gradient* atau *noisy gradient*: gradien warna jenuh yang
 lembut ditambah butiran halus merata. Butiran membuat gradien terasa cetak/analog, dan
@@ -603,21 +612,24 @@ const grainAt=t=>{const k=Math.floor(t*12);grainEl.style.transform=`translate(${
 
 ## 7e. Menu gaya render objek — satu keluarga per video
 
+**Pakai bila:** ada objek (ikon, benda, maskot, perangkat) yang perlu bahasa material tertentu dan satu keluarga gaya bisa dipakai konsisten di seluruh video.
+**Jangan bila:** dua keluarga dicampur tanpa momen pergantian yang disengaja (misalnya bentuk flat berputar dan ternyata benda 3D), gayanya sama dengan proyek sebelumnya, atau Three.js dipaksa untuk logam/marmer realistis padahal hasilnya jauh di bawah gambar generator.
+
 Objek (ikon, benda, maskot, perangkat) bisa dirender dengan banyak bahasa material.
 Pilih satu keluarga per video, atau dua bila pergantiannya dijadikan momen (bentuk flat
 berputar dan ternyata benda 3D). Mencampur tanpa alasan terasa seperti kumpulan aset stok.
 
-| Gaya render | Ciri | Cara di web | Cocok untuk |
-|---|---|---|---|
-| Flat solid | isi warna rata, tanpa bayangan, bentuk geometris | SVG/CSS | app konsumen, edukasi, infografik |
-| Flat + titik warna | lingkaran palet berbagai ukuran tersebar, bergerak elastis di sekitar objek | SVG + GSAP | brand ceria, logo reveal |
-| Soft 3D / clay | matte pastel, sudut membulat tebal, bayangan lembut | Three.js `MeshStandardMaterial` roughness .7–.9, atau gambar hasil generator | fintech ramah, edukasi, produktivitas |
-| Glossy 3D | plastik mengilap, rim light, pantulan lingkungan | `MeshPhysicalMaterial` clearcoat 1 + envMap | tech, keamanan, gaming |
-| Kaca / bola bercahaya | transparan, pembiasan, inti bercahaya | `MeshPhysicalMaterial` transmission 1 + bloom kecil | AI, portal, pemandu mata |
-| Isometrik | sudut 30°, tanpa perspektif, blok rapi | transform isometri CSS atau kamera ortografik | properti, SaaS, peta proses |
-| Logam/marmer realistis | PBR, kedalaman bidang, gelap sinematik | Three.js PBR + HDRI + DOF, atau render/generator diimpor sebagai lapisan | penghargaan, mewah, event |
-| Garis neon di gelap | outline tipis bercahaya, lengkung/bingkai berlapis | SVG stroke + glow tipis, atau garis Three.js | tech, musik, portal |
-| Ilustrasi karakter flat | tokoh vektor, warna hangat, tekstur tipis | SVG/PNG berlapis | komunitas, layanan, explainer |
+| Gaya render | Ciri | Cara di web | Cocok untuk | Jangan bila |
+|---|---|---|---|---|
+| Flat solid | isi warna rata, tanpa bayangan, bentuk geometris | SVG/CSS | app konsumen, edukasi, infografik | konsepnya butuh kedalaman atau bayangan, karena isinya rata tanpa bayangan |
+| Flat + titik warna | lingkaran palet berbagai ukuran tersebar, bergerak elastis di sekitar objek | SVG + GSAP | brand ceria, logo reveal | titik-titik palet akan jatuh di kantong teks, atau brand-nya serius alih-alih ceria |
+| Soft 3D / clay | matte pastel, sudut membulat tebal, bayangan lembut | Three.js `MeshStandardMaterial` roughness .7–.9, atau gambar hasil generator | fintech ramah, edukasi, produktivitas | tema menuntut pantulan tajam dan permukaan mengilap, yang tidak bisa diberikan matte pastel dengan roughness .7–.9 |
+| Glossy 3D | plastik mengilap, rim light, pantulan lingkungan | `MeshPhysicalMaterial` clearcoat 1 + envMap | tech, keamanan, gaming | tidak ada `envMap` yang bisa dipantulkan sehingga `clearcoat` 1 hanya terlihat sebagai plastik datar |
+| Kaca / bola bercahaya | transparan, pembiasan, inti bercahaya | `MeshPhysicalMaterial` transmission 1 + bloom kecil | AI, portal, pemandu mata | bloom sudah menyala terus di luar adegan hero (kekuatan penuh hanya di hero, §0), padahal bola bercahaya ini membawa bloom kecil sendiri |
+| Isometrik | sudut 30°, tanpa perspektif, blok rapi | transform isometri CSS atau kamera ortografik | properti, SaaS, peta proses | adegan butuh kamera ber-perspektif atau push-through, padahal isometrik sudut 30° sengaja tanpa perspektif |
+| Logam/marmer realistis | PBR, kedalaman bidang, gelap sinematik | Three.js PBR + HDRI + DOF, atau render/generator diimpor sebagai lapisan | penghargaan, mewah, event | tidak ada HDRI atau gambar/render generator untuk diimpor, dan Three.js PBR polos hasilnya jauh di bawah target |
+| Garis neon di gelap | outline tipis bercahaya, lengkung/bingkai berlapis | SVG stroke + glow tipis, atau garis Three.js | tech, musik, portal | latar terang (garis tipis bercahaya butuh latar gelap) atau glow ditebalkan sampai menutupi lengkung |
+| Ilustrasi karakter flat | tokoh vektor, warna hangat, tekstur tipis | SVG/PNG berlapis | komunitas, layanan, explainer | tokoh harus berputar atau bergerak dalam ruang 3D, padahal SVG/PNG berlapis hanya bidang 2D |
 
 - Objek realistis (logam, marmer, perangkat) paling efisien dibuat sebagai gambar/video dari
   generator atau render 3D, lalu dianimasikan sebagai lapisan (parallax, masuk/keluar, DOF
@@ -625,6 +637,9 @@ berputar dan ternyata benda 3D). Mencampur tanpa alasan terasa seperti kumpulan 
 - Gaya render ditulis di style brief dan berbeda dari proyek sebelumnya.
 
 ## 8. Tile ikon & mockup UI
+
+**Pakai bila:** fitur produk perlu disajikan sebagai tile ikon (satu opsi, jumlah mengikuti fitur) atau mockup UI yang memakai font dan warna produk asli, dengan kamera mengikuti 1–3 klik penting per babak.
+**Jangan bila:** tile dijadikan default di setiap opener, isi mockup memakai font display alih-alih font produk, semua klik diberi zoom, atau kamera zoom masuk-keluar lebih cepat dari ±1,5 dtk.
 
 **Tile ikon** (SATU opsi menyajikan fitur, bukan default — menu lengkap di
 `opener-konsep.md`; jumlah mengikuti fitur, tidak selalu tiga): rounded-square ±210px, rim border
@@ -675,6 +690,9 @@ dalam elemen ber-posisi lain: hitung posisinya dengan menjumlahkan `offsetLeft/T
 
 ## 9. Ketikan & angka hidup (deterministik)
 
+**Pakai bila:** teks memang diketik di dunia konsep (pesan, perintah, pencarian yang jadi inti produk) atau ada angka dan sparkline yang berjalan dari `t`.
+**Jangan bila:** kotak input ditaruh hanya sebagai hiasan di setiap opener, atau ketikan memakai `setInterval` dan data acak sehingga scrub dan ekspor menghasilkan frame yang berbeda.
+
 Ketikan untuk teks yang memang diketik di dunia konsep (pesan, perintah, pencarian
 yang jadi inti produk) — bukan kotak input yang ditaruh di setiap opener.
 
@@ -685,6 +703,9 @@ yang jadi inti produk) — bukan kotak input yang ditaruh di setiap opener.
   terlihat organik, dan reproducible.
 
 ## 9b. Video sebagai layer footage
+
+**Pakai bila:** ada gerak nyata yang menjadi bukti (rekaman layar produk, orang memakai produk, proses berjalan) untuk satu momen penekanan 3–8 dtk, dan klipnya ada dari user, generate yang disetujui, atau stok berlisensi.
+**Jangan bila:** gambar diam sudah cukup menjelaskan, lebih dari 2–3 klip tampil bersamaan, klip generate akan disajikan sebagai rekaman asli pada konteks faktual, atau biaya generate klip belum dicek dan ekspor yang lebih lambat tidak sanggup ditanggung.
 
 Motion graphic tidak hanya gambar dan shape: klip video bisa menjadi layer seperti footage
 di After Effects — dipotong, diposisikan, di-mask, di-grade, dan dianimasikan bersama elemen
