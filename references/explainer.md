@@ -60,6 +60,12 @@ satu dunia dengan aktivitas yang berkembang. Materi berlebih dipotong,
 bukan videonya dipanjangkan. Permintaan "10 menit" → konfirmasi, lalu pecah
 per bab ≤ 90 dtk dengan berkas terpisah.
 
+**Sesudah jawaban datang: treatment.** Sebelum kode, tulis `TREATMENT.md` dari templat
+`references/treatment.md` (SKILL.md Alur kerja langkah 2). Untuk explainer, tiga kandidat
+(`## 1. Tiga kandidat`) adalah tiga metafora keseluruhan yang lain arah, masing-masing dengan
+perangkat visual tiap bab; rundown (`## 8. Rundown`) diakhiri baris `Bab:` yang nanti menjadi
+`--chapters` review video.
+
 ## Penyerahan: naskah VO ikut di pesan, user yang mengisi suaranya
 
 Explainer hampir selalu berakhir dengan VO dari user (direkam sendiri atau

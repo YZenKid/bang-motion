@@ -15,11 +15,13 @@ Hukum #3 mengunci kebaruan KULIT; dokumen ini mengunci kebaruan KERANGKA.
    menu di bawah (atau konsep baru), masing-masing satu kalimat premis yang menyebut
    produknya. Pilih satu; alasannya dari sifat produk — *apa yang paling meyakinkan
    bila DILIHAT*, bukan apa yang paling mudah dibangun. Tunjukkan ketiganya ke user
-   bersama style brief.
+   bersama style brief. Tempatnya bagian `## 1. Tiga kandidat` di `TREATMENT.md`
+   (`references/treatment.md` §1, diperiksa T1).
 2. **Sidik jari struktur.** Tulis satu baris:
    `konsep · jumlah adegan · objek utama tiap adegan · pembuka · penutup`.
    Masukkan ke style brief dan ke pesan penutup, supaya proyek berikutnya bisa
-   membandingkan.
+   membandingkan. Di treatment baris ini menjadi bagian `## 7. Sidik jari`
+   (`references/treatment.md` §7, ≥ 5 bidang dipisah `·`, diperiksa T7).
 3. **Berbeda dari opener sebelumnya.** Opener sebelumnya = yang ada di percakapan,
    memori, atau disebut user. Konsepnya harus berbeda, ATAU minimal tiga dari lima
    elemen sidik jari berbeda. Warna baru di atas urutan adegan lama tetap template.

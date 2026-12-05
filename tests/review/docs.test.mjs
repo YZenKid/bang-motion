@@ -428,3 +428,153 @@ test('seri.md jujur tentang G7 dan batas ledger', () => {
     assert.match(md, new RegExp(`\\|\\s*\`?${dim}\`?\\s*\\|\\s*\`?${aspect}\`?\\s*\\|`), `pemetaan ${dim} → ${aspect} tidak ada di tabel`);
   }
 });
+
+// --- SKILL.md wiring + rujukan explainer.md / opener-konsep.md (Task 16) ------------------
+
+const skill = () => readDoc('SKILL.md');
+const alur = () => section(skill(), '## Alur kerja');
+
+/** Span kode inline (satu baris) di `md`. */
+const codeSpans = (md) => [...md.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
+
+/** Butir checklist `- [ ] …` beserta baris lanjutannya. */
+const checklist = () => listItems(section(skill(), '## Checklist sebelum menyerahkan') ?? '', /^- \[ \] /);
+
+test('SKILL tidak lagi memuat "Tulis rundown dari konsep"', () => {
+  assert.doesNotMatch(skill(), /Tulis rundown dari konsep/);
+});
+
+test('SKILL memuat --treatment, Bukti tampilan, --series, dua kali jalan', () => {
+  const md = skill();
+  for (const s of ['--treatment', 'Bukti tampilan', '--series', 'dua kali jalan']) {
+    assert.ok(md.includes(s), `SKILL.md tidak memuat "${s}"`);
+  }
+  // Aturan batas ditulis sekali (tidak diduplikasi); kalimat lama "putaran ketiga" tetap ada.
+  assert.equal(md.split('paling banyak dua kali jalan per artefak').length - 1, 1, 'kalimat batas dua kali jalan harus tepat sekali');
+  assert.equal((alur().match(/putaran ketiga/g) ?? []).length, 1, 'kalimat lama "putaran ketiga" harus tetap ada, sekali');
+});
+
+test('urutan di Alur kerja: nomor langkah tetap, Treatment < Bukti tampilan < Gerbang review', () => {
+  const lines = (alur() ?? '').split('\n');
+  const steps = lines.map((l, i) => ({ i, m: l.match(/^(\d+b?)\. \*\*([^*]+)\*\*/) })).filter((x) => x.m);
+  assert.deepEqual(steps.map((x) => x.m[1]), ['0', '0b', '1', '2', '3', '3b', '4', '5', '5b', '6', '7']);
+  const at = (re) => {
+    const hit = steps.filter((x) => re.test(x.m[2]));
+    assert.equal(hit.length, 1, `judul langkah ${re} harus tepat satu`);
+    return hit[0];
+  };
+  const t = at(/^Treatment \(wajib sebelum kode\)/);
+  const b = at(/^Bukti tampilan/);
+  const g = at(/^Gerbang review/);
+  assert.equal(t.m[1], '2');
+  assert.equal(b.m[1], '3b');
+  assert.ok(t.i < b.i && b.i < g.i, 'urutan Treatment < Bukti tampilan < Gerbang review');
+  // Treatment memakai templat dan pemeriksa, dan meminta persetujuan atas treatment.
+  const tBody = lines.slice(t.i, b.i).join('\n');
+  for (const s of ['references/treatment.md', 'review.mjs --treatment TREATMENT.md', 'Bab:', 'persetujuan']) {
+    assert.ok(tBody.includes(s), `langkah Treatment tidak memuat "${s}"`);
+  }
+  assert.match(lines.slice(b.i, steps.find((x) => x.m[1] === '4').i).join('\n'), /snap\.mjs[\s\S]*tiga frame|tiga frame[\s\S]*snap\.mjs/);
+});
+
+test('setiap references/*.md yang disebut SKILL ada di disk', () => {
+  const refs = new Set([...skill().matchAll(/references\/[\w.-]+\.md/g)].map((m) => m[0]));
+  assert.ok(refs.size >= 10, `rujukan terlalu sedikit (${refs.size})`);
+  for (const r of refs) assert.ok(fs.existsSync(path.join(ROOT, r)), `${r} disebut SKILL.md tetapi tidak ada`);
+  for (const r of ['references/treatment.md', 'references/seri.md', 'references/brief-pekerja.md']) assert.ok(refs.has(r), `SKILL.md tidak menyebut ${r}`);
+});
+
+test('explainer.md dan opener-konsep.md menyebut references/treatment.md', () => {
+  const nol = section(readDoc('references/explainer.md'), '## Langkah nol') ?? '';
+  assert.match(nol, /references\/treatment\.md/, 'explainer.md "Langkah nol" tidak merujuk treatment');
+  const hk = section(readDoc('references/opener-konsep.md'), '## Hukum kerangka') ?? '';
+  const items = listItems(hk, /^\d+\. /);
+  assert.match(items[0] ?? '', /references\/treatment\.md[\s\S]*§ ?1|§ ?1[\s\S]*references\/treatment\.md/, 'Hukum kerangka 1 tidak merujuk treatment §1');
+  assert.match(items[1] ?? '', /treatment\.md[\s\S]*§ ?7|§ ?7[\s\S]*treatment\.md/, 'Hukum kerangka 2 tidak merujuk treatment §7');
+});
+
+test('setiap --flag di SKILL.md dikenal args.mjs (kecuali node --test)', () => {
+  const known = knownFlags();
+  const md = skill().replace(/`node --test [^`]*`/g, '');
+  const used = new Set([...md.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)].map((m) => m[0]));
+  for (const f of ['--treatment', '--series', '--episode', '--chapters', '--html']) assert.ok(used.has(f), `SKILL.md tidak menyebut ${f}`);
+  for (const f of used) assert.ok(known.has(f), `SKILL.md: ${f} bukan flag scripts/review.mjs`);
+});
+
+test('perintah review.mjs di SKILL.md terbaca parseArgs; treatment dan video terpisah', () => {
+  const cmds = codeSpans(skill()).filter((c) => /review\.mjs\s+\S/.test(c));
+  assert.ok(cmds.length >= 3, `perintah review.mjs terlalu sedikit (${cmds.length})`);
+  const kinds = { video: 0, treatment: 0, series: 0 };
+  for (const c of cmds) {
+    const argv = fillPlaceholders(c.replace(/[[\]]/g, '')).replace(/^.*?review\.mjs\s*/, '').trim().split(/\s+/);
+    let o;
+    assert.doesNotThrow(() => { o = parseArgs(argv); }, `perintah tidak sah: ${c}`);
+    assert.ok(!(o.video && o.treatment), `perintah menggabungkan video dan --treatment: ${c}`);
+    if (o.treatment) kinds.treatment++;
+    if (o.video) kinds.video++;
+    if (o.series) kinds.series++;
+  }
+  assert.ok(kinds.video >= 1 && kinds.treatment >= 1 && kinds.series >= 1, `jenis perintah kurang: ${JSON.stringify(kinds)}`);
+});
+
+test('checklist: treatment T0–T8, G7 jujur, butir [mata] sama dengan tabel detektor Slop', () => {
+  const items = checklist();
+  assert.ok(items.some((it) => it.includes('Treatment lulus `--treatment` (T0–T8)')), 'butir treatment tidak ada');
+  assert.ok(!items.some((it) => /tiga kandidat konsep ditulis/.test(it)), 'butir lama tiga kandidat masih ada');
+  const beda = items.filter((it) => it.includes('Berbeda dari opener'));
+  assert.equal(beda.length, 1);
+  assert.match(beda[0], /terukur G7 bila mode seri/);
+  assert.match(beda[0], /kembar/);
+  assert.match(beda[0], /T6/);
+  // [mata] di checklist = baris [mata] di tabel detektor, satu-satu, masing-masing merujuk § Slop.
+  const t = findTable(slop() ?? '', ['slop', 'gerbang', 'ambang/aturan', 'catatan']);
+  const want = t.rows.filter((r) => gateTokens(r[1]).includes('mata')).map((r) => r[0].replace('[mata]', '').trim());
+  const mata = items.filter((it) => it.includes('[mata]'));
+  assert.equal(mata.length, want.length, `butir [mata] ${mata.length}, tabel detektor ${want.length}`);
+  for (const name of want) {
+    const hit = mata.filter((it) => it.startsWith(`- [ ] [mata] ${name}`));
+    assert.equal(hit.length, 1, `butir [mata] "${name}" tidak ada (atau ganda)`);
+    assert.match(hit[0], /anti-ppt\.md` § Slop/, `butir [mata] "${name}" tidak merujuk anti-ppt.md § Slop`);
+  }
+});
+
+test('SKILL tidak mengklaim G7 mendeteksi monoton gaya', () => {
+  for (const line of skill().split('\n')) {
+    if (/G7/.test(line) && /monoton/i.test(line)) assert.match(line, /bukan/i, `klaim G7 ↔ monoton: ${line.trim()}`);
+  }
+  const s = section(skill(), '## Seri dan variasi');
+  assert.ok(s, 'bagian "## Seri dan variasi" tidak ada');
+  const n = s.split('\n').filter((l) => l.trim()).length;
+  assert.ok(n <= 10, `bagian Seri dan variasi ${n} baris, maksimal 10`);
+  for (const re of [/hanya bila user meminta seri/i, /references\/seri\.md/, /G7[^.]*kembar/, /\bNA\b/, /S1[^.]*semua aspek `variable`/, /T6/]) {
+    assert.match(s, re, `bagian Seri dan variasi tidak memuat ${re}`);
+  }
+});
+
+test('Isi paket: treatment, seri, brief-pekerja; baris review menyebut gerbang yang ada', () => {
+  const t = findTable(skill(), ['berkas', 'kapan dibaca']);
+  assert.ok(t, 'tabel Isi paket tidak ada');
+  for (const f of ['references/treatment.md', 'references/seri.md', 'references/brief-pekerja.md']) {
+    assert.ok(t.rows.some((r) => r[0] === `\`${f}\``), `Isi paket tanpa baris ${f}`);
+  }
+  // Baris alat review menyebut semua keluarga gerbang; baris review.md hanya yang ia jelaskan.
+  const rv = t.rows.find((r) => r[0].startsWith('`scripts/review.mjs`'));
+  assert.ok(rv, 'baris scripts/review.mjs tidak ada');
+  for (const id of ['G7', 'S1', 'S2', 'L2', 'T0–T8', '--treatment']) assert.ok(rv[1].includes(id), `baris review tidak menyebut ${id}`);
+  /** Id gerbang di satu sel (rentang A1–A5 / T0–T8 diurai). */
+  const gateIds = (cell) => {
+    const ids = [];
+    for (const m of cell.matchAll(/\b([AGLST])(\d)(?:–\1?(\d))?\b/g)) {
+      for (let k = Number(m[2]); k <= Number(m[3] ?? m[2]); k++) ids.push(`${m[1]}${k}`);
+    }
+    return ids;
+  };
+  // Tepat semua id cfg.severity: tidak ada yang hilang, tidak ada id karangan.
+  assert.deepEqual([...new Set(gateIds(rv[1]))].sort(), Object.keys(cfg.severity).sort(), 'baris review.mjs harus mencakup tepat semua id cfg.severity');
+  const doc = t.rows.find((r) => r[0] === '`references/review.md`');
+  assert.ok(doc, 'baris review.md tidak ada');
+  const docIds = gateIds(doc[1]);
+  for (const id of docIds) assert.ok(Object.hasOwn(cfg.severity, id), `baris review.md menyebut ${id} yang tidak ada di cfg.severity`);
+  assert.ok(docIds.includes('G7') && docIds.includes('L2'), 'baris review.md tanpa G7/L2');
+  assert.ok(skill().includes('references/brief-pekerja.md'), 'baris brief pekerja tidak ada');
+});
