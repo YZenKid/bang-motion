@@ -4,7 +4,7 @@ Peninjau video bang-motion: mengukur apa yang bisa diukur mesin (gambar, gerak, 
 halaman), lalu menyerahkan sisanya ke mata lewat `contact-sheet.jpg`. Dokumen ini berisi
 (a) cara pakai, (b) arti tiap gerbang dan ambang akhir, (c) hasil kalibrasi pada korpus nyata
 (v1.21.0, Task 7), serta catatan render dan jawaban pertanyaan terbuka, (d) kalibrasi G7
-(v1.22.0, Task 9), dan (e) L2 teks DOM (v1.22.0, Task 10).
+(v1.22.0, Task 9), (e) L2 teks DOM (v1.22.0, Task 10), dan (f) bukti e2e v1.22 (Task 18).
 
 ## (a) Cara pakai
 
@@ -724,4 +724,35 @@ berakhir "… dan N lainnya", baca daftar lengkap di `review.json` → `gates[L2
 lewat `data-review-ignore` selalu tercetak di nilai ("N node teks diabaikan lewat data-review-ignore")
 dan di `details.ignored`, jadi penandaan itu terlihat oleh peninjau.
 
-Video e2e menyusul di Task 18 Step 4.
+Video e2e Task 18 (bagian (f)): L2 PASS, 28 kotak teks, 0 temuan — tidak ada baris baru untuk tabel ini.
+
+## (f) Bukti e2e v1.22 (Task 18)
+
+Satu bumper nyata (12 dtk, 16:9, bisu) dibangun dari treatment `docs/superpowers/proof/v1.22/TREATMENT.md`
+lewat `SKILL.md` langkah 3 → 3b → 4 → 5 → 5b. Rincian, potret, dan penilaian: folder
+`docs/superpowers/proof/v1.22/` (`README.md` bagian Task 18, `REVIEW-1.md`, `e2e-contact-sheet-1.jpg`).
+
+Perintah (dari folder proyek, shim `node_modules/puppeteer` seperti "Catatan render"; offline):
+
+```
+node <skill>/scripts/snap.mjs bukti 5.75 6.2 6.8                       # 3b, dua kali
+URL="file://$PWD/index.html?clean=1" FPS=30 OUT=frames node <skill>/scripts/export-frames.mjs
+ffmpeg -framerate 30 -i frames/f%05d.png -c:v libx264 -pix_fmt yuv420p -crf 18 bumper.mp4
+REVIEW_PUPPETEER=$PWD/node_modules/puppeteer node <skill>/scripts/review.mjs bumper.mp4 \
+  --html index.html --chapters 0,2,5.5,7,9.2 --series <folder seri> --episode e2e-01
+```
+
+| Jalan | Exit | Gerbang | Lama |
+|---|---|---|---|
+| 1 | **0** | G0 G2 G3 (hold 1,0, bab terakhir 23%) G6 4/4 (67, 100, 100, 25%) G8 1,29 L1 L3 4% L2 PASS · A1–A5, G7 (episode pertama), S1, S2 `NA` | 9 dtk |
+
+Tidak ada jalan 2: exit 0, jadi tidak ada gerbang yang berubah antar-jalan. "Ambang diubah" hanya
+`--chapters`; `--audio` tidak perlu (bawaan `optional` → video bisu `NA`). Render 153 dtk + encode
+12 dtk; review 9 dtk.
+
+Yang tetap dinilai mata, dan memang ditemukan mata, bukan mesin: frame 0 yang salah (nilai awal
+objek keadaan ≠ `tl.set` di 0 — `seek(0)` pada timeline baru tidak menulisnya), kalimat yang
+menyatu dengan stroke putih berlian (L2 tidak menilai warna latar), tepi keras wilayah filter SVG,
+dan glow dunia yang menghapus navy pada skala dekat (bukti 3b). Juga tidak diukur: font display
+(Syne diblokir offline), mutu ide, dan G7 (episode pertama). Margin G6 paling tipis ada di bab
+gabungan 7–11 (25% vs ambang 11,3%).

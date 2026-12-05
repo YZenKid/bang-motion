@@ -352,3 +352,143 @@ boleh diubah dari tugas ini; `scripts/review.defaults.json` dan skrip tidak disu
 
 `node --test tests/review/` sebelum commit: 400 uji, 386 lulus, 0 gagal, 14 dilewati (tanpa
 lingkungan puppeteer).
+
+---
+
+# Task 18 — bukti nyata 2: video e2e dari treatment ini
+
+Treatment di atas dibangun menjadi bumper 12 dtk mengikuti `SKILL.md` langkah 3, 3b, 4, 5, 5b, lalu
+diperiksa peninjau sungguhan. Proyek video ada di folder sementara (bukan repo): `index.html` dari
+`assets/starter-opener.html`, render, dan frame tidak di-commit. Yang di-commit: bagian ini,
+`REVIEW-1.md`, `e2e-contact-sheet-1.jpg` (81 KB).
+
+## Lingkungan
+
+- Shim `node_modules/puppeteer` di folder proyek (salinan shim Task 10): `puppeteer-core` 25.3.0
+  terpasang + `/usr/bin/chromium`; GSAP CDN 3.12.5 dilayani dari salinan lokal GSAP 3.15.0
+  (`content-edu/assets/vendor/gsap.min.js`), permintaan http(s) lain dibatalkan → **Google Fonts
+  diblokir, Syne/JetBrains Mono dari CDN tidak dimuat** (JetBrains Mono kebetulan terpasang di
+  sistem; Syne jatuh ke sans cadangan). Tanpa unduhan, tanpa paket baru.
+- Satu browser sekaligus; sesudah tiap langkah `pgrep chromium` kosong.
+
+## Keputusan bangun (dari starter)
+
+- WebGL starter (three.js, nebula/grid/debu/bloom) dibuang: arah gaya grainy gradient. Dunia = satu
+  SVG dengan satuan `icon.svg` (path asli, dibelah di berlian kedua menjadi dua segmen kubik yang
+  sama persis); kamera = matriks `(cx, cy, s × push)` yang ditulis `render(t)` dari keadaan `S`
+  yang di-tween GSAP. Glow ikon, glow kepala garis, 14 blob gradien (posisi dari `mulberry32`
+  berbenih), panel ikon, dan jalur semuanya di ruang dunia; grain `feTurbulence` statis di layar.
+- Dipertahankan dari starter: `HOLD = 1`, `END = 11`, `seek` dan `seekFrame` dijepit ke END,
+  tahan-lalu-loop lewat ticker/`delayedCall`, restart R/Space/`?debug=1`, `?clean=1`. Tanpa klip
+  video, jadi `seekFrame` hanya `seek` (tanpa cadangan timer).
+- Kamera per bab (angka di kode): bab 1 `s` 5 → 5,3 (+6 %) linear 1,2–2,0; bab 2 ikut 2–4 lalu
+  sapuan 4–5,5 ke `s` 9; bab 3 whip `cx` 278 → 402 (124 satuan × 9 = 1116 px = 58 % lebar) dalam
+  0,5 dtk `sine.inOut` lalu hanyut 6,4 satuan × 9 = 58 px (3 %) linear 6–7; bab 4 mundur ke `s` 1,30
+  `power2.inOut` 7–8,5 lalu hanyut linear ke 1,265 sampai 9,2; bab 5 `push` 1 → 1,08 `ease:'none'`
+  9,2–11, diam 11–12. «Bang Motion» mask 7,5–7,9; sub per kata 8,1–8,6.
+
+## Langkah dan waktu
+
+Waktu aktif (jam dinding sesi termasuk dua jeda karena batas pemakaian/jaringan, tidak dihitung):
+
+| Langkah | Isi | Waktu |
+|---|---|---|
+| 3 + 3b | token gaya + shot khas bab 3 saja, potret bukti 3 frame | ±6 menit; `snap.mjs` 8 dtk per jalan |
+| 3b putaran perbaikan | glow dikecilkan, potret ulang detik sama | ±1 menit |
+| 4 + 5 | sisa bab, 17 detik kunci dipotret, dua perbaikan, potret ulang 7 detik | ±8 menit |
+| export | `export-frames.mjs` 30 fps, 360 frame 1920×1080 | 153 dtk |
+| encode | `ffmpeg -framerate 30 … -c:v libx264 -pix_fmt yuv420p -crf 18` | 12 dtk |
+| 5b | review jalan 1 | **9 dtk** |
+
+## Langkah 3b — bukti tampilan (shot khas: berlian ketiga terisi putih)
+
+`node scripts/snap.mjs bukti 5.75 6.2 6.8` (tengah whip, berlian terisi, hanyut).
+
+Putaran 1:
+
+| Pertanyaan (`references/treatment.md` (6)) | Jawaban |
+|---|---|
+| Cocok dengan style brief? | **Tidak.** Pada skala 9 glow yang ditambatkan di dunia ikut membesar 9×: seluruh frame jingga-coklat, navy hilang; di 6,2 cahaya mekar memutihkan hampir separuh frame. |
+| Satu hero jelas? | Ya — berlian ketiga di 6,2/6,8; di 5,75 dua berlian (wajar, tengah whip). |
+| Terasa video, bukan slide? | Ya — jalur tebal bergradien, kedalaman cahaya, tidak ada kotak teks. |
+
+Perbaikan sekali: radius glow kepala garis 130 → 80 satuan, inti gradien panas .9 → .55, glow
+ikon × .7, cahaya mekar maksimum 350 → 180 satuan dan sisa .45 → .3. Putaran 2 (detik sama):
+**style: ya dengan catatan** (sudut navy kembali; frame dekat tetap terbaca hangat coklat-navy),
+hero: ya, video: ya → lanjut ke langkah 4.
+
+Yang terlihat di putaran 2 tetapi bukan bagian tiga pertanyaan: **tepi lurus keras** di cahaya kabur
+jalur (wilayah `filter` SVG −30 %/160 % memotong blur 14 satuan). Diperbaiki di langkah 4
+(wilayah −70 %/240 %), jadi tercatat di luar "satu perbaikan" langkah 3b.
+
+## Langkah 5 — potret detik kunci (sebelum export)
+
+17 detik (0 · 0,6 · 1,6 · 2 · 3 · 4,5 · 5,4 · 5,75 · 6,3 · 7 · 7,6 · 8 · 8,7 · 9,2 · 10,5 · 11 · 11,9).
+Dua cacat nyata ditemukan mata, keduanya **tidak akan ditangkap peninjau**:
+
+1. **Frame 0 salah.** `seek(0)` pada timeline yang belum pernah jalan tidak menulis `tl.set(S, …, 0)`,
+   jadi frame 0 memakai nilai awal objek `S` (keadaan bab 3, skala 9) — satu frame berlian raksasa
+   sebelum titik pembuka. Diperbaiki: nilai awal `S` = keadaan t = 0. (Starter memakai pola yang
+   sama — `S.camZ` 16 di objek, `tl.set` 13,2 di 0 — **tidak diperiksa** apakah frame 0 ekspornya
+   ikut melompat; pada starter beda itu kecil.)
+2. **Kalimat bab 2 tertimpa berlian** pertama di t = 3 (teks putih menyatu dengan stroke putih,
+   «Renc a se lum»). Dipindah ke kanan bawah (`left` 1060 px), lalu ke 900 px karena ujung kanan
+   kalimat terlalu dekat tepi pada potret ulang.
+
+## Langkah 5b — review jalan 1
+
+```
+$ REVIEW_PUPPETEER=$PWD/node_modules/puppeteer node <skill>/scripts/review.mjs bumper.mp4 \
+    --html index.html --chapters 0,2,5.5,7,9.2 --series ../e2e-series --episode e2e-01
+G0  PASS  1920x1080 @ 30 fps, 12,0 dtk, hitam 0%
+G2  PASS  tidak ada freeze
+G3  PASS  end hold 1,0 dtk, bab terakhir 23%
+G6  PASS  bab bergerak 4/4 (jendela berarah 67%, 100%, 100%, 25%); end hold 1,0 dtk tidak dinilai
+G8  PASS  CV energi 1,29 (12 dtk, 1 shot)
+A1  NA    video bisu          (A2–A5 sama)
+L1  PASS  tidak ada sumber gerak tak deterministik
+L3  PASS  26 tween, terbanyak durasi 0.8 dtk + ease none = 4% (1/26), batas 60%
+L2  PASS  12 sampel, 28 kotak teks: tidak ada yang terpotong atau di bawah 30 px
+G7  NA    belum ada riwayat (episode pertama); dimati di defaults: shots, energy, camera, loudness
+S1  NA    tidak dibandingkan: tanpa SERIES.json (mode "berbeda dari sebelumnya")
+S2  NA    tidak dibandingkan: tanpa SERIES.json tidak ada deklarasi
+Tidak ada gerbang FAIL: lolos ukuran mesin, lanjut periksa blok DINILAI MATA (exit 0).
+Seri: ../e2e-series · episode e2e-01 · riwayat 0 entri · SERIES.json tidak ada · revisi 1
+exit=0  (9 dtk)
+```
+
+`--audio` tidak diberikan: bawaan `optional` membuat video tanpa trek audio `NA` "video bisu".
+Satu-satunya isi "ambang diubah" adalah `--chapters 0,2,5.5,7,9.2`. `--series` folder kosong yang
+dibuat lebih dulu (alat tidak membuatnya); `LEDGER.json` entri #1.
+
+**Exit 0 → tidak ada putaran perbaikan dan tidak ada jalan 2, jadi tidak ada `REVIEW-2.md`.**
+`REVIEW-1.md` = laporan apa adanya + blok DINILAI MATA yang diisi dari `e2e-contact-sheet-1.jpg`.
+L2 tanpa temuan → tidak ada baris baru untuk tabel L2 di `references/review.md`.
+
+## Rencana vs ukuran (aritmetika "Hitungan G6" di atas)
+
+| Bab G6 | Rencana | Terukur | Margin |
+|---|---|---|---|
+| 0–2 (bab 1) | mengikat: push-in 6 % linear | **67 %** jendela berarah | jauh di atas 11,3 % |
+| 2–5,5 (bab 2) | rendah | 100 % | – |
+| 5,5–7 (bab 3) | mengikat: whip tidak boleh terbaca cut | 100 %; G8 "1 shot" = scdet tidak menemukan potongan di whip | – |
+| 7–11 (bab 4 + 5 digabung) | rendah: pull-out sendiri cukup | **25 %** | paling tipis: hanya 2,2× ambang |
+
+G3: tahan terukur 1,0 dtk (= HOLD; dorongan bab 5 `ease:'none'` sesuai catatan Task 17 — sebab-akibatnya
+tidak diuji dengan ease lain), bab
+terakhir 23 % (rencana 2,8/12). Kartu judul terbaca 7,9–12 = 4,1 dtk (diukur dari kode, bukan mesin).
+
+## Penilaian jujur
+
+- **Yang ditangkap alur baru:** treatment memaksa angka kamera dan bab sebelum kode, dan semua
+  angka itu terbukti di video (G3 dan G6 lulus pada jalan pertama, yang dulu gagal di draf
+  treatment pertama). Bukti tampilan 3b menangkap satu masalah gaya nyata (glow dunia ×9 menghapus
+  navy) sebelum bab lain dibangun — murah diperbaiki.
+- **Yang ditangkap mata, bukan mesin:** frame 0 salah (satu frame 1/30 dtk; G0–G8 tidak melihatnya),
+  teks tertimpa stroke putih (L2 hanya mengukur kotak DOM, bukan warna latar), tepi keras filter.
+  Ketiganya ditemukan di potret `snap.mjs`, sesuai pembagian kerja `SKILL.md` langkah 5.
+- **Yang tidak dibuktikan:** exit 0 berarti lantai mesin lulus, bukan bagus. Font display tidak
+  pernah tampil (Syne diblokir offline); G7 tidak menguji apa pun pada episode pertama; tiga
+  pertanyaan 3b dijawab oleh agen yang sama yang membangun (bukan penilai independen); pembanding
+  "bukan yang sebelumnya" tetap lemah (lihat Task 17).
+- **Ambang:** tidak ada yang diubah; `scripts/review.defaults.json` dan skrip peninjau tidak disunting.
