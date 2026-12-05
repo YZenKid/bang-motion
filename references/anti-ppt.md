@@ -42,6 +42,7 @@ sebuah adegan "kurang informasi", itu justru tanda adegannya sudah benar.
 | Spin/yaw/roll kejut (zoom+putar tiba-tiba dengan blur di tiap cut) | Itu bahasa PRESET editor video, bukan motion design. Ganti: kamera bernapas + koreografi elemen beririsan + object wipe |
 | Demo UI terasa statis: UI penuh di frame, kamera diam, hanya kursor bergerak, klik terlalu kecil untuk terbaca | Kamera mengikuti interaksi bila perlu: dekati area yang akan diklik (scale 1,4–2,2, 0,6–0,9 dtk ease in-out), klik terbaca, lalu mundur/geser ke hasilnya; tidak di setiap klik (techniques.md §8) |
 | Opener produk berbeda-beda keluar dengan kerangka sama: teks zoom lalu keluar ke kiri, tiga tile fitur, kotak input diketik, hook → fitur → fitur → janji → logo → CTA — kesannya template walau warnanya baru | Tiga kandidat konsep dari `opener-konsep.md`, satu dipilih dari sifat produk; sidik jari struktur berbeda dari opener sebelumnya; komponen kanonik maks dua dan hanya bila dituntut konsep |
+| Episode seri dibangun dari pustaka helper yang sama tanpa diubah: tiap bab kamera hanya napas, elemen masuk dengan "tempel" yang sama, kartu pembuka dan penutup identik — rapi tapi terasa cetakan | Pakai daftar dan detektor di bagian "Slop — daftar dan detektor" di bawah: yang terukur dijalankan lewat `scripts/review.mjs`, yang `[mata]` dicek dari preview; beda dari episode sebelumnya diputuskan di `TREATMENT.md` (T6), bukan di kosmetik |
 
 ## Pola gagal yang umum pada explainer
 
@@ -58,6 +59,110 @@ Contoh explainer sejarah 30 dtk, 6 adegan, yang terasa seperti PPT. Kodenya:
 Pelajaran: hukum naratif saja tidak cukup; perlu larangan struktural yang bisa diperiksa dari kode
 (SKILL.md → "Larangan struktural") dan starter yang memaksa rig yang benar
 (`assets/starter-explainer.html`).
+
+## Slop — daftar dan detektor
+
+"Slop" di sini artinya pilihan bawaan yang muncul karena tidak ada keputusan. Satu per satu
+tidak salah; menumpuk di setiap bab dan setiap episode, hasilnya terasa dicetak dari satu
+cetakan walau isinya berganti. Daftar di bawah tidak diambil dari selera: ia disusun dari audit
+seri RustJunior (`content-claude/RustJunior`, 10 episode, 73 bab, dibaca saja pada 2026-12-05)
+dan dari hasil peninjau v1.21/v1.22 di `references/review.md`. Pola yang dicurigai tetapi tidak
+didukung angka ditulis "tidak terbukti", tidak dihapus diam-diam.
+
+Cara audit (bisa diulang): `md5sum ep*/video/src/lib.js` dan `lib.css`; hitung panggilan helper
+(`say|slap|fly|popIn|fade|look|breath|home|into|cut|wipeSheet|type|draw|reveal|count|slam|stk`)
+per berkas `ep*/video/src/ch*.src.html` dengan regex `\bnama\(`; urutan nama komposisi pertama
+kali muncul di `ep*/STORYBOARD.md`; L1/L3 (`htmlGates`) dijalankan pada `ep*/video/index.html`
+dan pada `lib.js`. Angka G-/A- untuk enam episode yang punya `video/out/final.mp4` (ep02, ep03,
+ep04, ep07, ep08, ep10) diambil dari tabel kalibrasi di `references/review.md`.
+
+### Bukti audit
+
+| pola | bukti di RustJunior (berkas/angka) | jumlah episode |
+|---|---|---|
+| Pustaka gerak dipakai utuh, tidak pernah disesuaikan per episode | `lib.js` (380 baris) satu md5 `7d02bcc5…` di semua episode; `lib.css` juga satu md5 `be16299e…` | 10/10 |
+| Kamera hanya napas | 70 dari 73 bab memanggil `breath()` tepat sekali (dari ±0,5 dtk sampai akhir bab, zoom 1,02–1,06; 40 bab tepat 1,03) tanpa `look/home/into/cut`; hanya ep08 ch1, ch2, ch4 memakai `look()`. G6 pada render: 1 dari 24 bab bergerak (ep08), lima episode lain 0 | 10/10 |
+| Elemen masuk dengan "tempel" yang sama | `slap()` 152 panggilan di 71 dari 73 bab, semuanya durasi bawaan 0,28 dtk + `power4.out` (0 penimpaan); `fly()` 66 dari 69 panggilan 0,35 dtk; `say()` 63 dari 66 panggilan 0,4 dtk. `say`+`slap`+`fly` = 287 dari 378 panggilan masuk (76%) memakai ease `power4.out` | 10/10 |
+| Bab pembuka dengan resep sama | `ch0` memuat `say` + `slap` + `breath` + `bg` di 10/10; persis empat itu saja hanya di 2 episode (ep02, ep10), 8 lainnya menambah fly/fade/slam/stiker/sapuan | 10/10 inti, 2/10 identik |
+| Urutan komposisi terkunci | urutan pertama-muncul HOOK-FIG → CONCEPT-HEAD → TYPE-SCENE → DEBUG-4 → TRADE-2COL → PAYOFF-FIG sama di 10 storyboard (CARD-PAIR hanya di 3: ep01, ep02, ep05); kartu HIPOTESIS di `ch3` pada 8 episode, `ch4` pada 2 | 10/10 |
+| Kartu "FIG." berulang tanpa berubah | label `FIG. 01` muncul 22 kali: di `ch0` 10/10 dan di bab terakhir 10/10; nomornya tidak pernah naik | 10/10 |
+| Satu jenis transisi antar bab | bab dirangkai berurutan (`data-start` = akhir bab sebelumnya); `wipeSheet()` hanya 8 kali (7 di ep07, 1 di ep01), jadi 8 episode berganti bab dengan potong saja | 8/10 |
+| Stiker yang sama berulang | 22 `stk()`: `03_thinking` 8, `12_pointing` 8, `11_idea` 4, lainnya 2; ep05 dan ep07 tanpa stiker | 8/10 |
+| Ekor film tidak diputuskan | G3 FAIL di 5 dari 6 render (hold 0,3–1,7 dtk atau tanpa hold); A5 FAIL 2 dari 6 (fade 2,7–2,8 dtk); A2 WARN 6 dari 6 (puncak −0,3…−0,7 dBFS) | 6/6 render |
+| Diam beku di tengah | G2 WARN di 6 dari 6 render (freeze terpanjang 2,7–5,9 dtk) | 6/6 render |
+| Episode kembar | G7 mode biasa: ep03–ep10 WARN "terlalu mirip", 15 dari 15 pasangan kembar terpicu, 0 dari 84 pasangan lintas | 5/6 render |
+
+**Tidak terbukti** di korpus ini (dicurigai, angka tidak mendukung):
+- *Satu pasangan (durasi, ease) mendominasi.* L3 pada `index.html` = NA (0 tween: semua tween ada
+  di `lib.js` eksternal); L3 pada `lib.js` = 28 tween, pasangan terbanyak 7%. Bahkan dihitung per
+  panggilan, `slap` (0,28 dtk + `power4.out`) = 152 dari 378 panggilan masuk (40%), di bawah batas
+  60%. Keseragamannya ada di **jenis gerak dan ease** (76% `power4.out`), dan itu tidak diukur L3.
+- *Ritme datar.* G8 PASS di 6 dari 6 render (CV 2,16–3,07, batas 0,25).
+- *Gradien ungu/biru, kartu kaca, emoji sebagai ikon.* 0 `backdrop-filter`, 0 emoji di sumber
+  bab; latar kertas + grid. Tetap di daftar karena umum di video lain, tetapi bukan pola korpus ini.
+- *Layar padat teks / lebih dari satu hero.* Tidak diukur dalam audit ini; L2 hanya memeriksa teks
+  terpotong atau terlalu kecil, bukan kepadatan.
+- *Aturan seri sebagai penyebab.* Sebagian pola di atas memang diminta `SERIES-STYLE.md` (komposisi
+  terkunci §2–3, tanda tangan gerak tetap §7.9). Audit ini tidak membuktikan bahwa penonton
+  merasakannya sebagai monoton; ia hanya membuktikan bahwa variasinya nyaris nol.
+
+### Daftar slop final
+
+1. **Kamera hanya napas atau tanpa kamera** — satu zoom pelan dari awal sampai akhir bab; tidak
+   ada shot yang mendekat, menyusur, atau mundur karena cerita. Terbukti (70/73 bab).
+2. **Satu gerak masuk untuk semua elemen** — semua kartu "ditempel" dengan durasi dan ease yang
+   sama; penonton menebak gerak berikutnya sebelum terjadi. Terbukti (76% `power4.out`).
+3. **Resep pembuka dan penutup tetap** — bab pertama dan terakhir dibangun dari helper dan kartu
+   yang sama (`FIG. 01` 10/10). Terbukti.
+4. **Pustaka atau starter dipakai utuh** — rig dan nilai bawaannya tidak pernah disentuh per
+   proyek, sehingga semua pilihan gerak adalah pilihan pembuat rig. Terbukti (md5 sama 10/10).
+5. **Satu jenis transisi di semua batas** — potong saja, atau satu sapuan yang sama di setiap
+   bab. Terbukti untuk potong (8/10).
+6. **Ekor film tidak diputuskan** — berhenti mendadak, beku terlalu lama, suara melorot panjang,
+   atau puncak tanpa ruang. Terbukti (G3 5/6, A2 6/6).
+7. **Beku di tengah** — frame diam lebih dari sekejap karena tidak ada yang dijadwalkan. Terbukti
+   sebagai WARN (G2 6/6).
+8. **Episode kembar** — episode baru hampir identik dengan sebelumnya di palet dan tata letak.
+   Terbukti (G7 15/15 pasangan kembar).
+9. **Salinan komposisi dengan kosmetik** — kerangka, urutan, dan shot episode sebelumnya dipakai
+   lagi; yang berganti hanya teks dan warna. Terbukti di tingkat sumber (urutan komposisi 10/10);
+   tidak ada gerbang video yang mengukurnya langsung.
+10. **Stiker/ornamen tanda tangan berulang tanpa makna baru** — terbukti (2 stiker = 16 dari 22).
+11. **Satu pasangan timing seragam** — tidak terbukti di korpus (lihat atas), tetap dijaga L3.
+12. **Ritme datar** — tidak terbukti di korpus, tetap dijaga G8.
+13. **Kulit template umum** (gradien ungu/biru, kaca, emoji) dan **layar padat teks / banyak
+    hero** — tidak terbukti di korpus, dinilai mata.
+
+### Tabel detektor
+
+Kolom `gerbang` memakai id dari `scripts/review.defaults.json` (`cfg.severity`); `mata` berarti
+tidak ada pengukur yang jujur dan butirnya dicek dari preview (ditandai `[mata]`). Ambang tidak
+ditulis ulang di sini selain untuk dibaca: sumbernya tetap berkas default.
+
+| slop | gerbang | ambang/aturan | catatan |
+|---|---|---|---|
+| Kamera hanya napas atau tanpa kamera | G6 | bab diam bila pangsa jendela 1 dtk yang berarah < 0,113; gagal bila ≥ 50% bab **dan** ≥ 2 bab diam (fail) | Terbukti: 6/6 render RustJunior FAIL. Ini detektor utama untuk pola korpus |
+| Kamera hanya napas — sudah di rencana | T5 | daftar shot di `TREATMENT.md` memuat ≥ 4 jenis gerak kamera, atau `Alasan kamera:` (fail) | Menangkap sebelum render; murah dan lebih awal dari G6 |
+| Ekor film tidak diputuskan | G3 | end hold 0,6–1,4 dtk; bab terakhir ≤ 25% (hanya dengan `--chapters`) (fail) | 5/6 render FAIL |
+| Suara melorot atau berhenti mendadak di ekor | A5 | fade ≤ 2,5 dtk, jatuh ≤ 6 LU (fail) | 2/6 render FAIL tipis, belum dicek telinga |
+| Loudness salah, puncak tanpa ruang | A1, A2 | −16…−12 LUFS; true peak > 0 dBFS gagal, > −1 dBFS peringatan (fail) | A2 6/6 WARN di korpus |
+| Mulai bisu atau lubang senyap tak disengaja | A3, A4 | suara pertama ≤ 0,5 dtk; lubang ≤ 1,5 dtk (fail) | Korpus PASS; dijaga karena umum pada render baru |
+| Beku di tengah | G2 | freeze terpanjang di luar end hold ≤ 0,8 dtk (warn) | 6/6 WARN; warn karena hold yang disengaja juga terbaca freeze |
+| Ritme datar | G8 | CV energi gerak per detik ≥ 0,25 (warn) | Tidak terbukti di korpus (6/6 PASS) |
+| Satu pasangan timing seragam | L3 | pasangan (durasi, ease) terbanyak ≤ 60% tween di halaman (warn) | Buta terhadap helper di berkas `.js` terpisah dan terhadap pemanggilan helper yang sama berulang (RustJunior: NA / 7%). Untuk pola "satu gerak masuk" lihat baris `[mata]` |
+| Animasi yang berjalan sendiri (loop CSS, timer, acak) | L1 | nol `Math.random`, `Date.now`, `setTimeout`, `setInterval`, `@keyframes`/`animation:` (fail) | Korpus 10/10 PASS (`index.html` dan `lib.js`); loop yang bersaing melanggar anggaran restraint |
+| Teks terpotong atau terlalu kecil | L2 | tepi > 2 px; tinggi terlihat < 0,0278 tinggi frame (warn, hanya `--html`) | Bukan pengukur kepadatan teks |
+| Episode kembar | G7 | `palette` ≤ 0,014 dan `layout` ≤ 0,044, keduanya mirip → terpicu (warn, hanya `--series`) | Menangkap video yang nyaris identik, **bukan** gaya yang monoton; di mode seri G7 NA karena palet dan grid adalah identitas |
+| Salinan komposisi dengan kosmetik | T6 | `TREATMENT.md`: `Pembanding:` + enam aspek, ≥ 4 `ya` dengan teks benar-benar beda (fail) | Pertahanan utama terhadap monoton antar-episode, sebelum produksi |
+| Deklarasi seri tidak ada atau tidak sah | S1 | `episode.brief.json` ada, sah terhadap `SERIES.json`, dan cukup kunci deklarasinya berbeda dari episode sebelumnya (fail, hanya `--series`) | Memaksa episode menyatakan apa yang berbeda |
+| Deklarasi tidak ditepati di video | S2 | `camera-signature`/`pacing-curve` yang dideklarasikan terukur di video (warn) | Menghubungkan janji di brief dengan hasil |
+| Tiga kandidat yang sebenarnya satu ide | T1 | kemiripan antar-kandidat < 0,60, tiap kandidat ≥ 12 kata unik (fail) | Mencegah "variasi" yang hanya ganti kata benda |
+| [mata] Satu gerak masuk untuk semua elemen | mata | per bab ≥ 2 jenis gerak masuk yang dipilih karena isi; tidak ada helper yang dipakai > separuh panggilan masuk episode | RustJunior: `slap` 152/378, 76% `power4.out`; L3 tidak melihatnya |
+| [mata] Resep pembuka/penutup dan kartu tanda tangan yang sama | mata | bab pertama dan terakhir berbeda dari episode sebelumnya; kartu berulang hanya bila isinya berubah | RustJunior: `FIG. 01` 10/10 di `ch0` dan bab terakhir |
+| [mata] Pustaka/starter dipakai utuh | mata | nilai bawaan rig ditinjau per proyek; perubahan dicatat di treatment | md5 `lib.js` sama 10/10 |
+| [mata] Satu jenis transisi di semua batas | mata | ≥ 2 jenis perpindahan antar bab, dipilih karena isi | 8/10 episode hanya potong |
+| [mata] Kulit template umum (gradien ungu/biru, kaca, emoji ikon) | mata | tidak dipakai kecuali diturunkan dari brand | Tidak terbukti di korpus |
+| [mata] Layar padat teks atau lebih dari satu hero | mata | maks dua tingkat teks, satu subjek utama per frame | Tidak diukur di audit ini |
 
 ## Prinsip yang bisa dibawa ke proyek mana pun
 
