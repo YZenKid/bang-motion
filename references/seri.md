@@ -64,7 +64,10 @@ tidak pernah menyuntingnya. Contoh yang mencerminkan RustJunior:
   `scripts/review.defaults.json`) diganti 2 dan disebut di laporan; nilai bukan bilangan bulat
   ≥ 0 membuat S1 FAIL.
 - `SERIES.json` yang berubah di tengah seri dicatat di "ambang diubah" (`SERIES.json berubah sejak
-  …`). `SERIES.json` yang dihapus/dikosongkan sesudah ada entri mode seri membuat S1 FAIL.
+  …`). `SERIES.json` yang dihapus sesudah ada entri mode seri membuat S1 FAIL ("hilang/kosong
+  sejak …"); isi `null` atau bukan objek juga S1 FAIL, dan `{}` S1 FAIL karena deklarasi episode
+  tidak lagi cocok dengan `variable` yang kosong. Berkas nol byte atau JSON rusak bukan S1: review
+  berhenti dengan exit 2 ("SERIES.json rusak").
 
 ## `episode.brief.json`
 
@@ -89,9 +92,10 @@ Contoh (episode ke-11 seri di atas):
   `^[A-Za-z0-9._-]{1,64}$` (huruf, angka, titik, garis, garis bawah; 1–64 karakter).
 - `declared`: hanya aspek yang ada di `variable`; nilai dari daftarnya bila daftarnya tidak kosong
   (huruf besar/kecil dan spasi tidak dibedakan).
-- **Isi semua aspek `variable`.** S1 hanya membandingkan aspek yang dideklarasikan di kedua episode,
-  jadi deklarasi yang dikurangi ikut menurunkan syaratnya. Kode tidak mewajibkan semua aspek (hanya
-  menolak `declared` kosong); brief pekerja yang mewajibkannya, dan mata orkestrator yang memeriksa.
+- **Semua aspek `variable` wajib diisi.** Bila `SERIES.json` sah, aspek yang tidak dideklarasikan
+  membuat S1 FAIL ("declared belum mengisi aspek variable: …", sarannya menyebut aspek yang
+  hilang). Aturan ini menutup jalan pintas menurunkan syarat dengan mendeklarasikan lebih sedikit:
+  perbandingan dengan episode sebelumnya dihitung pada aspek yang ada di kedua deklarasi.
 - Kunci `chapters` (opsional, detik mulai 0, naik) hanya diperiksa bentuknya; batas bab untuk
   review tetap dari `--chapters`.
 
@@ -111,8 +115,10 @@ node <skill>/scripts/review.mjs out/ep11.mp4 --html index.html --chapters 0,42,9
   seri, `2` juga bila `LEDGER.json` rusak/rantainya putus (disebut nomor entrinya, tidak ada entri
   baru), folder seri tidak ada, atau entri tidak bisa ditulis (folder read-only: `REVIEW.md` tetap
   ditulis, lalu exit 2). `2` bukan lulus.
-- Episode pertama: G7 `NA` "belum ada riwayat (episode pertama)", `LEDGER.json` dibuat dengan
-  entri #1. Riwayat kosong padahal id episode berakhir dengan angka > 1 → baris `PERINGATAN` di
+- Episode pertama: `LEDGER.json` dibuat dengan entri #1. G7 `NA`; pesannya "belum ada riwayat
+  (episode pertama)" bila masih ada dimensi yang dibandingkan (mis. tanpa `SERIES.json`), tetapi
+  dengan contoh `SERIES.json` di atas (palette dan grid identitas) pesannya "tidak dibandingkan:
+  semua dimensi dimatikan", di episode pertama maupun sesudahnya. Riwayat kosong padahal id episode berakhir dengan angka > 1 → baris `PERINGATAN` di
   laporan (rantai tidak bisa membuktikan riwayat tidak dihapus).
 - **Putaran perbaikan** (episode yang sama dijalankan lagi): tidak dibandingkan dengan dirinya
   sendiri. Video, `declared`, dan sha256 `SERIES.json` yang sama dengan entri terakhir episode itu
@@ -129,7 +135,7 @@ node <skill>/scripts/review.mjs --treatment TREATMENT.md
 | Gerbang | Severity | Yang diukur | Bukan |
 |---|---|---|---|
 | G7 Variasi antar-episode | **warn** | jarak sidik jari video ini ke episode terbaru lain (≤ 3, `g7.lastN`) per dimensi; terpicu bila dimensi yang berbeda < min(`min-different-from-last`, dimensi terukur); tanpa `SERIES.json` dipakai `g7.minDifferent` (3) | bukan detektor monoton gaya |
-| S1 Deklarasi episode | **fail** | `SERIES.json` sah, `episode.brief.json` ada dan sah, dan ≥ min(`min-different-from-last`, aspek bersama) aspek yang dideklarasikan berbeda dari episode sebelumnya | tidak melihat video sama sekali |
+| S1 Deklarasi episode | **fail** | `SERIES.json` sah, `episode.brief.json` ada dan sah dengan **semua** aspek `variable` terisi, dan ≥ min(`min-different-from-last`, aspek bersama) aspek yang dideklarasikan berbeda dari episode sebelumnya | tidak melihat video sama sekali |
 | S2 Deklarasi ↔ terukur | **warn** | `camera-signature` (`push-in`, `lateral-sweep`, `cut-rhythm-only`) dan `pacing-curve` (`flat`, `rising`, `two-peaks`) dicocokkan dengan sidik jari | nilai lain (mis. `orbit`) dan aspek lain "tidak terukur" |
 
 **G7 jujur.** Severity G7 = `warn`: ia dilaporkan, tetapi tidak pernah membuat exit 1. Dari enam dimensi sidik jari, hanya `palette` dan `layout` yang menyala di

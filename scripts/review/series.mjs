@@ -143,6 +143,12 @@ export function validateSeries(s) {
   return problems;
 }
 
+/** Aspek `variable` SERIES.json (yang sah) yang tidak ada di brief.declared; [] bila tidak berlaku. */
+function missingAspects(brief, series) {
+  if (!isPlainObject(brief?.declared) || validateSeries(series).length || !isPlainObject(series.variable)) return [];
+  return Object.keys(series.variable).filter((k) => !Object.hasOwn(brief.declared, k));
+}
+
 export function validateBrief(brief, series, episode) {
   if (!isPlainObject(brief)) return ['episode.brief.json harus objek JSON {"episode", "declared", "chapters"?}'];
   const problems = [];
@@ -158,6 +164,12 @@ export function validateBrief(brief, series, episode) {
     const variable = isPlainObject(series?.variable) ? series.variable : {};
     const keys = Object.keys(brief.declared);
     if (!keys.length) problems.push('episode.brief.json: "declared" kosong: deklarasikan nilai tiap aspek variable SERIES.json');
+    // Anti-curang: S1 membandingkan aspek yang dideklarasikan di kedua episode, jadi deklarasi
+    // yang dikurangi akan menurunkan syaratnya. Dengan SERIES.json sah, SEMUA aspek variable wajib.
+    const missing = missingAspects(brief, series);
+    if (keys.length && missing.length) {
+      problems.push(`declared belum mengisi aspek variable: ${missing.join(', ')} (semua aspek variable SERIES.json wajib dideklarasikan)`);
+    }
     for (const k of keys) {
       const v = brief.declared[k];
       if (!Object.hasOwn(variable, k)) {
@@ -345,8 +357,10 @@ function gateS1({ entries, episode, series, seriesSha256, brief, cfg }) {
   const n = isPlainObject(brief?.declared) ? Object.keys(brief.declared).length : 0;
   const value = [problems.length ? problems.join('; ') : `${n} aspek dideklarasikan, sah dan berbeda dari episode sebelumnya`,
     ...notes].join('; ');
-  const advice = 'tulis/perbaiki episode.brief.json: {"episode": "<--episode>", "declared": {aspek: nilai dari daftar'
-    + ' variable SERIES.json}}; ganti nilai yang sama dengan episode sebelumnya; jangan menyunting SERIES.json';
+  const missing = brief == null ? [] : missingAspects(brief, series);
+  const advice = (missing.length ? `deklarasikan juga ${missing.join(', ')}; ` : '')
+    + 'tulis/perbaiki episode.brief.json: {"episode": "<--episode>", "declared": {aspek: nilai dari daftar'
+    + ' variable SERIES.json, semua aspek variable}}; ganti nilai yang sama dengan episode sebelumnya; jangan menyunting SERIES.json';
   return gate('S1', TITLES.S1, problems.length > 0, cfg, value, advice);
 }
 

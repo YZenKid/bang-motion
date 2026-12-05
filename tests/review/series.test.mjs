@@ -316,6 +316,37 @@ test('S1: sama dengan deklarasi terakhir di semua kunci → FAIL; valid → PASS
   assert.equal(rerun.S1.status, 'PASS', rerun.S1.value);
 });
 
+test('S1: deklarasi sebagian tidak bisa menurunkan syarat (semua aspek variable wajib)', () => {
+  const entries = [entry('ep02', fp(), { declared: DECL_A })];
+  // Celah lama: satu aspek baru → shared 1 → need 1 → PASS. Kini FAIL dengan aspek yang hilang.
+  const one = run({ entries, series: SPEC_SERIES, brief: brief({ 'opening-device': 'question-on-screen' }) });
+  assert.equal(one.S1.status, 'FAIL', one.S1.value);
+  assert.match(one.S1.value, /belum mengisi aspek variable: camera-signature, hero-moment, pacing-curve, transition-set, sound-shape/);
+  assert.match(one.S1.advice, /deklarasikan juga camera-signature/);
+  // Tanpa kunci bersama (need 0 di celah lama) juga FAIL; episode pertama pun sama.
+  const none = run({ entries: [entry('ep02', fp(), { declared: { 'hero-moment': 'x' } })], series: SPEC_SERIES,
+    brief: brief({ 'opening-device': 'question-on-screen' }) });
+  assert.equal(none.S1.status, 'FAIL');
+  const first = run({ entries: [], series: SPEC_SERIES, brief: brief({ 'pacing-curve': 'rising' }) });
+  assert.equal(first.S1.status, 'FAIL');
+  // Deklarasi lengkap tetap lulus seperti sebelumnya.
+  const full = run({ entries, series: SPEC_SERIES, brief: brief(DECL_B) });
+  assert.equal(full.S1.status, 'PASS', full.S1.value);
+  // validateBrief: lengkap → [], sebagian → menyebut yang hilang.
+  assert.deepEqual(validateBrief(brief(DECL_B), SPEC_SERIES, 'ep03'), []);
+  const { 'sound-shape': _s, ...partial } = DECL_B;
+  assert.deepEqual(validateBrief(brief(partial), SPEC_SERIES, 'ep03'),
+    ['declared belum mengisi aspek variable: sound-shape (semua aspek variable SERIES.json wajib dideklarasikan)']);
+});
+
+test('S1: mode "berbeda dari sebelumnya" (tanpa SERIES.json) tidak berubah oleh aturan aspek wajib', () => {
+  const g = run({ entries: [entry('ep02', fp())], series: null, brief: brief({ 'opening-device': 'question-on-screen' }) });
+  assert.equal(g.S1.status, 'NA');
+  assert.match(g.S1.value, /tanpa SERIES\.json/);
+  // SERIES.json tak sah: tidak ada daftar "hilang" tambahan (masalah SERIES.json sudah menggagalkan).
+  assert.ok(!validateBrief(brief({ 'pacing-curve': 'rising' }), { variable: ['x'] }, 'ep03').some((p) => /belum mengisi/.test(p)));
+});
+
 test('S1: nilai placeholder dihitung tidak valid dan tidak berbeda', () => {
   const entries = [entry('ep02', fp(), { declared: DECL_A })];
   const g = run({

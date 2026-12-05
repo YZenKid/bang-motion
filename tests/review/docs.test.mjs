@@ -378,6 +378,35 @@ test('perintah review.mjs di blok kode seri.md dan brief-pekerja.md terbaca pars
   assert.ok(n >= 2, `perintah review.mjs di blok kode terlalu sedikit (${n})`);
 });
 
+/** Ganti placeholder `<…>` dengan nilai contoh yang sah untuk flag di depannya. */
+function fillPlaceholders(cmd) {
+  return cmd
+    .replace(/(--chapters\s+)<[^>]*>/g, '$10,5,11')
+    .replace(/(--episode\s+)<[^>]*>/g, '$1ep11')
+    .replace(/<[^>]*>/g, 'x');
+}
+
+test('perintah review.mjs inline di blok brief terbaca parseArgs', () => {
+  const spans = [...briefBlock().matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  const reviews = spans.filter((c) => /review\.mjs(\s|$)/.test(c));
+  assert.ok(reviews.length >= 2, `perintah review.mjs inline terlalu sedikit (${reviews.length})`);
+  const parse = (c) => parseArgs(fillPlaceholders(c).trim().split(/\s+/));
+  let video = null;
+  for (const c of reviews) {
+    const argv = fillPlaceholders(c).replace(/^.*?review\.mjs\s*/, '');
+    let o;
+    assert.doesNotThrow(() => { o = parse(argv); }, `perintah tidak sah: ${c}`);
+    if (o.video) video = argv;
+  }
+  assert.ok(video, 'tidak ada perintah review video di brief');
+  // Tambahan mode seri ditempel di akhir perintah review video: hasil gabungannya harus sah.
+  const extra = spans.filter((c) => c.startsWith('--series'));
+  assert.equal(extra.length, 1, 'tambahan --series di brief harus tepat satu');
+  let o;
+  assert.doesNotThrow(() => { o = parse(`${video} ${extra[0]}`); }, `gabungan seri tidak sah: ${video} ${extra[0]}`);
+  assert.equal(o.episode, 'ep11');
+});
+
 test('seri.md jujur tentang G7 dan batas ledger', () => {
   const md = seri();
   const limits = section(md, '## Batas yang jujur');
