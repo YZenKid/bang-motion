@@ -303,6 +303,9 @@ function applyCam(t){
 
 ## 4. Pan 3D menyusur kalimat
 
+**Pakai bila:** ada satu (maksimal dua) kalimat istimewa yang memang lebih lebar dari frame dan kata-katanya bisa dibangunkan satu per satu saat kamera melewatinya.
+**Jangan bila:** kalimat muat di frame tanpa dipaksa melebar, sudah ada dua segmen pan di video ini, atau kata-kata tidak punya urutan yang perlu diikuti sehingga pan hanya menggeser teks.
+
 Untuk 1 (maks 2) segmen istimewa: satu kalimat LEBIH LEBAR dari frame,
 kamera menyusurinya, tiap kata bangun saat dilewati.
 
@@ -323,6 +326,9 @@ dilewati tetap terang; `rotateY` berayun (bukan statis) supaya terasa dolly
 melengkung; kamera WebGL ikut geser `camX` searah untuk paralaks latar.
 
 ## 4b. Transisi antar adegan — hierarki yang benar
+
+**Pakai bila:** kamu menentukan cara berpindah antar adegan dan perlu urutan prioritas: kamera bernapas, koreografi beririsan, object wipe, baru zoom termotivasi.
+**Jangan bila:** zoom transisi dipakai tanpa alasan cerita atau jatah ±1 per video sudah terpakai, atau wipe objek dipasang sementara tween lain masih menulis properti ornamen yang sama.
 
 Dua jenis transisi yang terasa murahan: whip translasi (menyingkap gap
 hitam, terbaca "pindah halaman"), dan spin/yaw/roll kejut (zoom tiba-tiba +
@@ -352,6 +358,9 @@ Element-driven exit tetap resep bagus: elemen lama terbang MELEWATI lensa
 
 ### 4c. Menu transisi — bukan balok persegi yang menyapu
 
+**Pakai bila:** kamu memilih jenis transisi tiap cut dan perlu menu yang berkedalaman (minimal dua jenis per video, satu di antaranya 3D/perspektif).
+**Jangan bila:** satu jenis transisi diulang di semua cut, atau yang dipilih balok/garis datar yang menyapu frame; cek kolom Jangan bila di tiap baris sebelum memilih.
+
 Kegagalan yang umum: "object wipe" berupa balok warna datar raksasa yang
 melintas miring terasa aneh dan murah, dan mudah terulang bila contoh menyebut
 wipe objek lebih dulu. Opener yang berhasil memakai kedalaman: push-through 3D, kartu kaca yang berputar masuk, tile
@@ -359,17 +368,17 @@ yang `rotateY` dari kedalaman, elemen yang melewati lensa dengan ketebalan.
 Pilih dari menu ini; dalam satu video minimal DUA jenis, minimal SATU yang
 berkedalaman (3D/perspektif), dan wipe paling banyak dua kali:
 
-| # | Transisi | Cara | Rasa |
-|---|---|---|---|
-| 1 | Push-through 3D | `camThrough` + lapisan dengan `translateZ` berbeda (perspective 1400px) sehingga lapisan depan lewat lebih cepat | menyelam ke dunia |
-| 2 | Kartu/objek berputar masuk (`rotateY` −35° → 0, `perspective`) | objek berikutnya datang dari kedalaman sambil berputar, yang lama pergi sebaliknya | premium, taktil |
-| 3 | Objek melewati lensa dengan KETEBALAN | logo ekstrusi/kartu kaca/tile 3D (bukan persegi datar) membesar 1 → 2,5×, blur berarah, frame tertutup sesaat | sinematik |
-| 4 | Sapuan cahaya (light leak / bloom through) | cahaya menutup 40–60 % frame di titik cut, bukan 100 % | lembut |
-| 5 | Mask reveal lewat bentuk brand | adegan baru terlihat lewat lubang berbentuk logo/huruf yang membesar (`clip-path`/`mask`) | brand kuat |
-| 6 | Whip dengan blur berarah | dunia bergeser 120–200 px + blur 18 px, 0,3 dtk, ke arah yang berganti | energik |
-| 7 | Rack focus / kedalaman | adegan lama diblur & diperkecil ke belakang, adegan baru tajam dari depan | naratif |
-| 8 | Koreografi beririsan tanpa cut | elemen lama keluar cepat sementara elemen baru sudah masuk; kamera bernapas terus | mengalir |
-| 9 | Ganti latar di balik #1–#5 | pergantian gelap↔terang/blok warna terjadi saat frame tertutup | segmen baru |
+| # | Transisi | Cara | Rasa | Jangan bila |
+|---|---|---|---|---|
+| 1 | Push-through 3D | `camThrough` + lapisan dengan `translateZ` berbeda (perspective 1400px) sehingga lapisan depan lewat lebih cepat | menyelam ke dunia | push-through lain sudah terpakai di video ini (jatah ±1) atau cut tidak punya motivasi menyelam |
+| 2 | Kartu/objek berputar masuk (`rotateY` −35° → 0, `perspective`) | objek berikutnya datang dari kedalaman sambil berputar, yang lama pergi sebaliknya | premium, taktil | objek berikutnya hanya persegi datar tanpa ketebalan, atau tidak ada ruang `perspective` di parent |
+| 3 | Objek melewati lensa dengan KETEBALAN | logo ekstrusi/kartu kaca/tile 3D (bukan persegi datar) membesar 1 → 2,5×, blur berarah, frame tertutup sesaat | sinematik | objek yang lewat hanya bidang datar, atau frame tertutup penuh terlalu lama sampai terbaca sebagai blackout |
+| 4 | Sapuan cahaya (light leak / bloom through) | cahaya menutup 40–60 % frame di titik cut, bukan 100 % | lembut | cahaya akan menutup 100 % frame, atau jatah dua light leak per video sudah habis |
+| 5 | Mask reveal lewat bentuk brand | adegan baru terlihat lewat lubang berbentuk logo/huruf yang membesar (`clip-path`/`mask`) | brand kuat | bentuk logo atau huruf terlalu rumit untuk dibaca saat mask masih kecil, atau brand belum punya bentuk yang dikenali |
+| 6 | Whip dengan blur berarah | dunia bergeser 120–200 px + blur 18 px, 0,3 dtk, ke arah yang berganti | energik | ritme video tenang atau teks baru harus dibaca sejak frame pertama, karena blur 18 px menggerus keterbacaan |
+| 7 | Rack focus / kedalaman | adegan lama diblur & diperkecil ke belakang, adegan baru tajam dari depan | naratif | adegan lama penuh teks kecil yang tidak sempat dibaca sebelum diblur, atau perangkat lemah untuk filter blur besar |
+| 8 | Koreografi beririsan tanpa cut | elemen lama keluar cepat sementara elemen baru sudah masuk; kamera bernapas terus | mengalir | dua adegan berbagi posisi elemen yang sama sehingga irisan terbaca sebagai tabrakan, atau tidak ada ketukan yang jelas untuk memisahkan |
+| 9 | Ganti latar di balik #1–#5 | pergantian gelap↔terang/blok warna terjadi saat frame tertutup | segmen baru | pergantian latar tidak punya pemicu cerita, atau frame belum tertutup penuh di titik cut sehingga lompatan terlihat |
 
 Ditolak sebagai default: persegi/balok warna datar yang menyapu penuh
 frame, garis tipis menyapu, dan satu jenis transisi yang diulang di semua
@@ -387,6 +396,9 @@ paling banyak dua kali per video.
 
 ## 5. Light leak transisi
 
+**Pakai bila:** cut butuh sapuan cahaya lembut dari tepi (bola radial yang menutup sebagian frame di titik cut) dengan warna aksen brand.
+**Jangan bila:** sudah ada dua light leak di video ini (batas di §0), bentuknya garis cahaya menyapu, atau lapisannya berada di bawah vignette alih-alih paling atas.
+
 Bukan garis cahaya menyapu (terlihat murahan), tapi bola cahaya lembut yang
 merembes dari tepi, bergantian kiri/kanan:
 
@@ -397,6 +409,9 @@ merembes dari tepi, bergantian kiri/kanan:
 - warnai sesuai aksen brand
 
 ## 6. Glow yang benar
+
+**Pakai bila:** ada objek produk (tile, kartu, mockup, ornamen, bar spektrum) yang perlu rim terang atau inner glow supaya terasa bercahaya.
+**Jangan bila:** targetnya judul (cukup putih penuh + drop shadow keterbacaan), baris app store atau tombol realistis, atau bloom WebGL dengan threshold di bawah 0,5 yang membuat latar ikut mekar.
 
 Pelajaran yang mahal: **glow di semua judul = teks kusam dan norak**.
 
@@ -410,6 +425,9 @@ Pelajaran yang mahal: **glow di semua judul = teks kusam dan norak**.
   dan seluruh frame putih (sudah pernah terjadi).
 
 ## 7. Latar Three.js
+
+**Pakai bila:** konsep butuh latar bergerak berlapis (nebula, debu, grid, ornamen 3D) yang semuanya bisa diikat ke `state` timeline.
+**Jangan bila:** latar terang atau kertas yang tidak memakai WebGL (lihat §7b), debu/tunnel akan lewat di belakang teks dan merusak kontras, atau bloom sudah menyala terus di luar adegan hero (§0).
 
 Lapisan dari belakang ke depan, semua diikat `state`:
 
@@ -437,6 +455,9 @@ Gradient tambahan yang murah: div `mix-blend-mode:screen` berisi
 radial-gradient aksen di bawah-tengah, DI DALAM rig `#world`.
 
 ## 7b. Latar terang & pergantian latar antar adegan
+
+**Pakai bila:** mood atau topik segmen berubah (masalah ke solusi, klaim ke produk, isi ke CTA) dan pergantian latar bisa disembunyikan di titik cut, di balik wipe, atau sebagai akibat aksi di layar.
+**Jangan bila:** pergantian tidak punya pemicu, atau terjadi lewat cross-fade tanpa sebab; juga bila adegan terang tetap memakai teks varian gelap, kantong `.pocket`, vignette penuh, atau bloom WebGL.
 
 Latar WebGL gelap di §7 hanya satu bahasa. Salah satu opener yang diterima
 berganti latar mengikuti segmennya: dasar gelap untuk masalah → terang
