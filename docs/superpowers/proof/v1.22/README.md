@@ -71,20 +71,24 @@ pacing `references/treatment.md` (5) diperiksa manual karena pemeriksa tidak men
 |---|---|---|
 | Teks ≥ huruf ÷ 15 + 1,5 | "Rencana sebelum gerak" 19 huruf → 2,8 dtk; terbaca 2,5–5,5 = 3,0 dtk | lulus |
 | | "v1.22 · sutradara + peninjau" ±22 huruf/angka → ±3,0 dtk; terbaca 8,6–12 = 3,4 dtk | lulus |
-| Kartu judul ≥ 4 dtk | "Bang Motion" selesai masuk 7,9, diam sampai 12 = 4,1 dtk | lulus (tipis) |
+| Kartu judul ≥ 4 dtk | "Bang Motion" selesai masuk 7,9, terbaca sampai 12 = 4,1 dtk, melintasi bab 4–5 | lulus (tipis) |
 | Satu percepatan + satu napas | whip 0,5 dtk (bab 3) lalu diam 1,0 dtk saat berlian terisi | lulus |
-| Durasi shot = durasi video | 1,2 + 0,8 + 2,0 + 1,5 + 0,5 + 1,0 + 1,5 + 3,5 = 12,0; batas bab 0 / 2 / 5,5 / 7 cocok | lulus |
+| Durasi shot = durasi video | 1,2 + 0,8 + 2,0 + 1,5 + 0,5 + 1,0 + 1,5 + 0,7 + 1,8 + 1,0 = 12,0; batas bab 0 / 2 / 5,5 / 7 / 9,2 cocok | lulus |
+| G3: tahan frame akhir 0,6–1,4 dtk (`SKILL.md` langkah 4, gerbang G3) | gerak berhenti di 11,0; diam 11–12 = 1,0 dtk (= `HOLD` starter); sebelum 11 kamera masih mendorong ±3 % skala | lulus (putaran 1; draf pertama **gagal**: diam 8,5–12 ≈ 3,4 dtk) |
+| G3: porsi bab terakhir ≤ 25 % (`lastChapterShareMax`, berlaku bila `--chapters` diberikan) | bab 5 = 9,2–12 = 2,8 dtk = 23 % | lulus (putaran 1; draf pertama **gagal**: bab 4 = 7–12 = 42 %) |
 
 Persetujuan treatment oleh user/orkestrator (akhir langkah 2) bukan bagian tugas ini; Task 18
 baru boleh membangun setelah treatment ini disetujui.
 
 ## Keluaran pemeriksa
 
-Satu putaran sudah cukup: jalan pertama exit 0, jadi tidak ada putaran perbaikan. Pemanggilan
+Dua jalan, batas dua jalan per artefak sudah habis. Jalan 1 exit 0. Tinjauan tugas kemudian
+menemukan bahwa rencana bab dan penutup draf pertama pasti gagal G3 pada video Task 18 (lihat
+"Temuan"); putaran perbaikan 1 menyunting treatment, lalu jalan 2 exit 0. Pada tiap jalan,
 `--json` dijalankan pada berkas yang sama persis (tidak disunting di antaranya) hanya untuk
-mengambil keluaran terstruktur; itu bukan putaran kedua perbaikan.
+mengambil keluaran terstruktur.
 
-### Jalan 1 — teks
+### Jalan 1 — teks (draf pertama)
 
 ```
 $ node scripts/review.mjs --treatment docs/superpowers/proof/v1.22/TREATMENT.md
@@ -102,7 +106,7 @@ Untuk review video: --chapters 0,2,5.5,7
 exit=0
 ```
 
-### Jalan 1 — `--json` (berkas sama)
+### Jalan 1 — `--json` (berkas sama, draf pertama)
 
 ```json
 {
@@ -125,34 +129,115 @@ exit=0
 ```
 
 (Array `chapters` dan objek gerbang dirapatkan satu baris di sini; isinya identik dengan
-keluaran asli, exit `0`.)
+keluaran asli, exit `0`.) **Jangan memakai `--chapters 0,2,5.5,7` dari jalan 1**: rencana bab itu
+gagal G3 (lihat "Temuan"); pakai keluaran jalan 2.
 
-## Angka
+### Putaran perbaikan 1 — yang diubah di `TREATMENT.md`
+
+- Bab terakhir dibelah: `Bab: 0, 2, 5.5, 7, 9.2` (bab 5 = 2,8 dtk = 23 %; 9,0 dihindari karena
+  tepat di batas 25 %).
+- Ekor beku 8,5–12 diganti: hanyut pelan 8,5–9,2 (bab 4), dorongan sangat pelan ±3 % skala
+  9,2–11 (bab 5) agar G6 tetap membaca arah, lalu diam sejati 11–12 (1,0 dtk = `HOLD` starter).
+  Daftar shot kini 10 baris, cue map 5 baris, rundown 5 baris; total tetap 12,0 dtk.
+- Tekstur terukur untuk G6/G2: glow radial jingga (±35 % lebar frame) dan jalur ikon ditambatkan
+  di ruang dunia sehingga push-in bab 1, whip bab 3, dan mundur bab 4 menggeser bentuk besar
+  berfrekuensi rendah; grain bukan satu-satunya tekstur. Denyut pembuka 0–1,2 dtk dibuat besar
+  (radius dan terang glow) supaya tetap terlihat pada frame analisis 96 px.
+- Satu benchmark "Dipelajari" semula adalah menu penutup skill sendiri ("Kamera mundur: dunia
+  ternyata bentuk logo"), bukan benchmark luar. Diganti dengan rujukan luar: pull-back reveal
+  dalam title sequence film.
+- Baris penutup tabel bagian 6 disesuaikan (nama terbaca 4 dtk, didekati pelan, lalu diam 1 dtk).
+
+### Jalan 2 — teks (sesudah putaran perbaikan 1)
+
+```
+$ node scripts/review.mjs --treatment docs/superpowers/proof/v1.22/TREATMENT.md
+T0  PASS  8/8 bagian, 5 bab
+T1  PASS  3 kandidat, kemiripan maks 0,20
+T2  PASS  4/4 baris terisi
+T3  PASS  dipelajari 3 · tidak diambil 4
+T4  PASS  10 shot untuk 5 bab
+T5  PASS  6 jenis kamera (whip, push-in, pull-out, ikut, sapuan, diam)
+T6  PASS  5/6 aspek beda
+T7  PASS  6 bidang
+T8  PASS  5 baris cue
+Tidak ada gerbang FAIL: bentuk treatment lengkap; mutu ide tetap dinilai mata (exit 0).
+Untuk review video: --chapters 0,2,5.5,7,9.2
+exit=0
+```
+
+### Jalan 2 — `--json` (berkas sama)
+
+```json
+{
+  "file": "TREATMENT.md",
+  "mode": "treatment",
+  "chapters": [0, 2, 5.5, 7, 9.2],
+  "gates": [
+    { "id": "T0", "title": "Struktur", "status": "PASS", "value": "8/8 bagian, 5 bab", "advice": "" },
+    { "id": "T1", "title": "Tiga kandidat", "status": "PASS", "value": "3 kandidat, kemiripan maks 0,20", "advice": "" },
+    { "id": "T2", "title": "Logline dan busur", "status": "PASS", "value": "4/4 baris terisi", "advice": "" },
+    { "id": "T3", "title": "Benchmark", "status": "PASS", "value": "dipelajari 3 · tidak diambil 4", "advice": "" },
+    { "id": "T4", "title": "Daftar shot", "status": "PASS", "value": "10 shot untuk 5 bab", "advice": "" },
+    { "id": "T5", "title": "Ragam kamera", "status": "PASS", "value": "6 jenis kamera (whip, push-in, pull-out, ikut, sapuan, diam)", "advice": "" },
+    { "id": "T6", "title": "Bukan yang sebelumnya", "status": "PASS", "value": "5/6 aspek beda", "advice": "" },
+    { "id": "T7", "title": "Sidik jari", "status": "PASS", "value": "6 bidang", "advice": "" },
+    { "id": "T8", "title": "Cue map", "status": "PASS", "value": "5 baris cue", "advice": "" }
+  ],
+  "exit": 0
+}
+```
+
+(Dirapatkan seperti di atas; isinya identik dengan keluaran asli, exit `0`.)
+
+## Angka (treatment final, jalan 2)
 
 | Ukuran | Nilai |
 |---|---|
 | Kemiripan maks antar-kandidat (dari `--json`) | **0,20** (ambang < 0,60) |
-| Kemiripan per pasangan | A–B **0,196** · A–C **0,089** · B–C **0,133** |
+| Kemiripan per pasangan | A–B **0,2045** (9/44) · A–C **0,0909** · B–C **0,1333** |
 | Jenis kamera | **6** (diam, push-in, ikut, sapuan, whip, pull-out); ambang ≥ 4 |
 | Aspek "bukan yang sebelumnya" yang beda | **5 dari 6** (bentuk suara jujur `tidak`: keduanya bisu) |
-| Bab untuk review video | `--chapters 0,2,5.5,7` |
+| Bab untuk review video | `--chapters 0,2,5.5,7,9.2` |
 
-Catatan nilai per pasangan: `--json` hanya memuat nilai maksimum, bukan tiga pasangan. Ketiga nilai
-di atas dihitung sesudah treatment final dan lulus, dengan memanggil fungsi ekspor
-`textSimilarity` dari `scripts/review/treatment.mjs` dengan opsi bawaan pada teks isi tiap
-kandidat (tanpa subjudul). Maksimumnya (0,196) cocok dengan 0,20 dari pemeriksa, tetapi apakah
-pemeriksa memakai opsi yang persis sama (mis. membuang kata judul `#`) tidak diverifikasi: sumber
-pemeriksa sengaja tidak dibaca. Anggap ketiganya perkiraan yang konsisten, bukan keluaran resmi.
+Catatan nilai per pasangan: `--json` hanya memuat nilai maksimum. Ketiga nilai dihitung dengan
+fungsi ekspor `textSimilarity` dari `scripts/review/treatment.mjs` pada teks isi tiap kandidat
+(tanpa subjudul), setelah token judul yang diabaikan pemeriksa — `treatment, bang, motion, bumper,
+detik, bisu` (himpunan disebut peninjau dari `treatmentGates`) — dibuang dari teks. Hasilnya sama
+persis dengan angka peninjau, dan maksimum 0,2045 dibulatkan pemeriksa menjadi "0,20". Perhitungan
+pertama di laporan awal (A–B 0,196 · A–C 0,089 · B–C 0,133) memakai opsi bawaan tanpa himpunan itu
+dan karena itu sedikit meleset. Soal sumber pemeriksa: penulis tidak membaca sumber pemeriksa
+sebelum menulis treatment (agar tidak menulis untuk lulus). Sesudah treatment lulus, satu `grep`
+ke `scripts/review/treatment.mjs` untuk mencari opsi T1 ditolak pengklasifikasi izin dan tidak
+diakali; yang dipakai hanya daftar nama fungsi ekspor dan himpunan token yang dilaporkan peninjau.
+
+## Temuan — gerbang T lulus, rencana bab tetap pasti gagal G3
+
+Draf pertama lulus T0–T8 (jalan 1, exit 0), tetapi rencana bab dan penutupnya **pasti gagal G3**
+pada review video Task 18:
+
+- `Bab: 0, 2, 5.5, 7` membuat bab terakhir 7–12 dtk = 42 % durasi, di atas `lastChapterShareMax`
+  0,25 yang berlaku setiap kali `--chapters` diberikan — dan README versi pertama justru menyarankan
+  `--chapters 0,2,5.5,7`.
+- Shot "lebar | diam | 3,5" dan rundown "diam 8,5–12" berarti layar membeku sejak ±8,6 dtk:
+  tahan akhir ±3,4 dtk, jauh di atas batas G3 1,4 dtk dan bertentangan dengan `SKILL.md`
+  langkah 4 (tahan 0,6–1,4 dtk). Ekor yang diam lama juga melemahkan G6 bab terakhir.
+
+Ini ditemukan oleh peninjau tugas, **bukan** oleh pemeriksa treatment dan bukan oleh penulis. Jadi
+pemeriksa bukan sekadar formalitas dalam arti "tidak ada yang salah"; yang benar: ada kelemahan
+nyata di draf pertama, dan gerbang T tidak menangkapnya karena pacing (porsi bab terakhir, panjang
+tahan akhir) berada di luar T0–T8. Penulis juga keliru membaca aturan "kartu judul ≥ 4 dtk" sebagai
+"kartu judul diam ≥ 4 dtk", padahal yang dibutuhkan adalah teks terbaca ≥ 4 dtk sambil gerak tetap
+hidup sampai 1 dtk terakhir.
 
 ## Penilaian jujur
 
-**Apakah pemeriksa menangkap kelemahan nyata di draf pertama? Tidak — di sini ia formalitas.**
-Draf pertama lulus semua gerbang pada jalan pertama, jadi pemeriksa tidak mengubah apa pun dalam
-treatment ini. Alasan yang jujur: penulis membaca `references/treatment.md` (tabel gerbang, ambang
-0,60, ≥ 4 jenis kamera, ≥ 4 aspek `ya`) sebelum menulis, sehingga bentuk yang diminta sudah
-diketahui. Bagi agen yang membaca dokumen manusia itu, T0–T8 terutama mencegah bagian yang
-terlupa atau dibiarkan placeholder; nilainya terlihat pada agen yang melewatkan langkah, bukan
-pada draf yang ditulis dengan cermat.
+**Apakah pemeriksa menangkap kelemahan nyata di draf pertama? Tidak — tetapi kelemahannya ada.**
+Gerbang T0–T8 lulus pada kedua jalan. Untuk bentuk (bagian lengkap, kandidat berbeda, kamera
+beragam, aspek beda) penulis sudah tahu ambangnya dari `references/treatment.md`, jadi bagian itu
+memang formalitas bagi agen yang membaca dokumen manusia; nilainya ada pada agen yang melewatkan
+langkah. Kelemahan nyata draf pertama (G3, di atas) lolos dari gerbang T dan baru tertangkap
+peninjau manusia/agen yang mencocokkan treatment dengan gerbang video.
 
 Yang tetap bermakna dari jalan ini:
 
@@ -160,17 +245,26 @@ Yang tetap bermakna dari jalan ini:
   lain konsep (logo sebagai panggung / tipografi murni / masalah → lenyap), lain kamera (ikut +
   mundur / nyaris diam + potongan / orbit + crane), dan lain sumber energi (garis / potongan /
   runtuhnya tumpukan).
-- Baris `--chapters 0,2,5.5,7` adalah keluaran yang langsung berguna untuk review video Task 18.
+- Baris `--chapters 0,2,5.5,7,9.2` (jalan 2) adalah keluaran yang langsung berguna untuk review
+  video Task 18.
 
-Kelemahan yang dilihat mata tetapi di luar jangkauan gerbang (bukan salah pemeriksa; gerbang
-memang hanya bentuk):
+Celah di luar jangkauan gerbang T (bukan kerusakan pemeriksa; gerbang memang hanya bentuk):
 
-- **T8 hampir otomatis untuk video bisu.** Empat baris "hening" lulus; cue map tidak memberi
+- **Kandidat gerbang T baru (tidak diimplementasikan di tugas ini):** periksa rundown/daftar shot
+  terhadap aturan G3 sebelum membangun — porsi bab terakhir dari baris `Bab:` ≤
+  `lastChapterShareMax` (0,25), dan shot terakhir berkamera `diam` ≤ 1,4 dtk (atau total durasi
+  shot `diam` di ujung ≤ batas tahan akhir). Kedua hal itu bisa dihitung dari treatment saja, dan
+  draf pertama ini adalah contoh nyata yang akan ditangkapnya.
+
+- **T8 hampir otomatis untuk video bisu.** Baris "hening" saja lulus; cue map tidak memberi
   informasi apa pun pada bumper bisu. Begitu pula T6 bentuk suara: wajar `tidak` bila pembanding
   juga bisu.
-- **Pacing tidak diperiksa mesin.** Kartu judul hanya 4,1 dtk (batas 4) dan baru lulus karena
-  wordmark harus selesai masuk sebelum kamera berhenti; bila Task 18 menggeser reveal 0,2 dtk,
-  aturan dilanggar tanpa ada gerbang yang menangkapnya. Dicek manual di tabel di atas.
+- **Pacing lain tidak diperiksa mesin.** Kartu judul hanya terbaca 4,1 dtk (batas 4); bila Task 18
+  menggeser reveal wordmark lebih dari 0,1 dtk setelah 7,9, aturan dilanggar tanpa ada gerbang
+  yang menangkapnya. Dicek manual di tabel di atas.
+- **Risiko G6/G2 tetap harus dibuktikan di video.** Treatment kini menambatkan glow dan jalur di
+  ruang dunia dan membesarkan denyut pembuka, tetapi apakah dorongan ±3 % di bab 5 dan denyut
+  0–1,2 dtk terbaca pada analisis 96 px baru diketahui dari review video Task 18.
 - **Pembanding bersifat lemah.** Starter `?demo=1` dan opener kerangka adalah perkakas, bukan
   opener produk; "5 dari 6 beda" terhadap placeholder abu-abu mudah dicapai. Pembanding yang benar-
   benar menguji kebaruan baru ada setelah bumper ini sendiri menjadi "yang sebelumnya".
@@ -181,7 +275,8 @@ memang hanya bentuk):
 - **Latar gelap.** Hukum #3.5 menyatakan latar tidak default gelap. Di sini gelapnya diambil dari
   latar `icon.svg`, bukan dari starter; dicatat di style brief supaya keputusan itu terlihat.
 
-**Salah-positif:** tidak ada — pemeriksa tidak menolak apa pun. Tidak ada ambang yang perlu atau
+**Salah-positif:** tidak ada — pemeriksa tidak menolak apa pun. Yang terjadi justru kebalikannya
+(salah-negatif terhadap G3, di luar cakupan T0–T8). Tidak ada ambang yang perlu atau
 boleh diubah dari tugas ini; `scripts/review.defaults.json` dan skrip tidak disunting.
 
 ## Uji

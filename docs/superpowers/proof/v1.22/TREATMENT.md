@@ -37,7 +37,7 @@ Akhir: kamera mundur memperlihatkan ikon utuh dengan nama Bang Motion v1.22 di s
 ### Dipelajari
 - Graph editor dan timeline perangkat animasi: kurva gerak dengan berlian keyframe adalah bahasa yang langsung dikenali animator, dan ikon repo memang diturunkan dari situ.
 - Ident kanal televisi: satu gerak tanda tangan yang selesai sebelum penonton bosan, nama ditahan cukup lama untuk diingat.
-- Menu penutup skill "Kamera mundur: dunia ternyata bentuk logo" — dipakai sebagai prinsip, bentuk dan jalurnya dari icon.svg.
+- Pull-back reveal dalam title sequence film: kamera mundur dari detail sampai detail itu ternyata bagian dari bentuk besar; dipakai sebagai prinsip, bentuk dan jalurnya dari icon.svg.
 
 ### TIDAK diambil
 - Latar WebGL abu-abu starter (grid, debu, bintang, bloom): itu placeholder arsitektur, bukan gaya brand.
@@ -49,14 +49,16 @@ Akhir: kamera mundur memperlihatkan ikon utuh dengan nama Bang Motion v1.22 di s
 
 | bab | ukuran | kamera | durasi | mengapa |
 |---|---|---|---|---|
-| 1 | detail | diam | 1,2 | gelap dan satu titik jingga; penonton menunggu sesuatu menyala |
-| 1 | detail | push-in pelan | 0,8 | mendekat sampai titik itu terbaca sebagai berlian keyframe pertama |
+| 1 | detail | diam | 1,2 | gelap dan satu titik jingga yang denyut cahayanya besar; penonton menunggu sesuatu menyala |
+| 1 | detail | push-in pelan | 0,8 | mendekat sampai titik itu terbaca sebagai berlian keyframe pertama; glow radial tertambat di dunia ikut membesar |
 | 2 | dekat | ikut | 2,0 | kamera menempel kepala garis yang sedang menggambar; rencana ditulis sebelum gerak |
 | 2 | sedang | sapuan ke kanan atas | 1,5 | garis menikung naik melewati berlian kedua sementara kalimat terbaca utuh |
 | 3 | sedang | whip | 0,5 | satu-satunya percepatan: melompat ke keyframe terakhir seperti waktu dipercepat |
 | 3 | dekat | diam | 1,0 | napas: berlian ketiga terisi putih, momen istimewa satu kali |
 | 4 | lebar | pull-out | 1,5 | mundur menyingkap bahwa seluruh jalan tadi adalah ikon Bang Motion |
-| 4 | lebar | diam | 3,5 | kartu judul butuh ruang tenang; termasuk tahan frame akhir 1 detik |
+| 4 | lebar | drift pelan | 0,7 | kamera mundur melambat menjadi hanyut; kartu judul mulai terbaca tanpa gerak mendadak |
+| 5 | lebar | push-in sangat pelan | 1,8 | ikon dan nama didekati sekitar 3 % skala agar kartu judul tetap hidup tanpa mengganggu baca |
+| 5 | lebar | diam | 1,0 | tahan frame akhir sebelum loop; semua gerak berhenti bersamaan |
 
 ## 5. Cue map
 
@@ -65,7 +67,8 @@ Akhir: kamera mundur memperlihatkan ikon utuh dengan nama Bang Motion v1.22 di s
 | 1 | 0 | titik jingga berdenyut di navy gelap | bisu — tanpa suara sesuai permintaan | hening |
 | 2 | 2 | garis jingga menggambar, kalimat masuk per kata | bisu — irama dibawa kecepatan garis | hening |
 | 3 | 5.5 | whip ke berlian ketiga, berlian terisi putih | bisu — jeda diam kamera menggantikan aksen bunyi | hening |
-| 4 | 7 | kamera mundur, ikon utuh dan nama produk | bisu sampai frame terakhir | hening |
+| 4 | 7 | kamera mundur, ikon utuh dan nama produk | bisu — kartu judul dibaca dalam sunyi | hening |
+| 5 | 9.2 | dorongan sangat pelan ke ikon dan nama, lalu frame akhir diam | bisu sampai frame terakhir | hening |
 
 ## 6. Bukan yang sebelumnya
 
@@ -78,7 +81,7 @@ Pembanding: render starter-opener `?demo=1` (8 dtk, katalog pintu teks) dan open
 | shot khas | kalimat bergaris bawah di tengah frame berganti arah masuk | berlian keyframe ketiga terisi putih saat kamera diam | ya |
 | jalur kamera | napas terus-menerus ditambah dorongan maju pelan sepanjang video | diam, push-in, ikut garis, whip, lalu mundur menyingkap ikon | ya |
 | bentuk suara | bisu, render kalibrasi tanpa trek audio | bisu, tanpa trek audio | tidak |
-| penutup | kalimat keluar ke kanan, latar kosong ditahan sampai akhir | ikon utuh dengan nama dan versi ditahan diam empat detik | ya |
+| penutup | kalimat keluar ke kanan, latar kosong ditahan sampai akhir | ikon utuh dengan nama dan versi terbaca empat detik, didekati sangat pelan lalu diam satu detik | ya |
 
 ## 7. Sidik jari
 
@@ -86,11 +89,16 @@ struktur: jalur gerak empat bab · pembuka: titik jingga di gelap · shot khas: 
 
 ## 8. Rundown
 
-Bab: 0, 2, 5.5, 7
+Bab: 0, 2, 5.5, 7, 9.2
+
+Tekstur yang terukur: glow radial jingga (±35 % lebar frame) dan jalur gerak ikon ditambatkan di
+ruang dunia, bukan di layar, sehingga push-in bab 1, whip bab 3, dan mundur bab 4 menggeser bentuk
+besar berfrekuensi rendah. Grain hanya lapisan halus di atasnya, bukan satu-satunya tekstur.
 
 | detik | adegan | kalimat | visual |
 |---|---|---|---|
-| 0 | titik | - | navy gradien #0A0D1C ke #151A33 berbutir, satu titik jingga #FF6A3D berdenyut di kiri bawah; push-in dari 1,2 dtk |
+| 0 | titik | - | navy gradien #0A0D1C ke #151A33 berbutir, satu titik jingga #FF6A3D di kiri bawah dengan glow radial yang berdenyut besar (radius dan terang berubah jelas tiap ±0,6 dtk, tetap terlihat pada frame kecil); push-in dari 1,2 dtk |
 | 2 | jalur | Rencana sebelum gerak (masuk per kata 2,2–2,5; terbaca sampai 5,5) | garis bergradien #FF4D3D → #FFC24D menggambar diri, melewati berlian berongga pertama dan kedua; cahaya latar mengikuti kepala garis |
 | 5.5 | periksa | - | whip 0,5 dtk ke berlian ketiga; kamera diam, berlian terisi #FFFFFF dan cahaya mekar sekali |
-| 7 | ikon | Bang Motion (mask reveal 7,5–7,9) dan "v1.22 · sutradara + peninjau" per kata 8,1–8,6, terbaca sampai 12 | kamera mundur 7–8,5 menyingkap ikon utuh; diam 8,5–12, frame akhir ditahan 11–12 |
+| 7 | ikon | Bang Motion (mask reveal 7,5–7,9) dan "v1.22 · sutradara + peninjau" per kata 8,1–8,6, terbaca sampai 12 | kamera mundur 7–8,5 menyingkap ikon utuh, lalu hanyut pelan 8,5–9,2 |
+| 9.2 | nama | (kartu judul dari bab 4 tetap terbaca) | dorongan sangat pelan ±3 % skala ke ikon dan nama 9,2–11; semua berhenti di 11, frame akhir diam 11–12 (HOLD 1,0) |
