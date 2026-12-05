@@ -85,7 +85,7 @@ Naskah yang sama disimpan sebagai `vo-script.md`. Jangan hanya menulis
 "naskah ada di berkas": user membaca pesan, bukan folder.
 
 Bila suara lain (musik, efek, hening) juga akan dibuat atau dipasang user, tempel **cue map**
-dari `TREATMENT.md` (tabel `detik | jenis | apa | penyebab di layar`) tepat sesudah naskah VO,
+dari `TREATMENT.md` (tabel `bab | detik | gambar | suara | jenis | penyebab`) tepat sesudah naskah VO,
 supaya user tahu apa yang dijanjikan di tiap detik. Cara menulis dan menyerahkannya ada di
 `references/suara.md` bagian (3). Katakan terus terang:
 selaras suara↔gambar tidak diukur peninjau. A6/A7 hanya memeriksa bahwa suara yang dijanjikan

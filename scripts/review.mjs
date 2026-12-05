@@ -95,12 +95,13 @@ const secs = (n) => String(Math.round(n * 100) / 100);
  * Video + --treatment (v1.23): bab dan hening yang diizinkan diturunkan dari TREATMENT.md dan dicatat.
  * - Bab: --chapters eksplisit menang (Bab: treatment dicatat sebagai tidak dipakai); selain itu Bab:
  *   treatment dipotong ke durasi video (bab yang mulai ≥ durasi dibuang, satu PERINGATAN).
- * - Hening: baris `hening` cue map yang muat di durasi ditambahkan ke --allow-silence (ikut aturan 20 %).
+ * - Hening: hanya baris `hening` cue map dengan rentang EKSPLISIT (`a-b`) yang muat di durasi ditambahkan ke
+ *   --allow-silence (ikut aturan 20 %). Baris titik (akhir diturunkan) tetap dinilai A6 tetapi tidak melebarkan izin.
  * - Cue yang mulai ≥ durasi dilewati (nomor barisnya dilaporkan); A6/A7 hanya menilai yang muat.
  * - Geser: batas Bab: treatment (> 0, di dalam durasi) yang jaraknya ke potongan scdet terdekat
  *   > chapters.treatmentDriftSec → satu PERINGATAN (bukan gerbang, tidak mengubah kode keluar).
  */
-function treatmentPlan(t, duration, o, cfg, cuts) {
+function treatmentPlan(t, duration, o, cfg, cuts, hasAudio = false) {
   const changes = [];
   const warnings = [];
   let chapters = null;
@@ -128,8 +129,11 @@ function treatmentPlan(t, duration, o, cfg, cuts) {
     }
   }
   const { cues } = parseCueMap(t, undefined, cfg);
+  if (t.sound === 'bisu' && hasAudio) {
+    warnings.push('Suara: bisu di treatment, tetapi video punya audio');
+  }
   const { cues: fit, skipped } = fitCues(cues, duration);
-  const hening = fit.filter((c) => c.kind === 'hening' && c.end > c.start).map((c) => [c.start, c.end]);
+  const hening = fit.filter((c) => c.kind === 'hening' && c.explicitEnd && c.end > c.start).map((c) => [c.start, c.end]);
   if (hening.length) changes.push(`--allow-silence dari cue map ${hening.map(([a, b]) => `${secs(a)}-${secs(b)}`).join(',')}`);
   return {
     chapters, changes, warnings, cues, skipped,
@@ -170,7 +174,7 @@ async function main(argv) {
 
   const info = await ffprobeInfo(o.video);
   const cuts = await sceneCuts(o.video, cfg);
-  const plan = treatment ? treatmentPlan(treatment, info.duration, o, cfg, cuts) : null;
+  const plan = treatment ? treatmentPlan(treatment, info.duration, o, cfg, cuts, info.hasAudio) : null;
   const chapters = chapterBounds(info.duration, cuts, o.chapters ?? plan?.chapters ?? null, cfg);
 
   const { gates: video, holdSeconds } = await videoHealthGates(o.video, info, chapters, cfg, {
@@ -207,7 +211,7 @@ async function main(argv) {
   let fingerprintError = null;
   try {
     fingerprint = await extractFingerprint(o.video, info, chapters, cuts, pairs, cfg, {
-      loud: isSilentAudio(audio) ? null : loud,
+      loud: (isSilentAudio(audio) || !info.hasAudio) ? null : loud,
     });
   } catch (err) {
     fingerprintError = firstLine(err);
@@ -221,7 +225,7 @@ async function main(argv) {
       series = seriesGates({
         fingerprint, entries: ctx.entries, episode: o.episode, series: ctx.series,
         seriesSha256: ctx.seriesSha256, brief: ctx.brief, cfg,
-        loud: isSilentAudio(audio) ? null : loud, integrated,
+        loud: (isSilentAudio(audio) || !info.hasAudio) ? null : loud, integrated,
       });
     } else {
       const v = `sidik jari gagal diekstrak: ${fingerprintError}`;

@@ -124,7 +124,7 @@ node <skill>/scripts/review.mjs out/ep11.mp4 --html index.html --chapters 0,42,9
   sendiri. Video, `declared`, dan sha256 `SERIES.json` yang sama dengan entri terakhir episode itu
   → tidak ada entri baru ("tidak ditambah"). Video yang berubah → entri baru dengan `revision` naik.
 
-Pemeriksa treatment tetap jalan terpisah dan lebih dulu:
+Pemeriksa treatment: jalankan dulu sendiri; review video memakai `--treatment` juga:
 
 ```
 node <skill>/scripts/review.mjs --treatment TREATMENT.md

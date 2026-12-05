@@ -4,8 +4,8 @@
 
 **Panduan suara, cue map penuh, dan A6/A7** (pada `scripts/review.mjs`)
 
-- **Cue map penuh di treatment (T8/T9).** `TREATMENT.md` memuat cue map (tabel `detik | jenis | apa |
-  penyebab di layar`, ditambah `Suara:` dan `Belok: … @ detik`). T8 (fail) memeriksa tiap bab punya
+- **Cue map penuh di treatment (T8/T9).** `TREATMENT.md` memuat cue map (tabel `bab | detik | gambar | suara |
+  jenis | penyebab`, ditambah `Suara:` dan `Belok: … @ detik`). T8 (fail) memeriksa tiap bab punya
   cue dan bentuk barisnya; T9 (warn) memeriksa ada hening yang disengaja sebelum belokan dan 2–5
   efek untuk film yang dipimpin musik. Treatment v1.22 tanpa cue map tetap terbaca (T9 WARN).
 - **Video + `--treatment`.** `review.mjs <video> --treatment TREATMENT.md` sah (v1.22: exit 2). Bab

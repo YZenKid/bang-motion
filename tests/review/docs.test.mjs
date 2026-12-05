@@ -732,12 +732,13 @@ test('versi 1.23.0 di README, SKILL, plugin.json, marketplace.json, CHANGELOG', 
 });
 
 test('label usang T0–T8 / "jalan terpisah" / A1–A5 hilang dari dokumen dan komentar aktif', () => {
-  const files = ['SKILL.md', 'README.md', 'references/treatment.md', 'references/review.md', 'references/brief-pekerja.md',
+  const files = ['SKILL.md', 'README.md', 'references/treatment.md', 'references/review.md', 'references/brief-pekerja.md', 'references/seri.md',
     'scripts/review/report.mjs', 'scripts/review/args.mjs', 'scripts/review.mjs', 'tests/review/cli.test.mjs'];
   for (const f of files) {
     const t = readDoc(f);
     assert.doesNotMatch(t, /T0–T8/, `${f} masih menyebut T0–T8`);
     assert.doesNotMatch(t, /tidak bisa digabung dengan video/, `${f}: klaim lama video + treatment`);
+    assert.doesNotMatch(t, /tetap jalan terpisah dan lebih dulu/, `${f}: klaim lama "terpisah dan lebih dulu"`);
   }
   assert.doesNotMatch(readDoc('SKILL.md'), /A1–A5/, 'SKILL.md masih menyebut A1–A5');
   // README: baris tabel "A1–A5" sah (A6/A7 punya baris sendiri), tetapi tidak boleh mengklaim A1–A5 sebagai seluruh gerbang suara.
@@ -763,4 +764,12 @@ test('CHANGELOG 1.23.0 jujur: A6 menghitung jeda bicara, A7 hanya kehadiran, A6/
   for (const re of [/T8/, /T9/, /--treatment/, /A6/, /A7/, /8,1/, /S2/, /silence-then-drop/, /suara\.md/, /jeda/i, /musik latar/, /warn/, /selaras suara↔gambar/, /motion-anything/, /motionmaxxing/, /lemo-opuscar/]) {
     assert.match(cl, re, `CHANGELOG 1.23.0 tanpa ${re}`);
   }
+});
+
+test('skema cue map: explainer.md dan CHANGELOG menamai kolom yang sama dengan treatment.md', () => {
+  const COLS = 'bab | detik | gambar | suara | jenis | penyebab';
+  assert.ok(readDoc('references/treatment.md').includes(COLS), 'treatment.md');
+  assert.ok(readDoc('references/explainer.md').includes(COLS), 'explainer.md');
+  assert.ok((section(readDoc('CHANGELOG.md'), '## 1.23.0') ?? '').replace(/\s+/g, ' ').includes(COLS), 'CHANGELOG 1.23.0');
+  assert.doesNotMatch(readDoc('references/explainer.md'), /detik \| jenis \| apa/);
 });

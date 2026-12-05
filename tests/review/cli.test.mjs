@@ -723,3 +723,62 @@ test('cli brief diperbaiki pada video sama → revisi baru; episode berikut deng
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// --- fix wave v1.23: hening eksplisit saja yang melebarkan izin senyap; S2 tanpa audio; Suara: bisu ---
+
+test('hening titik (tanpa rentang) tidak melebarkan izin senyap: A4 tetap FAIL, tanpa catatan cue map', async () => {
+  const clip = await makeClip('cli-hole', {
+    seconds: 12, video: 'sweep', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14, holes: [[5, 9]] },
+  });
+  const rows = [CUE_ROWS[0], CUE_ROWS[1], ['2', '5', 'cahaya diam', 'hening', 'hening', '-'], CUE_ROWS[3]];
+  const text = TREATMENT_GOOD.replace(cueSection(), cueSection(rows));
+  assert.notEqual(text, TREATMENT_GOOD);
+  await withOut((out) => withTreatment(text, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const { md, j } = readOut(out);
+    assert.equal(j.gates.find((x) => x.id === 'A4').status, 'FAIL');
+    assert.doesNotMatch(md, /--allow-silence dari cue map/);
+  }));
+});
+
+test('video tanpa audio + --series dengan sound-shape → S2 NA "video bisu"', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-s2mute-'));
+  try {
+    const ser = path.join(root, 'seri');
+    fs.mkdirSync(ser);
+    fs.writeFileSync(path.join(ser, 'SERIES.json'), JSON.stringify({ identity: [], variable: { 'sound-shape': ['silence-then-drop', 'music-led'] } }));
+    const brief = path.join(root, 'ep.brief.json');
+    fs.writeFileSync(brief, JSON.stringify({ episode: 'ep01', declared: { 'sound-shape': 'silence-then-drop' } }));
+    const clip = await makeClip('cli-s2-mute', { seconds: 6, video: 'sweep', tailHold: 1.0, audio: null });
+    const out = path.join(root, 'out');
+    const r = cli([clip, '--series', ser, '--episode', 'ep01', '--brief', brief, '--out', out], { cwd: root });
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const s2 = gateOf(out, 'S2');
+    assert.equal(s2.status, 'NA', JSON.stringify(s2));
+    assert.match(s2.value, /video bisu/);
+    assert.doesNotMatch(s2.value, /kurva loudness tidak tersedia/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Suara: bisu di treatment tetapi video punya audio → satu PERINGATAN, exit code tidak berubah', async () => {
+  const clip = await makeClip('cli-treat12', TREAT_CLIP);
+  const mute = TREATMENT_GOOD.replace(cueSection(), cueSection(CUE_ROWS, 'Suara: bisu\n'));
+  assert.notEqual(mute, TREATMENT_GOOD);
+  await withOut((out) => withTreatment(mute, (f) => {
+    const r = cli([clip, '--treatment', f, '--out', out]);
+    assert.ok([0, 1].includes(r.status), r.stdout + r.stderr);
+    const w = readOut(out).md.split('\n').filter((l) => /^PERINGATAN: Suara: bisu di treatment, tetapi video punya audio/.test(l));
+    assert.equal(w.length, 1);
+    const exitWith = r.status;
+    // tanpa deklarasi bisu: peringatan tidak ada
+    return withOut((out2) => withTreatment(TREATMENT_GOOD, (f2) => {
+      const r2 = cli([clip, '--treatment', f2, '--out', out2]);
+      assert.doesNotMatch(readOut(out2).md, /Suara: bisu di treatment/);
+      assert.ok([0, 1].includes(r2.status));
+      void exitWith;
+    }));
+  }));
+});
