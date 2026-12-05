@@ -33,13 +33,15 @@ ${CANDIDATE_C}
 Dipilih: A — paling dekat dengan janji produk dan murah dibangun tanpa aktor.
 `;
 
-const LOGLINE = `## 2. Logline dan busur
+const logline = (belok) => `## 2. Logline dan busur
 
 Logline: Lampu yang meredup sendiri mengajak kamar ikut beristirahat.
 Pembuka: kamar gelap total, satu titik jingga menyala di sudut meja.
-Belok: cahaya merayap ke ranjang dan napas bayangan melambat.
+Belok: ${belok}
 Akhir: kamar hangat diam, logo muncul di dinding seperti pantulan lampu.
 `;
+const LOGLINE = logline('cahaya merayap ke ranjang dan napas bayangan melambat @ 7');
+const LOGLINE_V122 = logline('cahaya merayap ke ranjang dan napas bayangan melambat.');
 
 const BENCHMARK = `## 3. Benchmark
 
@@ -71,7 +73,20 @@ const shotSection = (rows, extra = '') => `## 4. Daftar shot
 ${table(['bab', 'ukuran', 'kamera', 'durasi', 'mengapa'], rows)}
 ${extra}`;
 
-const CUE = `## 5. Cue map
+const CUE_HEADER = ['bab', 'detik', 'gambar', 'suara', 'jenis', 'penyebab'];
+export const CUE_ROWS = [
+  ['1', '0', 'kamar gelap', 'dengung kulkas jauh', 'ambience', '-'],
+  ['2', '4.5', 'cahaya merayap', 'klik saklar lembut', 'foley', 'jari menekan saklar'],
+  ['2', '5.5-7', 'cahaya berhenti di selimut', 'hening satu setengah detik', 'hening', '-'],
+  ['3', '9', 'logo di dinding', 'dua nada piano', 'musik', '-'],
+];
+export const cueSection = (rows = CUE_ROWS, extra = 'Suara: ada\n', header = CUE_HEADER) => `## 5. Cue map
+
+${extra}
+${table(header, rows)}
+`;
+const CUE = cueSection();
+const CUE_V122 = `## 5. Cue map
 
 ${table(['bab', 'detik', 'gambar', 'suara', 'jenis'], [
   ['1', '0', 'kamar gelap', 'dengung kulkas jauh', 'ambience'],
@@ -112,15 +127,18 @@ ${table(['detik', 'adegan', 'kalimat', 'visual'], [
 ])}
 `;
 
-function build({ kandidat = KANDIDAT, shots = shotSection(SHOT_ROWS), sebelumnya = sebelumnyaSection(ASPECT_ROWS) } = {}) {
+function build({
+  kandidat = KANDIDAT, shots = shotSection(SHOT_ROWS), sebelumnya = sebelumnyaSection(ASPECT_ROWS),
+  cue = CUE, logline: ll = LOGLINE,
+} = {}) {
   return [
     '# Treatment: Teduh lampu tidur pintar',
     '',
     kandidat,
-    LOGLINE,
+    ll,
     BENCHMARK,
     shots,
-    CUE,
+    cue,
     sebelumnya,
     SIDIK,
     RUNDOWN,
@@ -204,3 +222,24 @@ export const EMPTY_TEMPLATE = [
   'Bab: 0, 4.5, 9',
   '',
 ].join('\n');
+
+/** GOOD versi v1.22: cue map tanpa kolom penyebab, Belok tanpa `@ detik`, tanpa baris Suara:. */
+export const v122Treatment = build({ cue: CUE_V122, logline: LOGLINE_V122 });
+/** v1.22 ditambah rencana suara lengkap (sama dengan GOOD). */
+export const withSoundPlan = (text = v122Treatment) => text
+  .replace(/## 5\. Cue map[\s\S]*?(?=## 6\.)/, `${CUE}\n`)
+  .replace(/^Belok:.*$/m, 'Belok: cahaya merayap ke ranjang dan napas bayangan melambat @ 7');
+const withCue = (rows, extra) => build({ cue: cueSection(rows, extra) });
+export const cueMissingChapter = () => withCue(CUE_ROWS.filter((r) => r[0] !== '2'));
+export const cueOutsideChapter = () => withCue(CUE_ROWS.map((r, i) => (i === 3 ? [r[0], '3', ...r.slice(2)] : r)));
+export const cueUnsorted = () => withCue([CUE_ROWS[0], CUE_ROWS[3], CUE_ROWS[1], CUE_ROWS[2]]);
+export const cueUnknownKind = () => withCue(CUE_ROWS.map((r, i) => (i === 1 ? [...r.slice(0, 4), 'dentuman', r[5]] : r)));
+export const musicLedSevenSfx = () => {
+  const foley = Array.from({ length: 7 }, (_, i) => ['2', String(4.6 + i * 0.1), 'cahaya merayap', 'klik', 'foley', 'jari menekan saklar']);
+  return build({ cue: cueSection([CUE_ROWS[0], CUE_ROWS[1], ...foley.slice(0, 6), CUE_ROWS[2], CUE_ROWS[3]], 'Suara: ada\nBentuk suara: musik memimpin\n') });
+};
+export const noTurnTime = () => build({ logline: LOGLINE_V122 });
+export const muteTreatment = () => build({
+  cue: cueSection([CUE_ROWS[0], ['2', '5.5-7', 'cahaya berhenti', 'hening', 'hening', '-'], ['3', '9', 'logo', 'hening', 'hening', '-']], 'Suara: bisu\n'),
+  logline: logline('cahaya merayap ke ranjang @ 7'),
+});

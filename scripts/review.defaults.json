@@ -41,7 +41,10 @@
     "minCandidateWords": 12,
     "minReasonWords": 3,
     "minCameraKinds": 4,
-    "minDifferentAspects": 4
+    "minDifferentAspects": 4,
+    "cueTurnWindowSec": 3,
+    "cueSfxMin": 2,
+    "cueSfxMax": 5
   },
   "severity": {
     "G0": "fail",
@@ -67,6 +70,7 @@
     "T6": "fail",
     "T7": "fail",
     "T8": "fail",
+    "T9": "warn",
     "S1": "fail",
     "S2": "warn"
   }

@@ -283,7 +283,7 @@ test('--treatment x.md --json → JSON valid berisi gates', () => {
     const r = cli(['--treatment', f, '--json']);
     assert.equal(r.status, 0, r.stderr);
     const j = JSON.parse(r.stdout);
-    assert.deepEqual(j.gates.map((g) => g.id), ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8']);
+    assert.deepEqual(j.gates.map((g) => g.id), ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9']);
     assert.deepEqual(j.chapters, [0, 4.5, 9]);
     assert.equal(j.exit, 0);
   });

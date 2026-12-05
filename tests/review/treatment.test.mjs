@@ -2,24 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  parseTreatment, parseTable, textSimilarity, treatmentGates, SECTIONS,
+  parseTreatment, parseTable, parseCueMap, textSimilarity, treatmentGates, SECTIONS,
 } from '../../scripts/review/treatment.mjs';
 import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 import {
   GOOD, CANDIDATE_A, CANDIDATE_B, CANDIDATE_C, withCRLF, withBOM, duplicateHeading,
   nearCopyCandidates, cosmeticDifferent, twoCameraKinds, twoCameraKindsWithReason,
   missingSection, placeholderReasons, EMPTY_TEMPLATE, CANONICAL_HEADINGS,
+  v122Treatment, withSoundPlan, cueMissingChapter, cueOutsideChapter, cueUnsorted, cueUnknownKind,
+  musicLedSevenSfx, noTurnTime, muteTreatment, cueSection, CUE_ROWS,
 } from './treatment-fixtures.mjs';
 
 const cfg = loadDefaults();
-const IDS = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8'];
+const IDS = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'];
 const run = (text) => treatmentGates(parseTreatment(text), cfg);
 const byId = (gates, id) => gates.find((g) => g.id === id);
 const statuses = (gates) => gates.map((g) => `${g.id}:${g.status}`);
 // Kata judul treatment diabaikan seperti di treatmentGates.
 const TITLE = new Set(['treatment', 'teduh', 'lampu', 'tidur', 'pintar']);
 
-test('GOOD → semua T0–T8 PASS', () => {
+test('GOOD → semua T0–T9 PASS', () => {
   const t = parseTreatment(GOOD);
   assert.deepEqual(t.chapters, [0, 4.5, 9]);
   const gates = treatmentGates(t, cfg);
@@ -180,16 +182,16 @@ test('T6: tanpa Pembanding atau aspek kurang gagal', () => {
 test('T7/T8: sidik jari kurang bidang dan cue map tanpa baris gagal', () => {
   const g7 = byId(run(GOOD.replace(/struktur: satu ruang.*/, 'struktur · pembuka · orbit')), 'T7');
   assert.equal(g7.status, 'FAIL');
-  const g8 = byId(run(GOOD.replace(/\| 1 \| 0 \| kamar gelap[^\n]*\n\| 2 \| 4.5[^\n]*\n\| 3 \| 9 \| logo[^\n]*\n/, '')), 'T8');
+  const g8 = byId(run(GOOD.replace(/\| 1 \| 0 \| kamar gelap[^\n]*\n\| 2 \| 4.5[^\n]*\n\| 2 \| 5.5-7[^\n]*\n\| 3 \| 9 \| logo[^\n]*\n/, '')), 'T8');
   assert.equal(g8.status, 'FAIL');
 });
 
-test('templat kosong tidak crash: 9 gerbang, T0 PASS, sisanya FAIL', () => {
+test('templat kosong tidak crash: 10 gerbang, T0 PASS, T1–T8 FAIL, T9 WARN', () => {
   const gates = run(EMPTY_TEMPLATE);
   assert.deepEqual(gates.map((g) => g.id), IDS);
   assert.equal(gates[0].status, 'PASS', gates[0].advice);
   for (const g of gates.slice(1)) {
-    assert.equal(g.status, 'FAIL', g.id);
+    assert.equal(g.status, g.id === 'T9' ? 'WARN' : 'FAIL', g.id);
     assert.ok(g.advice.length > 0, `${g.id} advice`);
   }
 });
@@ -311,8 +313,9 @@ test('templat di references/treatment.md gagal tanpa crash', () => {
   let gates;
   assert.doesNotThrow(() => { gates = treatmentGates(parseTreatment(text), cfg); });
   assert.deepEqual(gates.map((g) => g.id), IDS);
-  // Templat yang belum diisi gagal di SEMUA gerbang: placeholder tidak boleh lolos di mana pun.
-  for (const g of gates) assert.equal(g.status, 'FAIL', `${g.id} ${g.value}`);
+  // Templat yang belum diisi gagal di SEMUA gerbang: placeholder tidak boleh lolos di mana pun
+  // (T9 berseverity warn, jadi WARN).
+  for (const g of gates) assert.equal(g.status, g.id === 'T9' ? 'WARN' : 'FAIL', `${g.id} ${g.value}`);
   // Struktur templat lengkap: delapan bagian dikenali.
   assert.equal(Object.keys(parseTreatment(text).sections).length, Object.keys(SECTIONS).length);
 });
@@ -339,7 +342,7 @@ test('T8: baris cue dengan gambar/suara/jenis placeholder gagal', () => {
   const g = byId(run(text), 'T8');
   assert.equal(g.status, 'FAIL');
   assert.equal(g.value, '0 baris cue');
-  assert.equal(byId(run(GOOD), 'T8').value, '3 baris cue');
+  assert.equal(byId(run(GOOD), 'T8').value, '4 baris cue');
 });
 
 // Fix wave v1.22: sel "sebelumnya" tanpa pengetahuan nyata dihitung kosong.
@@ -392,4 +395,133 @@ test('T6: treatment bukti v1.22 tetap lulus setelah perbaikan', () => {
   const text = fs.readFileSync(new URL('../../docs/superpowers/proof/v1.22/TREATMENT.md', import.meta.url), 'utf8');
   const g = byId(run(text), 'T6');
   assert.equal(g.status, 'PASS', g.advice);
+});
+
+// --- v1.23 Task 1: cue map penuh (T8) dan resep suara (T9) ---
+
+const cueTable = (rows) => parseTreatment(cueSection(rows, '').replace(/^## 5\. Cue map/, '## 5. Cue map') && GOOD.replace(/## 5\. Cue map[\s\S]*?(?=## 6\.)/, `${cueSection(rows)}\n`));
+
+test('parseCueMap: 5-7.5, 5,5 dan alias jenis', () => {
+  const rows = [
+    ['2', '5-7.5', 'a', 'b', 'musik', '-'],
+    ['2', '5,5', 'a', 'b', 'SFX', 'tangan'],
+    ['2', '6', 'a', 'b', 'silence', '-'],
+    ['3', '9', 'a', 'b', 'voice-over', '-'],
+  ];
+  const { cues, problems } = parseCueMap(cueTable(rows));
+  assert.deepEqual(problems, []);
+  assert.equal(cues[0].start, 5);
+  assert.equal(cues[0].end, 7.5);
+  assert.equal(cues[1].start, 5.5);
+  assert.equal(cues[1].kind, 'foley');
+  assert.equal(cues[1].cause, 'tangan');
+  assert.equal(cues[2].kind, 'hening');
+  assert.equal(cues[3].kind, 'vo');
+  // `a` saja: akhir = awal baris berikutnya; baris terakhir = akhir bab (durasi bila ada).
+  assert.equal(cues[1].end, 6);
+  assert.equal(cues[3].end, 9);
+  assert.equal(parseCueMap(cueTable(rows), 12).cues[3].end, 12);
+  assert.equal(cues[0].cause, null);
+});
+
+test('parseCueMap: tanpa kolom penyebab cause null; kolom wajib hilang jadi problem', () => {
+  const t = parseTreatment(v122Treatment);
+  const { cues, problems } = parseCueMap(t);
+  assert.deepEqual(problems, []);
+  assert.ok(cues.length === 3 && cues.every((c) => c.cause === null));
+  const bad = parseCueMap(parseTreatment(GOOD.replace('| bab | detik | gambar | suara | jenis | penyebab |', '| bab | detik | gambar | bunyi | jenis | penyebab |')));
+  assert.ok(bad.problems[0].includes('suara'));
+});
+
+test('parseTreatment: turn dan sound', () => {
+  const t = parseTreatment(GOOD);
+  assert.equal(t.turn, 7);
+  assert.equal(t.sound, 'ada');
+  assert.equal(parseTreatment(v122Treatment).turn, null);
+  assert.equal(parseTreatment(v122Treatment).sound, null);
+  assert.equal(parseTreatment(muteTreatment()).sound, 'bisu');
+  assert.equal(parseTreatment(GOOD.replace('@ 7', '@ 6,5')).turn, 6.5);
+});
+
+test('bab tanpa cue gagal T8 (advice menyebut nomor bab)', () => {
+  const g = byId(run(cueMissingChapter()), 'T8');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /bab 2/);
+});
+
+test('cue di luar babnya gagal T8', () => {
+  const g = byId(run(cueOutsideChapter()), 'T8');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /di luar bab 3/);
+});
+
+test('cue tidak urut gagal T8', () => {
+  const g = byId(run(cueUnsorted()), 'T8');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /tidak urut/);
+});
+
+test('jenis tak dikenal gagal T8', () => {
+  const g = byId(run(cueUnknownKind()), 'T8');
+  assert.equal(g.status, 'FAIL');
+  assert.match(g.advice, /dentuman/);
+});
+
+test('rencana suara lengkap lulus T8 dan T9', () => {
+  for (const text of [GOOD, withSoundPlan()]) {
+    const gates = run(text);
+    assert.equal(byId(gates, 'T8').status, 'PASS', byId(gates, 'T8').advice);
+    assert.equal(byId(gates, 'T9').status, 'PASS', byId(gates, 'T9').advice);
+  }
+});
+
+test('tanpa hening sebelum belokan → T9 WARN; Alasan tanpa hening → PASS', () => {
+  const noDip = GOOD.replace(/\| 2 \| 5\.5-7 \|[^\n]*\n/, '');
+  const g = byId(run(noDip), 'T9');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.advice, /hening/);
+  const reasoned = noDip.replace('Suara: ada', 'Suara: ada\nAlasan tanpa hening: belokan datang dari ledakan musik, bukan dari sunyi.');
+  assert.equal(byId(run(reasoned), 'T9').status, 'PASS');
+  // hening yang berakhir lebih dari 3 dtk sebelum belokan tidak dihitung
+  const early = GOOD.replace('5.5-7', '1-2.5');
+  assert.equal(byId(run(early), 'T9').status, 'WARN');
+});
+
+test('musik memimpin dengan 7 foley → T9 WARN (value memuat 7)', () => {
+  const g = byId(run(musicLedSevenSfx()), 'T9');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.value, /7/);
+  assert.match(g.advice, /musik memimpin/);
+  // tanpa deklarasi musik memimpin, jumlah foley bebas
+  assert.equal(byId(run(musicLedSevenSfx().replace('Bentuk suara: musik memimpin', 'Bentuk suara: ruang memimpin')), 'T9').status, 'PASS');
+});
+
+test('foley tanpa penyebab → T9 WARN menyebut penyebab', () => {
+  const g = byId(run(GOOD.replace('jari menekan saklar', '-')), 'T9');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.advice, /penyebab/);
+});
+
+test('belokan tanpa @ detik → T9 WARN', () => {
+  const g = byId(run(noTurnTime()), 'T9');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.advice, /@ detik/);
+});
+
+test('bisu → T9 NA, T8 tetap menilai baris', () => {
+  const gates = run(muteTreatment());
+  assert.equal(byId(gates, 'T9').status, 'NA');
+  assert.equal(byId(gates, 'T8').status, 'PASS', byId(gates, 'T8').advice);
+  const broken = muteTreatment().replace('| 3 | 9 |', '| 3 | 3 |');
+  assert.equal(byId(run(broken), 'T8').status, 'FAIL');
+  assert.equal(byId(run(broken), 'T9').status, 'NA');
+});
+
+test('treatment v1.22 tetap terbaca: T0–T8 PASS, T9 WARN menyebut penyebab dan @ detik', () => {
+  const gates = run(v122Treatment);
+  for (const g of gates.slice(0, 9)) assert.equal(g.status, 'PASS', `${g.id} ${g.advice}`);
+  const g9 = byId(gates, 'T9');
+  assert.equal(g9.status, 'WARN');
+  assert.match(g9.advice, /penyebab/);
+  assert.match(g9.advice, /@ detik/);
 });

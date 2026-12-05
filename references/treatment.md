@@ -42,7 +42,8 @@ treatment (nama produk, dsb.) diabaikan saat mengukur kemiripan.
 | T5 | Daftar shot | ≥ 4 jenis gerak kamera di kolom `kamera` | ragamkan, atau tulis `Alasan kamera: …` (≥ 3 kata) bila memang sengaja sedikit |
 | T6 | Bukan yang sebelumnya | baris `Pembanding:`; tabel `aspek \| sebelumnya \| sekarang \| beda` dengan tepat enam aspek; ≥ 4 baris `ya` yang teksnya benar-benar beda | jujur: tulis `tidak` bila memang sama |
 | T7 | Sidik jari | satu baris dengan ≥ 5 bidang dipisah `·` | struktur · pembuka · shot khas · kamera · suara · penutup |
-| T8 | Cue map | tabel `bab \| detik \| gambar \| suara \| jenis` dengan ≥ 1 baris | jenis: ambience, foley, musik, hening |
+| T8 | Cue map | tabel `bab \| detik \| gambar \| suara \| jenis` (+ kolom opsional `penyebab`); tiap bab dari `Bab:` punya ≥ 1 baris; `detik` (`5` atau `5-7.5`) jatuh di dalam bab yang disebut barisnya; baris urut naik; jenis dikenal | jenis: ambience, foley, musik, hening, vo (alias: music, sfx, silence, senyap, narasi, voice-over). Dengan `Suara: bisu` baris hening tetap dinilai bentuknya |
+| T9 | Cue map + Logline | **peringatan**, bukan gagal; `NA` bila `Suara: bisu`. Ada baris `hening` yang berakhir ≤ 3 dtk sebelum detik belokan (`Belok: … @ 7.5`) atau baris `Alasan tanpa hening: …` (≥ 3 kata); bila ada baris `Bentuk suara: musik memimpin`, foley 2–5 baris; tiap foley punya `penyebab` di layar | tulis `@ detik` di baris Belok, isi kolom `penyebab`, beri hening sebelum belokan |
 
 Jenis gerak kamera yang dikenali T5: diam, napas, sapuan (pan/geser), tilt, push-in (dolly-in,
 mendekat), pull-out (mundur), zoom, orbit, whip, rack fokus, ikut (follow), crane (naik-turun),
@@ -88,7 +89,7 @@ Dipilih: <A/B/C> — <alasan dari produk atau penonton>
 
 Logline: <satu kalimat>
 Pembuka: <frame pertama>
-Belok: <momen yang mengubah arah>
+Belok: <momen yang mengubah arah> @ <detik>
 Akhir: <frame terakhir dan rasa yang ditinggalkan>
 
 ## 3. Benchmark
@@ -107,9 +108,11 @@ Akhir: <frame terakhir dan rasa yang ditinggalkan>
 
 ## 5. Cue map
 
-| bab | detik | gambar | suara | jenis |
-|---|---|---|---|---|
-| 1 | 0 | <gambar> | <bunyi> | <ambience/foley/musik/hening> |
+Suara: <ada/bisu>
+
+| bab | detik | gambar | suara | jenis | penyebab |
+|---|---|---|---|---|---|
+| 1 | 0 | <gambar> | <bunyi> | <ambience/foley/musik/hening> | <apa di layar yang membuat bunyi ini> |
 
 ## 6. Bukan yang sebelumnya
 
@@ -172,7 +175,7 @@ Dipilih: A — janji produk adalah aliran yang tetap, dan garis air utuh memperl
 
 Logline: Satu garis air yang tidak putus membuktikan bahwa seduhan enak dimulai dari aliran yang sabar.
 Pembuka: dapur gelap, satu tetes bening menggantung di ujung cerat dan menangkap cahaya jendela.
-Belok: air menyentuh bubuk, bubuk mengembang, dan untuk sesaat semuanya diam menunggu.
+Belok: air menyentuh bubuk, bubuk mengembang, dan untuk sesaat semuanya diam menunggu @ 9.5
 Akhir: cangkir penuh di meja kayu, nama produk muncul di atas uap tipis.
 
 ## 3. Benchmark
@@ -203,16 +206,18 @@ Akhir: cangkir penuh di meja kayu, nama produk muncul di atas uap tipis.
 
 ## 5. Cue map
 
-| bab | detik | gambar | suara | jenis |
-|---|---|---|---|---|
-| 1 | 0 | dapur gelap, tetes menggantung | dengung kulkas jauh, detak jam pelan | ambience |
-| 1 | 4 | tetes jatuh | "tik" kecil di pelat logam | foley |
-| 2 | 5 | garis air turun | desis tipis air menyentuh kertas saring | foley |
-| 2 | 8 | bubuk mengembang | hening satu setengah detik | hening |
-| 3 | 11 | tuangan melingkar | petik bas pelan, dua nada | musik |
-| 4 | 18 | whip ke cangkir | sapuan udara pendek searah whip | foley |
-| 4 | 19.5 | cangkir terisi | bas berlanjut, sikat snare lembut masuk | musik |
-| 5 | 23 | kartu judul | akor tertahan, lalu cangkir diletakkan di kayu | musik |
+Suara: ada
+
+| bab | detik | gambar | suara | jenis | penyebab |
+|---|---|---|---|---|---|
+| 1 | 0 | dapur gelap, tetes menggantung | dengung kulkas jauh, detak jam pelan | ambience | - |
+| 1 | 4 | tetes jatuh | "tik" kecil di pelat logam | foley | tetes air mengenai pelat logam |
+| 2 | 5 | garis air turun | desis tipis air menyentuh kertas saring | foley | air mengalir ke kertas saring |
+| 2 | 8-9.5 | bubuk mengembang | hening satu setengah detik | hening | - |
+| 3 | 11 | tuangan melingkar | petik bas pelan, dua nada | musik | - |
+| 4 | 18 | whip ke cangkir | sapuan udara pendek searah whip | foley | kamera menyapu cepat ke cangkir |
+| 4 | 19.5 | cangkir terisi | bas berlanjut, sikat snare lembut masuk | musik | - |
+| 5 | 23 | kartu judul | akor tertahan, lalu cangkir diletakkan di kayu | musik | - |
 
 ## 6. Bukan yang sebelumnya
 

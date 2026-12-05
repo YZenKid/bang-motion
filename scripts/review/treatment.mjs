@@ -1,4 +1,4 @@
-// Pemeriksa TREATMENT.md (v1.22): parser Markdown toleran, kemiripan teks, gerbang T0–T8.
+// Pemeriksa TREATMENT.md (v1.22): parser Markdown toleran, kemiripan teks, gerbang T0–T9.
 // Memeriksa bentuk treatment, bukan mutu ide. Ambang hanya dari cfg.treatment.
 import { gate } from './gate.mjs';
 
@@ -168,6 +168,18 @@ function parseChapters(body) {
   return nums;
 }
 
+/** Detik belokan dari baris `Belok: … @ 7.5`; null bila tidak ada `@ angka`. */
+function parseTurn(body) {
+  const m = new RegExp(`@\\s*(${NUM})`).exec(fieldValue(body, 'belok') ?? '');
+  return m ? Number(m[1].replace(',', '.')) : null;
+}
+
+/** `Suara: ada|bisu` di bagian cue map; null bila tidak ada. */
+function parseSoundFlag(body) {
+  const v = norm(fieldValue(body, 'suara') ?? '');
+  return v === 'ada' || v === 'bisu' ? v : null;
+}
+
 /**
  * Baca TREATMENT.md: BOM dibuang, CRLF→LF, spasi ekor tiap baris dibuang. Judul `##` dicocokkan
  * ke bagian kanonik; judul kanonik kedua masuk `duplicates` (isinya diabaikan).
@@ -207,6 +219,8 @@ export function parseTreatment(text) {
     sections: out,
     duplicates,
     chapters: out.rundown ? parseChapters(out.rundown.body) : null,
+    turn: out.logline ? parseTurn(out.logline.body) : null,
+    sound: out.cue ? parseSoundFlag(out.cue.body) : null,
   };
 }
 
@@ -430,17 +444,114 @@ function gateT7(t, cfg) {
   return gate('T7', 'Sidik jari', best < 5, cfg, `${best} bidang`, advice);
 }
 
-function gateT8(t, cfg) {
-  const tab = tableCols(parseTable(body(t, 'cue')), ['bab', 'detik', 'gambar', 'suara', 'jenis']);
+const KIND_ALIASES = {
+  ambience: 'ambience', foley: 'foley', sfx: 'foley', musik: 'musik', music: 'musik',
+  hening: 'hening', silence: 'hening', senyap: 'hening', vo: 'vo', 'voice over': 'vo', narasi: 'vo',
+};
+const NUM = '\\d+(?:[.,]\\d+)?';
+const toNum = (s) => Number(String(s).replace(',', '.'));
+
+/**
+ * Cue map penuh: kolom wajib bab|detik|gambar|suara|jenis, opsional penyebab. `problems` memuat
+ * temuan struktur (nomor baris = urutan baris isi di tabel); baris yang tak terbaca tidak masuk `cues`.
+ * `duration` (opsional) menjadi akhir bab terakhir; tanpa itu bab terakhir tak berbatas.
+ */
+export function parseCueMap(t, duration) {
+  const table = parseTable(body(t, 'cue'));
+  const tab = tableCols(table, ['bab', 'detik', 'gambar', 'suara', 'jenis']);
   const problems = [];
-  if (tab.missing.length) problems.push(`tabel cue tanpa kolom ${tab.missing.join(', ')}: pakai bab | detik | gambar | suara | jenis`);
-  // Baris dihitung hanya bila gambar, suara, dan jenis terisi (angka bab/detik saja tidak cukup).
+  const cues = [];
+  if (tab.missing.length) {
+    problems.push(`tabel cue tanpa kolom ${tab.missing.join(', ')}: pakai bab | detik | gambar | suara | jenis (+ penyebab)`);
+    return { cues, problems };
+  }
+  const causeIdx = colIndex(table.header, 'penyebab');
+  const chs = t.chapters ?? [];
+  const chEnd = (i) => (i + 1 < chs.length ? chs[i + 1] : (Number.isFinite(duration) ? duration : Infinity));
   const rows = tab.rows.filter((r) => ['gambar', 'suara', 'jenis'].every((c) => filled(tab.cell(r, c))));
-  if (!rows.length) problems.push('cue map belum punya baris terisi (gambar, suara, jenis): tulis minimal satu cue per bagian (ambience/foley/musik/hening)');
-  return gate('T8', 'Cue map', problems.length > 0, cfg, `${rows.length} baris cue`, problems.join('; '));
+  const EPS = 0.05;
+  let prev = -Infinity;
+  const parsed = [];
+  rows.forEach((r, i) => {
+    const row = i + 1;
+    const bab = /^\d+$/.test(tab.cell(r, 'bab')) ? Number(tab.cell(r, 'bab')) : NaN;
+    const m = new RegExp(`^(${NUM})(?:\\s*[-–]\\s*(${NUM}))?$`).exec(tab.cell(r, 'detik').trim());
+    const kind = KIND_ALIASES[norm(tab.cell(r, 'jenis'))];
+    if (!m) { problems.push(`baris ${row}: detik "${tab.cell(r, 'detik')}" bukan angka (tulis 5 atau 5-7.5)`); return; }
+    if (!kind) { problems.push(`baris ${row}: jenis "${tab.cell(r, 'jenis')}" tak dikenal (ambience, foley, musik, hening, vo)`); return; }
+    const start = toNum(m[1]);
+    const end = m[2] != null ? toNum(m[2]) : null;
+    if (end != null && end < start) { problems.push(`baris ${row}: detik ${m[1]}-${m[2]} berakhir sebelum mulai`); return; }
+    if (start < prev) problems.push(`baris ${row}: detik ${start} tidak urut naik (baris sebelumnya ${prev})`);
+    prev = Math.max(prev, start);
+    const ci = Number.isInteger(bab) && bab >= 1 && bab <= chs.length ? bab - 1 : -1;
+    if (chs.length && ci < 0) { problems.push(`baris ${row}: bab ${tab.cell(r, 'bab') || '?'} tidak ada di Bab: (1–${chs.length})`); return; }
+    if (ci >= 0) {
+      const hi = chEnd(ci);
+      if (start < chs[ci] - EPS || start > hi + EPS || (end != null && end > hi + EPS)) {
+        problems.push(`baris ${row}: detik ${tab.cell(r, 'detik')} di luar bab ${bab} (${chs[ci]}–${Number.isFinite(hi) ? hi : '…'})`);
+        return;
+      }
+    }
+    const cause = causeIdx >= 0 && filled(r[causeIdx]) ? r[causeIdx].trim() : null;
+    parsed.push({ row, chapter: Number.isInteger(bab) ? bab : 0, start, end, image: tab.cell(r, 'gambar'), sound: tab.cell(r, 'suara'), kind, cause });
+  });
+  parsed.forEach((c, i) => {
+    let end = c.end;
+    if (end == null) {
+      const nxt = parsed[i + 1];
+      const ci = c.chapter - 1;
+      const cEnd = ci >= 0 && ci < chs.length ? chEnd(ci) : Infinity;
+      end = nxt && nxt.start > c.start ? Math.min(nxt.start, cEnd) : (Number.isFinite(cEnd) ? cEnd : c.start);
+    }
+    cues.push({ ...c, end });
+  });
+  return { cues, problems, rowCount: rows.length };
 }
 
-/** Gerbang T0–T8 berurutan; tidak pernah melempar untuk treatment aneh/kosong. */
+function gateT8(t, cfg) {
+  const { cues, problems, rowCount = 0 } = parseCueMap(t);
+  const out = [...problems];
+  if (!rowCount && !problems.some((p) => p.startsWith('tabel cue tanpa kolom'))) {
+    out.push('cue map belum punya baris terisi (gambar, suara, jenis): tulis minimal satu cue per bagian (ambience/foley/musik/hening)');
+  }
+  if (rowCount && t.chapters) {
+    const have = new Set(cues.map((c) => c.chapter));
+    const rowBabs = new Set();
+    // Bab yang barisnya ada tapi ditolak (di luar bab, jenis salah) tetap ditandai di pesan sendiri.
+    t.chapters.forEach((_, i) => { if (!have.has(i + 1)) rowBabs.add(i + 1); });
+    if (rowBabs.size) out.push(`bab ${[...rowBabs].join(', ')} tanpa cue yang sah: tiap bab butuh ≥ 1 baris cue`);
+  }
+  return gate('T8', 'Cue map', out.length > 0, cfg, `${rowCount} baris cue`, out.join('; '));
+}
+
+function gateT9(t, cfg) {
+  const base = { id: 'T9', title: 'Resep suara' };
+  if (t.sound === 'bisu') return { ...base, status: 'NA', value: 'Suara: bisu', advice: '' };
+  const { cueTurnWindowSec: win, cueSfxMin, cueSfxMax, minReasonWords } = cfg.treatment;
+  const { cues } = parseCueMap(t);
+  const problems = [];
+  const hasTurn = Number.isFinite(t.turn);
+  let dips = 0;
+  if (!hasTurn) problems.push('tulis `Belok: … @ detik` di Logline dan busur agar hening sebelum belokan bisa dicek');
+  else {
+    dips = cues.filter((c) => c.kind === 'hening' && c.end >= t.turn - win - 1e-9 && c.end <= t.turn + 1e-9).length;
+    const reasoned = wordCount(fieldValue(t.text, 'alasan tanpa hening')) >= minReasonWords;
+    if (!dips && !reasoned) {
+      problems.push(`tidak ada baris hening yang berakhir dalam ${win} detik sebelum belokan (${t.turn} dtk): tambahkan baris hening, atau tulis "Alasan tanpa hening: …" (≥ ${minReasonWords} kata)`);
+    }
+  }
+  const foley = cues.filter((c) => c.kind === 'foley');
+  if (/^musik memimpin/.test(norm(fieldValue(t.text, 'bentuk suara') ?? '')) && (foley.length < cueSfxMin || foley.length > cueSfxMax)) {
+    problems.push(`bentuk suara musik memimpin dengan ${foley.length} baris foley: pakai ${cueSfxMin}–${cueSfxMax}`);
+  }
+  const noCause = foley.filter((c) => !c.cause).map((c) => `baris ${c.row}`);
+  if (noCause.length) problems.push(`tiap suara butuh penyebab di layar: isi kolom penyebab untuk foley ${list(noCause)}`);
+  const value = `${foley.length} foley, ${hasTurn ? `hening menjelang belokan ${dips}` : 'belokan tanpa detik'}`;
+  return gate('T9', base.title, problems.length > 0, cfg, value, problems.join('; '));
+}
+
+/** Gerbang T0–T9 berurutan; tidak pernah melempar untuk treatment aneh/kosong. */
 export function treatmentGates(t, cfg) {
   const tr = t && typeof t === 'object' ? t : parseTreatment('');
   const safe = { ...tr, sections: tr.sections ?? {}, duplicates: tr.duplicates ?? [], text: tr.text ?? '' };
@@ -455,5 +566,6 @@ export function treatmentGates(t, cfg) {
     gateT6(safe, cfg, ignore),
     gateT7(safe, cfg),
     gateT8(safe, cfg),
+    gateT9(safe, cfg),
   ];
 }

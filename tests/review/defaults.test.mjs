@@ -6,10 +6,10 @@ import { loadDefaults } from '../../scripts/review/ffmpeg.mjs';
 // Mengubah nilai-nilai ini berarti mengkalibrasi ulang dan memperbarui dokumen.
 const cfg = loadDefaults();
 
-test('severity default: G2, G7, G8, L2, L3, S2 = warn; gerbang lain (termasuk L1) = fail', () => {
-  const warn = new Set(['G2', 'G7', 'G8', 'L2', 'L3', 'S2']);
+test('severity default: G2, G7, G8, L2, L3, S2, T9 = warn; gerbang lain (termasuk L1) = fail', () => {
+  const warn = new Set(['G2', 'G7', 'G8', 'L2', 'L3', 'S2', 'T9']);
   const ids = ['G0', 'G2', 'G3', 'G6', 'G7', 'G8', 'A1', 'A2', 'A3', 'A4', 'A5', 'L1', 'L2', 'L3',
-    'T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'S1', 'S2'];
+    'T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'S1', 'S2'];
   assert.deepEqual(Object.keys(cfg.severity).sort(), [...ids].sort());
   for (const id of ids) {
     assert.equal(cfg.severity[id], warn.has(id) ? 'warn' : 'fail', `severity ${id}`);
@@ -32,11 +32,13 @@ test('g6.minStillChapters default = 2', () => {
   assert.equal(cfg.g6.minStillChapters, 2);
 });
 
-test('treatment default: ambang dan severity T0–T8 = fail', () => {
+test('treatment default: ambang dan severity T0–T8 = fail, T9 = warn', () => {
   assert.deepEqual(cfg.treatment, {
     maxCandidateSimilarity: 0.6, minCandidateWords: 12, minReasonWords: 3, minCameraKinds: 4, minDifferentAspects: 4,
+    cueTurnWindowSec: 3, cueSfxMin: 2, cueSfxMax: 5,
   });
   for (let i = 0; i <= 8; i++) assert.equal(cfg.severity[`T${i}`], 'fail', `severity T${i}`);
+  assert.equal(cfg.severity.T9, 'warn');
 });
 
 // G7 dikalibrasi pada korpus nyata (v1.22 Task 9, references/review.md "(d) Kalibrasi G7"):

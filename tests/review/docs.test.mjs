@@ -577,7 +577,7 @@ test('Isi paket: treatment, seri, brief-pekerja; baris review menyebut gerbang y
   // Baris alat review menyebut semua keluarga gerbang; baris review.md hanya yang ia jelaskan.
   const rv = t.rows.find((r) => r[0].startsWith('`scripts/review.mjs`'));
   assert.ok(rv, 'baris scripts/review.mjs tidak ada');
-  for (const id of ['G7', 'S1', 'S2', 'L2', 'T0–T8', '--treatment']) assert.ok(rv[1].includes(id), `baris review tidak menyebut ${id}`);
+  for (const id of ['G7', 'S1', 'S2', 'L2', 'T0–T9', '--treatment']) assert.ok(rv[1].includes(id), `baris review tidak menyebut ${id}`);
   /** Id gerbang di satu sel (rentang A1–A5 / T0–T8 diurai). */
   const gateIds = (cell) => {
     const ids = [];
