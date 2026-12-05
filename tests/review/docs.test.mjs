@@ -144,3 +144,48 @@ test('tabel pelanggaran → perbaikan merujuk bagian Slop', () => {
   assert.ok(s, 'tabel pelanggaran tidak ada');
   assert.match(s, /Slop — daftar dan detektor/);
 });
+
+// --- techniques.md: Pakai bila / Jangan bila + anggaran restraint (Task 12-14) ---------------
+
+const techniques = () => readDoc('references/techniques.md');
+
+/**
+ * Bagian resep teknik: judul `##`/`###` dari 1 sampai 9b plus "Grainy gradient". Tidak
+ * termasuk Daftar isi, "0. Anggaran restraint", dan "10. Jebakan". Mengembalikan
+ * `[{ id, title, head }]` dengan `head` = 6 baris pertama setelah judul.
+ */
+function techniqueSections(md) {
+  const lines = md.split('\n');
+  const out = [];
+  lines.forEach((l, i) => {
+    const m = l.match(/^#{2,3}\s+(?:([1-9][a-e]?)\.\s|(Grainy gradient))/);
+    if (m) out.push({ id: m[1] ?? 'grainy', title: l, head: lines.slice(i + 1, i + 7).join('\n') });
+  });
+  return out;
+}
+
+const hasUseAvoid = (s) => /^\*\*Pakai bila:\*\* \S.*$/m.test(s.head) && /^\*\*Jangan bila:\*\* \S.*$/m.test(s.head);
+
+test('techniques.md punya 19 bagian resep', () => {
+  assert.equal(techniqueSections(techniques()).length, 19);
+});
+
+test('bagian batch A punya Pakai bila dan Jangan bila', () => {
+  const secs = techniqueSections(techniques());
+  for (const id of ['1', '1b', '2', '3', '3b']) {
+    const s = secs.find((x) => x.id === id);
+    assert.ok(s, `bagian ${id} tidak ada`);
+    assert.ok(hasUseAvoid(s), `bagian ${id} tidak punya baris Pakai bila/Jangan bila dalam 6 baris pertama`);
+  }
+});
+
+test('ada bagian Anggaran restraint dengan ≥ 4 butir', () => {
+  const s = section(techniques(), '## 0. Anggaran restraint');
+  assert.ok(s, 'bagian "0. Anggaran restraint" tidak ada');
+  assert.ok((s.match(/^- /gm) ?? []).length >= 4, 'kurang dari 4 butir');
+  const t = tables(s).find((x) => /teknik/i.test(x.header[0]));
+  assert.ok(t && t.rows.length >= 5, 'tabel teknik mahal ≥ 5 baris tidak ada');
+  for (const name of [/push-through/i, /light leak/i, /motion blur/i, /bloom/i, /grainy/i])
+    assert.ok(t.rows.some((r) => name.test(r[0])), `tabel tidak memuat ${name}`);
+  assert.match(s, /mata/i, 'harus jujur: batas dinilai mata');
+});

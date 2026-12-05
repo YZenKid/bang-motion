@@ -5,6 +5,7 @@ bukan hukum. Font, warna, dan konten selalu milik brand user.
 
 ## Daftar isi
 
+0. Anggaran restraint (batas pemakaian efek per adegan dan per video)
 1. Tipografi hidup (split per huruf, penekanan & sorotan opsional, arah bergantian) + 1b. Kontras latar
 2. Motion blur berarah (pembeda utama dari "web animation")
 3. Kamera: push-through (opsional, termotivasi)
@@ -21,9 +22,45 @@ bukan hukum. Font, warna, dan konten selalu milik brand user.
 9b. Video sebagai layer footage (clip, sinkron timeline, ekspor)
 10. Jebakan (bug yang pernah terjadi)
 
+## 0. Anggaran restraint
+
+Resep di bawah mudah menumpuk: tiap efek terlihat bagus sendirian, tetapi bila semuanya
+menyala bersamaan mata tidak tahu harus melihat ke mana. Anggaran ini pagar untuk keputusan
+treatment. Ini panduan untuk mata, BUKAN ambang yang diukur: di `scripts/review.defaults.json`
+tidak ada gerbang yang menghitung jumlah efek, momen penekanan, atau entrance. G6 hanya
+mengukur gerak kamera dan L3 hanya mengukur keseragaman timing tween. Pelanggaran anggaran
+tertangkap lewat pemeriksaan mata, bukan lewat vonis otomatis.
+
+- **Satu puncak per adegan.** Paling banyak SATU momen perayaan atau penekanan terbesar
+  (ledakan partikel, kata sorotan terbesar, hero yang menyala) dalam satu adegan. Momen
+  kedua turun kelas: lebih kecil, lebih pendek, atau pindah ke adegan berikutnya.
+- **Entrance digilir.** Paling banyak 3 elemen masuk bersamaan; sisanya menyusul bergiliran
+  dengan jeda, bukan semuanya pada ketukan yang sama.
+- **Tidak ada dua loop yang bersaing.** Satu gerak berulang yang boleh menarik perhatian
+  (mis. denyut ikon ATAU melayangnya partikel dekat teks), bukan keduanya. Loop latar yang
+  sangat pelan (§7c) tidak dihitung selama kontras kantong teks (§1b) terjaga.
+- **Satu shot khas.** Efek yang paling mahal (lihat tabel) dipakai di SATU shot yang
+  memang dijadikan ciri video, bukan disebar rata di setiap adegan.
+
+**Teknik mahal** — batas per video (patokan, bukan hukum):
+
+| Teknik | Batas per video | Alasan |
+|---|---|---|
+| Push-through (§3) | ≤ 1 | lompatan skala hanya masuk akal di satu cut yang dimotivasi |
+| Light leak (§5) | ≤ 2, di titik cut | cahaya di depan lensa; lebih sering terasa filter murahan |
+| Motion blur berarah penuh (§2) pada semua elemen | ≤ 3 elemen terfilter sekaligus; selebihnya tanpa filter | tiap filter SVG dirasterisasi ulang per frame |
+| Bloom (§7) | satu rig, kekuatan penuh hanya di adegan hero | bloom yang menyala terus menaikkan luminance latar dan memakan kontras teks |
+| Grainy gradient layar penuh (§7d) | ≤ 1 permukaan latar | tekstur butir di seluruh layar menyaingi teks di setiap adegan |
+
+Bila ragu antara menambah efek atau membiarkan adegan tenang, pilih tenang: adegan tenang
+membuat adegan yang berefek terasa disengaja.
+
 ---
 
 ## 1. Tipografi hidup — resep yang berhasil vs yang gagal
+
+**Pakai bila:** kalimat judul, klaim, atau frase pendek perlu masuk dengan penekanan dan ritme, dan ukuran serta arah masuknya bisa digilir antar adegan.
+**Jangan bila:** teks hanya label kecil, daftar, atau paragraf yang harus dibaca penuh, atau ada tiga entrance lain di adegan yang sama (split per huruf pada semuanya menjadi seragam).
 
 Dua pola yang sering muncul. Opener A terasa kaku: setiap
 judulnya KAPITAL SEMUA, satu font lebar bobot 800, selalu di tengah, masuk
@@ -128,6 +165,9 @@ sorotan: pintu teks saja (mis. per kata atau redup → penuh); hapus span `.hl`,
 
 ## 1b. Kontras: latar tunduk pada teks
 
+**Pakai bila:** latar punya elemen terang (partikel, batang cahaya, tekstur, bloom) di area yang sama dengan teks.
+**Jangan bila:** latar sudah polos dan gelap (atau terang untuk teks ink) tanpa elemen terang di belakang teks; kantong tambahan hanya menambah beban.
+
 Contoh kegagalan: 96 batang cahaya putih dengan bloom aditif lebih
 terang daripada judulnya → huruf putih kehilangan tepi dan latar terasa
 ramai tanpa kontras. Aturan yang bisa diukur:
@@ -148,6 +188,9 @@ ramai tanpa kontras. Aturan yang bisa diukur:
 
 ## 2. Motion blur berarah — `feGaussianBlur` SVG
 
+**Pakai bila:** satu elemen utama bergerak cepat pada satu sumbu (teks masuk, benda melintas) dan butuh rasa kamera sungguhan, bukan blur ke segala arah.
+**Jangan bila:** elemen bergerak pelan atau diam, banyak elemen bergerak sekaligus (lebih dari 3 filter aktif), atau filter harus menempel terus setelah gerak selesai.
+
 `filter: blur()` CSS mengabur ke segala arah → terlihat "tidak fokus".
 Motion blur AE mengabur SEARAH gerak. `feGaussianBlur` menerima
 `stdDeviation="x y"` terpisah:
@@ -164,6 +207,9 @@ Pasang filter saat tween mulai, LEPAS saat selesai (`filter:'none'`) —
 elemen yang terus memakai filter SVG dirasterisasi ulang tiap frame, mahal.
 
 ## 3. Kamera: push-through (opsional, termotivasi)
+
+**Pakai bila:** ada alasan cerita untuk menembus teks yang pergi ke teks baru, dan titik cut bisa disamarkan frame kosong atau light leak.
+**Jangan bila:** sudah ada push-through lain di video ini, alasan hanya "supaya bergerak", atau cut tidak punya momen tertutup sehingga lompatan skala terlihat.
 
 Salah satu transisi dari menu §4c — jatah ±1 per video, hanya bila ada alasan
 (§4b), bukan transisi antar semua segmen. Tiga langkah pada rig `#world` (dunia utuh):
@@ -188,6 +234,9 @@ const camThrough = (atCut, {push=2.0, from=1.5, inDur=.5, outDur=.95,
   yang membawa perasaan "kamera".
 
 ## 3b. Ukuran shot — kamera ke elemen (supaya tidak statis)
+
+**Pakai bila:** video terasa statis dan ada elemen yang sedang bercerita (teks baru, tombol diklik, detail disebut) untuk didekati lalu ditinggalkan ke wide.
+**Jangan bila:** semua elemen harus terbaca bersamaan di satu layar, aset raster tidak cukup tajam untuk skala close-up, atau kamera akan bolak-balik lebih cepat dari waktu baca.
 
 "Zoom in-out" dalam motion graphic berarti **pergantian ukuran shot**: kamera mendekat ke
 satu elemen yang sedang bercerita, lalu mundur lagi. Napas kamera beberapa persen (§4b)
