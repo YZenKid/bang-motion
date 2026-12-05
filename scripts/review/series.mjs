@@ -21,6 +21,7 @@ import { ReviewError } from './ffmpeg.mjs';
 import { gate } from './gate.mjs';
 import { fingerprintDistance } from './fingerprint.mjs';
 import { history } from './ledger.mjs';
+import { findDips } from './gates-audio.mjs';
 
 export const SERIES_FILE = 'SERIES.json';
 
@@ -433,7 +434,30 @@ function checkPacing(curve, energy, s2) {
   return { ok: n >= 2, text: `pacing-curve two-peaks: ${n} puncak (perlu ≥ 2, terpisah ≥ ${s2.peakGap} bin)` };
 }
 
-function gateS2({ fingerprint, series, brief, cfg }) {
+/**
+ * sound-shape (v1.23). Hanya `silence-then-drop` terukur: ada Dip ≥ s2.dropMinSec (waktu audio) yang dalam
+ * s2.dropRiseSec dtk sesudahnya kembali ke ≥ integrated − s2.dropRecoverLu LU. music-led, foley-led dan nilai
+ * lain TIDAK terukur (dinilai telinga). Ini cek bentuk kurva loudness, bukan selaras suara↔gambar.
+ * loud null = video bisu; loud undefined = audio tidak dianalisis (--audio none).
+ */
+function checkSoundShape(shapeValue, loud, integrated, cfg) {
+  const sh = norm(shapeValue);
+  const s2 = cfg.s2;
+  if (sh !== 'silence-then-drop') return { ok: null, text: `sound-shape ${sh}: tidak terukur (dinilai telinga)` };
+  if (loud === null) return { ok: null, na: true, text: `sound-shape ${sh}: tidak dinilai, video bisu` };
+  if (!Array.isArray(loud) || !Number.isFinite(integrated)) {
+    return { ok: null, text: `sound-shape ${sh}: tidak terukur (kurva loudness tidak tersedia)` };
+  }
+  const need = `perlu hening ≥ ${fixed2(s2.dropMinSec)} dtk lalu naik ke ≥ ${fixed2(integrated - s2.dropRecoverLu)} LUFS dalam ${fixed2(s2.dropRiseSec)} dtk`;
+  const dips = findDips(loud, integrated, cfg).filter((d) => d.end - d.start >= s2.dropMinSec - EPS);
+  if (!dips.length) return { ok: false, text: `sound-shape ${sh}: tidak ada hening ≥ ${fixed2(s2.dropMinSec)} dtk (${need})` };
+  const back = integrated - s2.dropRecoverLu;
+  const hit = dips.find((d) => loud.some((f) => f.t > d.end + EPS && f.t <= d.end + s2.dropRiseSec + EPS && f.m >= back - EPS));
+  if (hit) return { ok: true, text: `sound-shape ${sh}: hening ${fixed2(hit.start)}–${fixed2(hit.end)} dtk lalu kembali ke ≥ ${fixed2(back)} LUFS dalam ${fixed2(s2.dropRiseSec)} dtk` };
+  return { ok: false, text: `sound-shape ${sh}: ada ${dips.length} hening tetapi suara tidak kembali ke ≥ ${fixed2(back)} LUFS dalam ${fixed2(s2.dropRiseSec)} dtk (${need})` };
+}
+
+function gateS2({ fingerprint, series, brief, cfg, loud, integrated }) {
   if (series == null) return na('S2', 'tidak dibandingkan: tanpa SERIES.json tidak ada deklarasi');
   if (!isPlainObject(brief?.declared)) return na('S2', 'tidak ada deklarasi untuk dicek (episode.brief.json tidak ada/salah bentuk)');
   const d = brief.declared;
@@ -441,6 +465,8 @@ function gateS2({ fingerprint, series, brief, cfg }) {
   const checks = [];
   if (typeof d['camera-signature'] === 'string') checks.push(checkCamera(d['camera-signature'], f.camera, cfg.s2));
   if (typeof d['pacing-curve'] === 'string') checks.push(checkPacing(d['pacing-curve'], f.energy, cfg.s2));
+  if (typeof d['sound-shape'] === 'string') checks.push(checkSoundShape(d['sound-shape'], loud, integrated, cfg));
+  if (checks.length && checks.every((c) => c.na)) return na('S2', checks.map((c) => c.text).join('; '));
   if (!checks.length) return gate('S2', TITLES.S2, false, cfg, 'tidak terukur: tidak ada camera-signature/pacing-curve yang dideklarasikan', '');
   const bad = checks.filter((c) => c.ok === false);
   const value = checks.map((c) => `${c.text}${c.ok === true ? ' cocok' : c.ok === false ? ' TIDAK cocok' : ''}`).join('; ');
@@ -453,7 +479,8 @@ function gateS2({ fingerprint, series, brief, cfg }) {
 
 /**
  * @param {{fingerprint: object|null, entries: object[]|null, episode: string, series: object|null,
- *   seriesSha256: string|null, brief: object|null, cfg: object}} o
+ *   seriesSha256: string|null, brief: object|null, cfg: object,
+ *   loud?: {t:number,m:number}[]|null, integrated?: number|null}} o  loud null = video bisu, tanpa loud = audio tidak dianalisis
  * @returns {{id:string,title:string,status:string,value:string,advice:string}[]} [G7, S1, S2]
  */
 export function seriesGates(o) {
@@ -461,7 +488,7 @@ export function seriesGates(o) {
     const v = 'tidak dibandingkan: review tanpa --series';
     return [na('G7', v), na('S1', v), na('S2', v)];
   }
-  const input = { ...o, series: o.series ?? null, brief: o.brief ?? null };
+  const input = { ...o, series: o.series ?? null, brief: o.brief ?? null, integrated: o.integrated ?? null };
   return [
     gateG7(input),
     gateS1(input),

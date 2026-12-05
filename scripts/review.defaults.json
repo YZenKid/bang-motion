@@ -25,7 +25,7 @@
       "loudness": { "maxDistance": 0.12, "enabled": false }
     }
   },
-  "s2": { "minSignatureShare": 0.15, "cutOnlyMax": 0.1, "flatCv": 0.25, "risingRatio": 1.2, "peakRatio": 1.2, "peakGap": 3 },
+  "s2": { "minSignatureShare": 0.15, "cutOnlyMax": 0.1, "flatCv": 0.25, "risingRatio": 1.2, "peakRatio": 1.2, "peakGap": 3, "dropMinSec": 0.5, "dropRiseSec": 2.0, "dropRecoverLu": 3 },
   "g8": { "minEnergyCv": 0.25 },
   "a1": { "min": -16, "max": -12 },
   "a2": { "failAbove": 0, "warnAbove": -1 },

@@ -80,6 +80,7 @@ test('g7 default: hasil kalibrasi (palette/layout saja), severity G7 = warn, S1 
 test('s2 default: ambang heuristik deklarasi ↔ terukur', () => {
   assert.deepEqual(cfg.s2, {
     minSignatureShare: 0.15, cutOnlyMax: 0.1, flatCv: 0.25, risingRatio: 1.2, peakRatio: 1.2, peakGap: 3,
+    dropMinSec: 0.5, dropRiseSec: 2.0, dropRecoverLu: 3,
   });
 });
 

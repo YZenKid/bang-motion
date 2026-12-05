@@ -190,10 +190,11 @@ async function main(argv) {
   // tidak tersedia, jadi loudness trek yang sangat pelan bergantung pada flag (yang sudah dicatat di
   // "ambang diubah").
   let loud;
+  let integrated = null;
   const audio = await audioGates(o.video, info, {
     mode: o.audio, allowSilence: plan ? plan.allowSilence : o.allowSilence,
     cues: plan ? plan.cues : [], turn: treatment?.turn ?? null,
-    onLoudness: (frames) => { loud = frames; },
+    onLoudness: (frames, I) => { loud = frames; integrated = I; },
   }, cfg);
   // L2 (opsional) hanya dengan --html: browser dijalankan sekali, berurutan, sesudah gerbang lain; tanpa
   // puppeteer/Chromium → NA. Tanpa --html tidak ada baris L2 sama sekali.
@@ -220,6 +221,7 @@ async function main(argv) {
       series = seriesGates({
         fingerprint, entries: ctx.entries, episode: o.episode, series: ctx.series,
         seriesSha256: ctx.seriesSha256, brief: ctx.brief, cfg,
+        loud: isSilentAudio(audio) ? null : loud, integrated,
       });
     } else {
       const v = `sidik jari gagal diekstrak: ${fingerprintError}`;

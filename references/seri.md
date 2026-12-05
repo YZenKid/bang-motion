@@ -136,7 +136,7 @@ node <skill>/scripts/review.mjs --treatment TREATMENT.md
 |---|---|---|---|
 | G7 Variasi antar-episode | **warn** | jarak sidik jari video ini ke episode terbaru lain (≤ 3, `g7.lastN`) per dimensi; terpicu bila dimensi yang berbeda < min(`min-different-from-last`, dimensi terukur); tanpa `SERIES.json` dipakai `g7.minDifferent` (3) | bukan detektor monoton gaya |
 | S1 Deklarasi episode | **fail** | `SERIES.json` sah, `episode.brief.json` ada dan sah dengan **semua** aspek `variable` terisi, dan ≥ min(`min-different-from-last`, aspek bersama) aspek yang dideklarasikan berbeda dari episode sebelumnya | tidak melihat video sama sekali |
-| S2 Deklarasi ↔ terukur | **warn** | `camera-signature` (`push-in`, `lateral-sweep`, `cut-rhythm-only`) dan `pacing-curve` (`flat`, `rising`, `two-peaks`) dicocokkan dengan sidik jari | nilai lain (mis. `orbit`) dan aspek lain "tidak terukur" |
+| S2 Deklarasi ↔ terukur | **warn** | `camera-signature` (`push-in`, `lateral-sweep`, `cut-rhythm-only`) dan `pacing-curve` (`flat`, `rising`, `two-peaks`) dicocokkan dengan sidik jari; `sound-shape: silence-then-drop` dicek pada kurva loudness | nilai lain (mis. `orbit`), `music-led`, `foley-led`, dan aspek lain "tidak terukur (dinilai telinga)" |
 
 **G7 jujur.** Severity G7 = `warn`: ia dilaporkan, tetapi tidak pernah membuat exit 1. Dari enam dimensi sidik jari, hanya `palette` dan `layout` yang menyala di
 `scripts/review.defaults.json`; empat lainnya mati karena pada korpus kalibrasi kembar dan
@@ -151,6 +151,15 @@ keduanya identitas, dan "kurang dari 2 dimensi terukur di kedua sisi" bila hanya
 Pertahanan terhadap monoton adalah: T6 di treatment (tabel "bukan yang sebelumnya"), S1
 (deklarasi wajib berbeda dari episode sebelumnya), S2 (deklarasi kamera/tempo dicek pada video),
 G6 untuk kamera yang hanya bernapas, dan mata.
+
+### `sound-shape` (v1.23)
+
+Hanya `silence-then-drop` yang diukur, dan yang diukur adalah **bentuk kurva loudness**: ada hening
+(turun ≥ `a6.minDipLu` LU dari loudness terpadu) sepanjang ≥ `s2.dropMinSec` (0,5 dtk, waktu audio)
+yang dalam `s2.dropRiseSec` (2,0 dtk) sesudahnya naik kembali ke ≥ loudness terpadu − `s2.dropRecoverLu`
+(3 LU). Tidak ada hening seperti itu → S2 WARN. `music-led` dan `foley-led` **tidak terukur** (dinilai
+telinga); video bisu → bagian ini `NA` ("video bisu"). Pengecekan ini tidak mengatakan apa pun tentang
+selaras suara↔gambar; itu tetap dinilai telinga dan mata.
 
 Pemetaan dimensi terukur → aspek `SERIES.json` (dimensi yang aspeknya ada di `identity` tidak
 dibandingkan):

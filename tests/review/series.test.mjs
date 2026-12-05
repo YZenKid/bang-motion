@@ -407,6 +407,68 @@ test('S2: nilai tak dikenal atau dimensi null → "tidak terukur", bukan gagal; 
   assert.equal(g3.S2.status, 'NA');
 });
 
+// --- S2 sound-shape (v1.23) ----------------------------------------------------------------
+
+// Kurva M sintetis tiap 0,1 dtk: -14 LUFS, lubang -60 di [holeAt, holeAt+holeLen), lalu naik ke `after`.
+const curve = ({ n = 100, holeAt = null, holeLen = 0.8, after = -13 } = {}) => Array.from({ length: n }, (_, i) => {
+  const t = Math.round((i + 1) * 10) / 100;
+  if (holeAt != null && t > holeAt && t <= holeAt + holeLen + 1e-9) return { t, m: -60 };
+  if (holeAt != null && t > holeAt + holeLen) return { t, m: after };
+  return { t, m: -14 };
+});
+const shape = (value, extra) => run({
+  series: SPEC_SERIES, brief: brief({ 'sound-shape': value }), fingerprint: fp(), integrated: -14, ...extra,
+}).S2;
+
+test('S2 sound-shape silence-then-drop: lubang 0,8 dtk lalu naik ke -13 → PASS', () => {
+  const g = shape('silence-then-drop', { loud: curve({ holeAt: 4 }) });
+  assert.equal(g.status, 'PASS');
+  assert.match(g.value, /silence-then-drop/);
+  assert.match(g.value, /cocok/);
+});
+
+test('S2 sound-shape silence-then-drop: tanpa lubang → WARN; lubang tanpa naik kembali → WARN', () => {
+  const none = shape('silence-then-drop', { loud: curve() });
+  assert.equal(none.status, 'WARN');
+  assert.match(none.value, /TIDAK cocok/);
+  const stay = shape('silence-then-drop', { loud: curve({ holeAt: 4, after: -30 }) });
+  assert.equal(stay.status, 'WARN');
+  const short = shape('silence-then-drop', { loud: curve({ holeAt: 4, holeLen: 0.1 }) });
+  assert.equal(short.status, 'WARN');
+});
+
+test('S2 sound-shape: naik terlambat (> s2.dropRiseSec) tidak cocok; naik dalam −3 LU cocok', () => {
+  const late = curve({ holeAt: 4, after: -18 }).map((f) => (f.t > 7.5 ? { ...f, m: -13 } : f));
+  assert.equal(shape('silence-then-drop', { loud: late }).status, 'WARN');
+  assert.equal(shape('silence-then-drop', { loud: curve({ holeAt: 4, after: -16.5 }) }).status, 'PASS');
+  assert.equal(shape('silence-then-drop', { loud: curve({ holeAt: 4, after: -18 }) }).status, 'WARN');
+});
+
+test('S2 sound-shape music-led / foley-led / nilai lain → "tidak terukur (dinilai telinga)", tidak gagal', () => {
+  for (const v of ['music-led', 'foley-led', 'whatever']) {
+    const g = shape(v, { loud: curve({ holeAt: 4 }) });
+    assert.equal(g.status, 'PASS', v);
+    assert.match(g.value, /tidak terukur \(dinilai telinga\)/, v);
+    assert.doesNotMatch(g.value, /selaras/, v);
+  }
+});
+
+test('S2 sound-shape: video bisu → "video bisu" (NA); audio tidak dianalisis → tidak terukur', () => {
+  const mute = shape('silence-then-drop', { loud: null });
+  assert.equal(mute.status, 'NA');
+  assert.match(mute.value, /video bisu/);
+  const withOther = run({
+    series: SPEC_SERIES, brief: brief({ 'sound-shape': 'silence-then-drop', 'camera-signature': 'push-in' }),
+    fingerprint: fp([], { camera: [0.1, 0.3, 0, 0.6] }), loud: null, integrated: null,
+  }).S2;
+  assert.equal(withOther.status, 'PASS');
+  assert.match(withOther.value, /video bisu/);
+  assert.match(withOther.value, /push-in/);
+  const none = shape('silence-then-drop', {});
+  assert.notEqual(none.status, 'WARN');
+  assert.match(none.value, /tidak terukur/);
+});
+
 // --- validasi dan berkas -------------------------------------------------------------------
 
 test('validateSeries: contoh spec §6.4 → []; variable bukan objek → masalah; kunci lain → masalah', () => {

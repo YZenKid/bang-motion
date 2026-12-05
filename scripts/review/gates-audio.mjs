@@ -400,7 +400,7 @@ export async function audioGates(path, info, o, cfg) {
     return gates;
   }
   assertFrames(full, duration, path);
-  if (o?.onLoudness) o.onLoudness(full.frames);
+  if (o?.onLoudness) o.onLoudness(full.frames, full.I);
   const w = Math.min(TAIL_WINDOW, duration);
   const tail = w > 0
     ? await ebur(path, ['-ss', String(Math.max(0, duration - w))], false)
