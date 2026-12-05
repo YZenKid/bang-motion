@@ -112,13 +112,28 @@ test('tabel bukti audit punya ≥ 5 baris dengan angka', () => {
 });
 
 test('bagian Slop mencatat pola yang tidak terbukti', () => {
-  assert.match(slop() ?? '', /tidak terbukti/i);
+  const s = slop() ?? '';
+  // Blok "Tidak terbukti": butir sampai baris kosong berikutnya.
+  const block = s.match(/\*\*Tidak terbukti\*\*[^\n]*\n((?:- [^\n]*\n(?: {2}[^\n]*\n)*)+)/);
+  assert.ok(block, 'blok "**Tidak terbukti**" dengan butir tidak ada');
+  const items = block[1];
+  for (const [what, re] of [
+    ['pasangan timing dominan (L3)', /pasangan \(durasi, ease\)[\s\S]*L3/],
+    ['ritme datar (G8)', /Ritme datar[\s\S]*G8/],
+    ['gradien/kaca/emoji', /Gradien[\s\S]*emoji/],
+    ['layar padat teks', /padat teks/],
+  ]) assert.match(items, re, `pola tidak terbukti "${what}" tidak dicatat`);
+  // Daftar final menandai pola yang tidak terbukti, bukan menghapusnya.
+  const final = section(s, '### Daftar slop final') ?? '';
+  assert.ok((final.match(/tidak terbukti/gi) ?? []).length >= 3, 'daftar final menandai ≥ 3 pola "tidak terbukti"');
 });
 
 test('G7 tidak diklaim sebagai detektor monoton gaya', () => {
   const t = findTable(slop() ?? '', ['slop', 'gerbang', 'ambang/aturan', 'catatan']);
   assert.ok(t, 'tabel detektor tidak ada');
-  for (const r of t.rows.filter((row) => gateTokens(row[1]).includes('G7'))) {
+  const g7 = t.rows.filter((row) => gateTokens(row[1]).includes('G7'));
+  assert.ok(g7.length >= 1, 'tabel detektor tidak punya baris G7');
+  for (const r of g7) {
     assert.doesNotMatch(r[0], /monoton/i, `baris G7 "${r[0]}" mengklaim monoton gaya`);
     assert.match(r[3], /bukan/i, `catatan baris G7 menyebut apa yang BUKAN ditangkap`);
   }

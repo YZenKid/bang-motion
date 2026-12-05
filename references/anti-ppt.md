@@ -81,11 +81,11 @@ ep04, ep07, ep08, ep10) diambil dari tabel kalibrasi di `references/review.md`.
 | pola | bukti di RustJunior (berkas/angka) | jumlah episode |
 |---|---|---|
 | Pustaka gerak dipakai utuh, tidak pernah disesuaikan per episode | `lib.js` (380 baris) satu md5 `7d02bcc5…` di semua episode; `lib.css` juga satu md5 `be16299e…` | 10/10 |
-| Kamera hanya napas | 70 dari 73 bab memanggil `breath()` tepat sekali (dari ±0,5 dtk sampai akhir bab, zoom 1,02–1,06; 40 bab tepat 1,03) tanpa `look/home/into/cut`; hanya ep08 ch1, ch2, ch4 memakai `look()`. G6 pada render: 1 dari 24 bab bergerak (ep08), lima episode lain 0 | 10/10 |
-| Elemen masuk dengan "tempel" yang sama | `slap()` 152 panggilan di 71 dari 73 bab, semuanya durasi bawaan 0,28 dtk + `power4.out` (0 penimpaan); `fly()` 66 dari 69 panggilan 0,35 dtk; `say()` 63 dari 66 panggilan 0,4 dtk. `say`+`slap`+`fly` = 287 dari 378 panggilan masuk (76%) memakai ease `power4.out` | 10/10 |
+| Kamera hanya napas | 70 dari 73 bab memanggil `breath()` tepat sekali (dari ±0,5 dtk sampai akhir bab, zoom akhir 1,03 di 49 bab, 1,05 di 19, 1,06 di 3, 1,02 di 2) tanpa `look/home/into/cut`; hanya ep08 ch1, ch2, ch4 memakai `look()`. G6 pada render: 1 dari 24 bab bergerak (ep08), lima episode lain 0 | 10/10 |
+| Elemen masuk dengan "tempel" yang sama | `slap()` 152 panggilan di 71 dari 73 bab, semuanya durasi bawaan 0,28 dtk + `power4.out` (0 penimpaan) = 40% dari 378 panggilan masuk; `say()` 66 panggilan (`power4.out`, 63 di antaranya 0,4 dtk). `fly()` memilih gaya dari kelas elemen: dari 69 target, 65 `widen` (scaleX ±0,19 dtk `power3.out`), 3 `rise` (`power3.out`), 1 `slap`. Total `power4.out` = 66 + 152 + 1 = 219 dari 378 (58%) | 10/10 |
 | Bab pembuka dengan resep sama | `ch0` memuat `say` + `slap` + `breath` + `bg` di 10/10; persis empat itu saja hanya di 2 episode (ep02, ep10), 8 lainnya menambah fly/fade/slam/stiker/sapuan | 10/10 inti, 2/10 identik |
 | Urutan komposisi terkunci | urutan pertama-muncul HOOK-FIG → CONCEPT-HEAD → TYPE-SCENE → DEBUG-4 → TRADE-2COL → PAYOFF-FIG sama di 10 storyboard (CARD-PAIR hanya di 3: ep01, ep02, ep05); kartu HIPOTESIS di `ch3` pada 8 episode, `ch4` pada 2 | 10/10 |
-| Kartu "FIG." berulang tanpa berubah | label `FIG. 01` muncul 22 kali: di `ch0` 10/10 dan di bab terakhir 10/10; nomornya tidak pernah naik | 10/10 |
+| Kartu "FIG." berulang tanpa berubah | label `FIG. 01` muncul 22 kali: di `ch0` 10/10, di bab terakhir 8/10 (ep05 dan ep09 menaruh kartu penutup di `ch6`, bab terakhirnya `ch7`), di dua bab terakhir 10/10; nomornya tidak pernah naik | 10/10 |
 | Satu jenis transisi antar bab | bab dirangkai berurutan (`data-start` = akhir bab sebelumnya); `wipeSheet()` hanya 8 kali (7 di ep07, 1 di ep01), jadi 8 episode berganti bab dengan potong saja | 8/10 |
 | Stiker yang sama berulang | 22 `stk()`: `03_thinking` 8, `12_pointing` 8, `11_idea` 4, lainnya 2; ep05 dan ep07 tanpa stiker | 8/10 |
 | Ekor film tidak diputuskan | G3 FAIL di 5 dari 6 render (hold 0,3–1,7 dtk atau tanpa hold); A5 FAIL 2 dari 6 (fade 2,7–2,8 dtk); A2 WARN 6 dari 6 (puncak −0,3…−0,7 dBFS) | 6/6 render |
@@ -96,7 +96,8 @@ ep04, ep07, ep08, ep10) diambil dari tabel kalibrasi di `references/review.md`.
 - *Satu pasangan (durasi, ease) mendominasi.* L3 pada `index.html` = NA (0 tween: semua tween ada
   di `lib.js` eksternal); L3 pada `lib.js` = 28 tween, pasangan terbanyak 7%. Bahkan dihitung per
   panggilan, `slap` (0,28 dtk + `power4.out`) = 152 dari 378 panggilan masuk (40%), di bawah batas
-  60%. Keseragamannya ada di **jenis gerak dan ease** (76% `power4.out`), dan itu tidak diukur L3.
+  60%. Yang berulang adalah **jenis gerak** (`slap` di 71/73 bab) dan ease (`power4.out` 58% dari
+  panggilan masuk — mayoritas, bukan hampir semua); L3 tidak mengukur keduanya.
 - *Ritme datar.* G8 PASS di 6 dari 6 render (CV 2,16–3,07, batas 0,25).
 - *Gradien ungu/biru, kartu kaca, emoji sebagai ikon.* 0 `backdrop-filter`, 0 emoji di sumber
   bab; latar kertas + grid. Tetap di daftar karena umum di video lain, tetapi bukan pola korpus ini.
@@ -110,10 +111,12 @@ ep04, ep07, ep08, ep10) diambil dari tabel kalibrasi di `references/review.md`.
 
 1. **Kamera hanya napas atau tanpa kamera** — satu zoom pelan dari awal sampai akhir bab; tidak
    ada shot yang mendekat, menyusur, atau mundur karena cerita. Terbukti (70/73 bab).
-2. **Satu gerak masuk untuk semua elemen** — semua kartu "ditempel" dengan durasi dan ease yang
-   sama; penonton menebak gerak berikutnya sebelum terjadi. Terbukti (76% `power4.out`).
-3. **Resep pembuka dan penutup tetap** — bab pertama dan terakhir dibangun dari helper dan kartu
-   yang sama (`FIG. 01` 10/10). Terbukti.
+2. **Satu gerak masuk yang dominan** — satu cara "tempel" dengan durasi dan ease tetap muncul di
+   hampir setiap bab, sehingga penonton menebak gerak berikutnya sebelum terjadi. Terbukti
+   sebagian: `slap` ada di 71/73 bab dengan timing tetap, tetapi hanya 40% panggilan masuk;
+   `power4.out` 58% (mayoritas). Bukan "semua elemen masuk sama" — `fly` sebagian besar `widen`.
+3. **Resep pembuka dan penutup tetap** — bab pertama dan kartu penutup dibangun dari helper dan
+   kartu yang sama (`FIG. 01` di `ch0` 10/10, di dua bab terakhir 10/10). Terbukti.
 4. **Pustaka atau starter dipakai utuh** — rig dan nilai bawaannya tidak pernah disentuh per
    proyek, sehingga semua pilihan gerak adalah pilihan pembuat rig. Terbukti (md5 sama 10/10).
 5. **Satu jenis transisi di semua batas** — potong saja, atau satu sapuan yang sama di setiap
@@ -157,8 +160,8 @@ ditulis ulang di sini selain untuk dibaca: sumbernya tetap berkas default.
 | Deklarasi seri tidak ada atau tidak sah | S1 | `episode.brief.json` ada, sah terhadap `SERIES.json`, dan cukup kunci deklarasinya berbeda dari episode sebelumnya (fail, hanya `--series`) | Memaksa episode menyatakan apa yang berbeda |
 | Deklarasi tidak ditepati di video | S2 | `camera-signature`/`pacing-curve` yang dideklarasikan terukur di video (warn) | Menghubungkan janji di brief dengan hasil |
 | Tiga kandidat yang sebenarnya satu ide | T1 | kemiripan antar-kandidat < 0,60, tiap kandidat ≥ 12 kata unik (fail) | Mencegah "variasi" yang hanya ganti kata benda |
-| [mata] Satu gerak masuk untuk semua elemen | mata | per bab ≥ 2 jenis gerak masuk yang dipilih karena isi; tidak ada helper yang dipakai > separuh panggilan masuk episode | RustJunior: `slap` 152/378, 76% `power4.out`; L3 tidak melihatnya |
-| [mata] Resep pembuka/penutup dan kartu tanda tangan yang sama | mata | bab pertama dan terakhir berbeda dari episode sebelumnya; kartu berulang hanya bila isinya berubah | RustJunior: `FIG. 01` 10/10 di `ch0` dan bab terakhir |
+| [mata] Satu gerak masuk yang dominan | mata | per bab ≥ 2 jenis gerak masuk yang dipilih karena isi; tidak ada helper yang dipakai > separuh panggilan masuk episode | RustJunior: `slap` 152/378 (40%) di 71/73 bab, `power4.out` 58%; L3 tidak melihatnya |
+| [mata] Resep pembuka/penutup dan kartu tanda tangan yang sama | mata | bab pertama dan penutup berbeda dari episode sebelumnya; kartu berulang hanya bila isinya berubah | RustJunior: `FIG. 01` di `ch0` 10/10, di bab terakhir 8/10, di dua bab terakhir 10/10 |
 | [mata] Pustaka/starter dipakai utuh | mata | nilai bawaan rig ditinjau per proyek; perubahan dicatat di treatment | md5 `lib.js` sama 10/10 |
 | [mata] Satu jenis transisi di semua batas | mata | ≥ 2 jenis perpindahan antar bab, dipilih karena isi | 8/10 episode hanya potong |
 | [mata] Kulit template umum (gradien ungu/biru, kaca, emoji ikon) | mata | tidak dipakai kecuali diturunkan dari brand | Tidak terbukti di korpus |
