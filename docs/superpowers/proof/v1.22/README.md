@@ -229,6 +229,12 @@ Jalan 3 = verifikasi oleh pengendali (controller) sesudah putaran perbaikan 2, *
 pekerja**. Pekerja tidak menjalankannya dan tidak mencatat keluarannya di sini; hasilnya dicatat
 pengendali.
 
+Hasil jalan 3 (dijalankan pengendali pada commit 08fd679, `node scripts/review.mjs --treatment
+docs/superpowers/proof/v1.22/TREATMENT.md`): **exit 0**. T0 8/8 bagian, 5 bab · T1 kemiripan maks
+0,20 · T2 4/4 · T3 dipelajari 3, tidak diambil 4 · T4 10 shot untuk 5 bab · T5 6 jenis kamera ·
+T6 5/6 aspek beda · T7 6 bidang · T8 5 baris cue · `--chapters 0,2,5.5,7,9.2`. Semua PASS; struktur
+treatment tidak berubah sejak jalan 2, hanya dorongan bab 5 (3 % → 8 %) dan kata "lima bab".
+
 ## Angka (jalan 2; putaran 2 tidak mengubah kandidat, kamera, maupun tabel bagian 6 selain kata "lima bab")
 
 | Ukuran | Nilai |
