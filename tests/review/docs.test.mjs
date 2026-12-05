@@ -440,13 +440,15 @@ const codeSpans = (md) => [...md.matchAll(/`([^`\n]+)`/g)].map((m) => m[1]);
 /** Butir checklist `- [ ] …` beserta baris lanjutannya. */
 const checklist = () => listItems(section(skill(), '## Checklist sebelum menyerahkan') ?? '', /^- \[ \] /);
 
-test('SKILL tidak lagi memuat "Tulis rundown dari konsep"', () => {
-  assert.doesNotMatch(skill(), /Tulis rundown dari konsep/);
+test('SKILL dan references/*.md tidak lagi memuat "Tulis rundown dari konsep"', () => {
+  const docs = ['SKILL.md', ...fs.readdirSync(path.join(ROOT, 'references')).filter((f) => f.endsWith('.md')).map((f) => `references/${f}`)];
+  assert.ok(docs.length >= 10, `dokumen terlalu sedikit (${docs.length})`);
+  for (const d of docs) assert.doesNotMatch(readDoc(d), /Tulis rundown dari konsep/, `${d} masih memuat frasa lama`);
 });
 
 test('SKILL memuat --treatment, Bukti tampilan, --series, dua kali jalan', () => {
   const md = skill();
-  for (const s of ['--treatment', 'Bukti tampilan', '--series', 'dua kali jalan']) {
+  for (const s of ['--treatment', 'Bukti tampilan', '--series', 'dua kali jalan', 'TREATMENT.md §1/§7']) {
     assert.ok(md.includes(s), `SKILL.md tidak memuat "${s}"`);
   }
   // Aturan batas ditulis sekali (tidak diduplikasi); kalimat lama "putaran ketiga" tetap ada.
@@ -523,9 +525,17 @@ test('checklist: treatment T0–T8, G7 jujur, butir [mata] sama dengan tabel det
   assert.ok(!items.some((it) => /tiga kandidat konsep ditulis/.test(it)), 'butir lama tiga kandidat masih ada');
   const beda = items.filter((it) => it.includes('Berbeda dari opener'));
   assert.equal(beda.length, 1);
-  assert.match(beda[0], /terukur G7 bila mode seri/);
-  assert.match(beda[0], /kembar/);
-  assert.match(beda[0], /T6/);
+  // Butir ini sendiri memuat batas G7 yang positif, bukan sekadar "terukur G7 bila mode seri".
+  for (const [what, re] of [
+    ['G7 hanya dengan --series', /G7[^.]*hanya bila review memakai\s+`--series`/],
+    ['jalur tanpa SERIES.json', /tanpa `SERIES\.json`/],
+    ['jalur palet/grid bukan identitas', /palet maupun\s+grid-nya bukan\s+identitas/],
+    ['kasus NA', /palet atau grid sebagai identitas → G7 NA, bahkan untuk video kembar/],
+    ['hanya video nyaris kembar', /G7 hanya\s+menangkap video nyaris kembar/],
+    ['bukan monoton gaya', /bukan monoton gaya/],
+    ['gaya dijaga T6 dan S1/S2', /gaya dijaga treatment T6 dan S1\/S2/],
+  ]) assert.match(beda[0], re, `butir "Berbeda dari opener" tanpa ${what}`);
+  assert.doesNotMatch(beda[0], /terukur G7 bila mode seri/, 'klaim lama tanpa batas');
   // [mata] di checklist = baris [mata] di tabel detektor, satu-satu, masing-masing merujuk § Slop.
   const t = findTable(slop() ?? '', ['slop', 'gerbang', 'ambang/aturan', 'catatan']);
   const want = t.rows.filter((r) => gateTokens(r[1]).includes('mata')).map((r) => r[0].replace('[mata]', '').trim());
@@ -542,11 +552,18 @@ test('SKILL tidak mengklaim G7 mendeteksi monoton gaya', () => {
   for (const line of skill().split('\n')) {
     if (/G7/.test(line) && /monoton/i.test(line)) assert.match(line, /bukan/i, `klaim G7 ↔ monoton: ${line.trim()}`);
   }
+  // Tiap "--series menambah G7" menyebut kasus NA-nya; tidak ada "mode seri menambah G7" polos.
+  const md = skill().replace(/\n\s+/g, ' ');
+  assert.doesNotMatch(md, /mode seri menambah G7/);
+  const adds = [...md.matchAll(/`--series` menambah G7 \(([^)]*)\)/g)];
+  assert.ok(adds.length >= 2, `"\`--series\` menambah G7 (…)" muncul ${adds.length} kali, perlu ≥ 2`);
+  for (const m of adds) assert.match(m[1], /NA bila palet atau grid identitas seri/, `G7 tanpa kasus NA: ${m[0]}`);
   const s = section(skill(), '## Seri dan variasi');
   assert.ok(s, 'bagian "## Seri dan variasi" tidak ada');
   const n = s.split('\n').filter((l) => l.trim()).length;
   assert.ok(n <= 10, `bagian Seri dan variasi ${n} baris, maksimal 10`);
-  for (const re of [/hanya bila user meminta seri/i, /references\/seri\.md/, /G7[^.]*kembar/, /\bNA\b/, /S1[^.]*semua aspek `variable`/, /T6/]) {
+  for (const re of [/hanya bila user meminta seri/i, /references\/seri\.md/, /G7[^.]*kembar/, /bukan monoton gaya/,
+    /tanpa `SERIES\.json`/, /palet atau grid sebagai identitas → G7 NA/, /S1[^.]*semua aspek `variable`/, /T6/]) {
     assert.match(s, re, `bagian Seri dan variasi tidak memuat ${re}`);
   }
 });

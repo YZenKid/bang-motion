@@ -193,7 +193,8 @@ gagal: opener adalah wajah produk, dan dua produk tidak boleh berwajah sama.
    - tema/produk + tiga kata sifat perasaan yang ingin ditinggalkan;
    - **konsep & sidik jari struktur** (opener/promo): tiga kandidat konsep dari
      `references/opener-konsep.md`, satu dipilih dengan alasan dari produk, lalu
-     `konsep · jumlah adegan · objek utama tiap adegan · pembuka · penutup`;
+     `konsep · jumlah adegan · objek utama tiap adegan · pembuka · penutup`
+     (ditulis di TREATMENT.md §1/§7 — `references/treatment.md`; style brief cukup merujuknya);
    - palet: satu warna utama DARI brand/tema (logo, ikon aplikasi, situs,
      kemasan), satu warna latar, satu aksen — sebutkan hex DAN sumber tiap
      warna; warna yang bukan dari brand ditulis "turunan: alasan";
@@ -393,7 +394,7 @@ bagian 1 dan 1b. Ringkasnya:
    ambang, dan opsi lain (`--audio`, `--allow-silence`, `--camera off`) ada di
    `references/review.md`. Mode seri (hanya bila user meminta seri): pakai
    `node <skill>/scripts/review.mjs hasil.mp4 --html index.html --chapters <Bab> --series <folder seri> --episode <id>`
-   — arti G7/S1/S2 di `references/seri.md`. Batas yang sama untuk semua pemeriksa
+   — G7/S1/S2 dan kapan masing-masing `NA` di `references/seri.md`. Batas yang sama untuk semua pemeriksa
    (treatment dan video): paling banyak dua kali jalan per artefak. Kode keluar:
    - `0` — tidak ada gagal (peringatan boleh): boleh menyerahkan.
    - `1` — ada gagal: perbaiki **semua** temuan, lalu jalankan sekali lagi. Bila masih
@@ -432,8 +433,10 @@ Mode seri hanya bila user meminta seri (beberapa episode dengan satu wajah); bac
 `variable` (cara membuka, kamera, tempo, transisi, bentuk suara, momen puncak). Tiap episode menulis
 `episode.brief.json`; S1 mewajibkan semua aspek `variable` terisi dan cukup banyak yang berbeda dari
 episode sebelumnya, S2 mencocokkan deklarasi kamera/tempo dengan video. G7 (warn) hanya menangkap
-video nyaris kembar (palet + tata letak awal bab), bukan monoton gaya, dan NA bila palet dan grid
-adalah identitas. Bukan seri: berlaku "berbeda dari sebelumnya" lewat tabel T6 di treatment.
+video nyaris kembar (palet + tata letak awal bab), bukan monoton gaya; ia mengukur hanya dengan
+`--series` tanpa `SERIES.json` (riwayat "berbeda dari sebelumnya", S1/S2 NA) atau bila palet maupun
+grid bukan identitas — palet atau grid sebagai identitas → G7 NA, bahkan untuk video kembar. Bukan seri:
+berlaku "berbeda dari sebelumnya" lewat tabel T6 di treatment.
 
 ## Checklist sebelum menyerahkan
 
@@ -444,9 +447,11 @@ adalah identitas. Bukan seri: berlaku "berbeda dari sebelumnya" lewat tabel T6 d
       arah gayanya lain) dan tidak ada kulit referensi yang disalin (palet,
       font, tekstur, tata letak, kalimat)
 - [ ] Berbeda dari opener/promo sebelumnya: minimal tiga dari palet, font,
-      bahasa latar, tanda tangan gerak; terukur G7 bila mode seri — G7 hanya
-      menangkap video nyaris kembar (palet + tata letak awal bab, warn), perbedaan
-      gaya dijaga treatment T6 dan S1/S2
+      bahasa latar, tanda tangan gerak. G7 (warn) ikut mengukur hanya bila review memakai
+      `--series`: riwayat tanpa `SERIES.json`, atau seri yang palet maupun grid-nya bukan
+      identitas; palet atau grid sebagai identitas → G7 NA, bahkan untuk video kembar. G7 hanya
+      menangkap video nyaris kembar (palet + tata letak awal bab), bukan monoton gaya —
+      perbedaan gaya dijaga treatment T6 dan S1/S2
 - [ ] Treatment lulus `--treatment` (T0–T8) dan disetujui sebelum kode
 - [ ] Opener/promo: paling banyak dua
       komponen kanonik (teks zoom → keluar kiri, tiga tile, input diketik,
@@ -498,8 +503,8 @@ adalah identitas. Bukan seri: berlaku "berbeda dari sebelumnya" lewat tabel T6 d
 - [ ] Terukur oleh `scripts/review.mjs` (langkah 5b, `references/review.md`) bila MP4
       ada: frame mati (G2, peringatan), end hold (G3), gerak kamera berarah (G6), loudness dan true
       peak (A1–A5); `--html` menambah Math.random/Date.now/timer (L1), teks terpotong/terlalu
-      kecil (L2, peringatan) dan keseragaman tween (L3); mode seri menambah G7/S1/S2
-      (`references/seri.md`). Tanpa MP4, gerbang ini tidak jalan — katakan terus terang
+      kecil (L2, peringatan) dan keseragaman tween (L3); `--series` menambah G7 (NA bila palet atau
+      grid identitas seri) dan S1/S2 (NA tanpa `SERIES.json`) — `references/seri.md`. Tanpa MP4, gerbang ini tidak jalan — katakan terus terang
 - [ ] [mata] Satu gerak masuk yang dominan — tiap bab ≥ 2 jenis gerak masuk yang dipilih
       karena isi (`references/anti-ppt.md` § Slop)
 - [ ] [mata] Resep pembuka/penutup dan kartu tanda tangan yang sama — bab pertama dan
@@ -633,5 +638,5 @@ bukan build native di tujuan (tidak ada sinkron balik ke `index.html`).
 | `scripts/snap.mjs` | VERIFIKASI: potret detik kunci → lembar kontak (opsional, butuh Node + puppeteer) |
 | `scripts/vo-pauses.html` | deteksi jeda VO di browser (pengganti ffmpeg silencedetect, tanpa instal) |
 | `references/review.md` | REVIEW: cara pakai `scripts/review.mjs`, arti gerbang G0/G2/G3/G6/G7/G8/A1–A5/L1/L2/L3, ambang akhir, hasil kalibrasi pada korpus nyata |
-| `scripts/review.mjs` (+ `scripts/review/`, `review.defaults.json`, `tests/review/`) | REVIEW: peninjau video (ffmpeg + Node, tanpa unduhan) → `REVIEW.md`, `review.json`, `contact-sheet.jpg`; gerbang G0/G2/G3/G6/G8/A1–A5/L1/L2/L3, mode seri G7/S1/S2 (`references/seri.md`); `--treatment` memeriksa `TREATMENT.md` (T0–T8, `references/treatment.md`) dalam jalan terpisah; uji `node --test tests/review/` |
+| `scripts/review.mjs` (+ `scripts/review/`, `review.defaults.json`, `tests/review/`) | REVIEW: peninjau video (ffmpeg + Node, tanpa unduhan) → `REVIEW.md`, `review.json`, `contact-sheet.jpg`; gerbang G0/G2/G3/G6/G8/A1–A5/L1/L2/L3, `--series` menambah G7 (nyaris kembar, warn; NA bila palet atau grid identitas seri) dan S1/S2 (NA tanpa `SERIES.json`, kecuali S1 gagal bila `SERIES.json` yang pernah ada hilang) — `references/seri.md`; `--treatment` memeriksa `TREATMENT.md` (T0–T8, `references/treatment.md`) dalam jalan terpisah; uji `node --test tests/review/` |
 | `scripts/export-frames.mjs` | EXPORT: render semua frame → MP4, hanya bila diminta (opsional, butuh Node + puppeteer + ffmpeg) |
