@@ -1,0 +1,12 @@
+{
+  "episode": "e2e-02",
+  "declared": {
+    "opening-device": "object-in-motion",
+    "camera-signature": "lateral-sweep",
+    "hero-moment": "jalur berlian menyusun wordmark Bang Motion saat kamera mundur",
+    "pacing-curve": "rising",
+    "transition-set": "match cut pada berlian keyframe + rack fokus ke kata",
+    "sound-shape": "silence-then-drop"
+  },
+  "chapters": [0, 1.5, 4, 6.4]
+}

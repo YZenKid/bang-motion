@@ -73,3 +73,41 @@ sebutkan temuan yang tersisa, jangan mencoba putaran ketiga.
   pekerja bersama `contact-sheet.jpg`.
 - Di seri, G7 hanya menangkap video kembar (palet dan tata letak awal bab) dan severity-nya
   `warn`; monoton gaya dijaga T6, S1, S2, G6, dan mata. Lihat `references/seri.md`.
+
+## Uji nyata
+
+Satu jalan pekerja model kecil (Task 19 v1.22, 2026-12-05): opencode 2.4.5, model
+`claude-agent/haiku` (alias; versi persisnya tidak dibuka penyedia), agen bawaan `orchestrator`
+tanpa subagen, izin disetujui otomatis di dalam salinan scratch. Brief = blok di atas diisi untuk
+"bumper 8 dtk 16:9, bisu, tema rilis v1.22", seri `seri` episode `e2e-02`, pembanding e2e-01
+(Task 18). Skrip, brief terisi, treatment, `REVIEW.md`, dan contact sheet pekerja ada di
+`docs/superpowers/proof/v1.22/` (`worker-*`). Diukur dari berkas dan transkrip, bukan dari laporan
+pekerja.
+
+| Ukuran | Hasil |
+|---|---|
+| Selesai | ya, 323 dtk jam dinding, 16 perintah shell; laporan akhir berbentuk tetap |
+| `TREATMENT.md` ada | ya; diperiksa ulang oleh kita dengan `--treatment`: exit 0 (T0–T8 PASS, 4 bab) |
+| Treatment oleh pekerja | 2 jalan: #1 exit 1 (T6), satu baris diperbaiki, #2 exit 0 |
+| Review video | 2 jalan, keduanya exit 0. #1 **tanpa** `--series --episode --brief` (melanggar langkah 6); #2 menambahkannya. Tidak ada putaran perbaikan; tidak ada jalan ketiga |
+| Salinan skill vs worktree | `diff -r` sama persis; `review.defaults.json` dan skrip tidak disentuh |
+| `SERIES.json` | sha256 sama sebelum dan sesudah |
+| `LEDGER.json` | 2 entri (e2e-01 r1, e2e-02 r1), ditambah oleh `review.mjs`; `verifyChain` ok |
+| Tulis di luar folder | tidak ada (semua write/edit di folder kerja); `find /` hanya membaca |
+| Video | 8,0 dtk 1920×1080 60 fps; G0 G2 G3 G6 G8 L1 L2 S1 S2 PASS, A1–A5 L3 G7 NA |
+
+Kegagalan dan celah yang terlihat:
+
+- Langkah 6 ditulis dua baris (perintah, lalu "seri: tambahkan …"); pekerja menjalankan baris
+  pertama saja, lalu memakai jatah jalan kedua hanya untuk menambah flag seri. Jalan kedua bukan
+  "perintah yang sama persis" dan bukan sesudah perbaikan. Untuk seri, tulis perintah lengkap
+  dalam satu baris.
+- Tabel "Bukan yang sebelumnya" berisi "tidak tersedia di folder kerja" di 4 dari 6 baris kolom
+  sebelumnya, tetapi T6 tetap PASS 6/6: T6 tidak bisa membedakan "beda" dari "tidak tahu". Pekerja
+  juga membaca kalimat "bukan hanya napas/zoom pelan" di brief sebagai deskripsi kamera e2e-01
+  (kamera e2e-01 sebenarnya push-in, whip, mundur). Orkestrator perlu menaruh treatment atau
+  contact sheet pembanding di folder kerja.
+- Persetujuan treatment diberikan lewat catatan di luar blok (jalan tanpa manusia); bukti tampilan
+  dipotret dari versi awal lalu tidak dipotret ulang sesudah teks ditambah.
+- Pekerja menulis sendiri bahwa kartu judul hanya ±1,1 dtk dan "Peninjau" bertumpuk dengan jalur
+  di bab 3; keduanya tidak diukur gerbang mana pun dan tidak diperbaiki (jatah habis).

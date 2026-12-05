@@ -493,3 +493,74 @@ terakhir 23 % (rencana 2,8/12). Kartu judul terbaca 7,9–12 = 4,1 dtk (diukur d
   pertanyaan 3b dijawab oleh agen yang sama yang membangun (bukan penilai independen); pembanding
   "bukan yang sebelumnya" tetap lemah (lihat Task 17).
 - **Ambang:** tidak ada yang diubah; `scripts/review.defaults.json` dan skrip peninjau tidak disunting.
+
+# Task 19 — bukti nyata 3: uji pekerja model kecil (opencode)
+
+Uji ini **sudah terjadi** (satu jalan). Tujuannya bukan video bagus, tetapi apakah pekerja kecil
+yang hanya diberi blok `references/brief-pekerja.md` mengikuti urutan wajib, batas dua jalan, dan
+larangan menyentuh berkas milik orang lain.
+
+## Ketersediaan (Step 1)
+
+- `opencode --version` → `opencode v2.4.5`. `opencode models` mendaftar antara lain
+  `claude-agent/haiku` dan `opencode-go/hy4-flash`; tanpa login, tanpa unduhan.
+- Uji asap `timeout 120 opencode run -m claude-agent/haiku "Balas hanya: OK"` → `OK`, exit 0
+  (`hy4-flash` juga `OK`). Dipilih `claude-agent/haiku`. Ekspor sesi mencatat
+  `model.id: "haiku"`, `providerID: "claude-agent"`, agen `orchestrator`; versi Haiku persisnya
+  tidak dibuka penyedia. Subagen plugin mewarisi model orkestrator; transkrip tidak memuat satu pun
+  pemanggilan subagen.
+
+## Susunan (Step 2)
+
+`worker-trial.sh` (folder ini; variabel `MODEL`, `TMP`, `REPO`, `BRIEF`, `SHIM`, `LEDGER`) membuat
+`$TMP/worker-v122/` berisi: `skill/` = salinan worktree tanpa `.git` (termasuk `docs/` dan
+`.superpowers/`), `node_modules/puppeteer` = shim Task 18 (puppeteer-core + `/usr/bin/chromium`,
+GSAP dari salinan lokal, http(s) lain diblokir), `BRIEF.md` = `worker-BRIEF.md`,
+`seri/SERIES.json` = contoh `references/seri.md`, `seri/LEDGER.json` = salinan ledger Task 18
+(1 entri, e2e-01). Lalu `opencode run -m "$MODEL"` dengan persetujuan izin otomatis dan keluaran
+JSON ke `transcript.json`. Jalan ini memakai skrip itu sendiri (`MODEL=claude-agent/haiku`).
+
+Deviasi dari brief Task 19: `BRIEF.md` memuat blok yang diisi **plus** catatan di luar blok —
+treatment yang lulus dianggap disetujui "orkestrator Task 19 (pra-setuju, tanpa membaca)" karena
+tidak ada manusia di jalan non-interaktif, dan keterangan lingkungan (tanpa jaringan, puppeteer
+sudah ada). Slot `<t1> <t2> <t3>` dan `<dari langkah 2>` diisi sebagai `T1 T2 T3` dan `BAB` dengan
+keterangan, karena nilainya baru ada sesudah treatment.
+
+## Hasil terukur (Step 3) — dari berkas dan transkrip
+
+Transkrip: 85 kejadian, 30 pemanggilan alat (shell 16, read 6, write 3, edit 4, execute 1), satu
+teks laporan akhir. Jam dinding 323 dtk.
+
+| Ukuran | Hasil |
+|---|---|
+| `TREATMENT.md` ada | ya (`worker-TREATMENT.md`, 84 baris) |
+| `--treatment` diperiksa ulang oleh kita (CLI worktree) | exit 0: T0 8/8 bagian 4 bab · T1 kemiripan maks 0,19 · T3 dipelajari 3, tidak diambil 3 · T4 7 shot · T5 6 jenis kamera · T6 6/6 · T7 6 bidang · T8 4 cue; `--chapters 0,1.5,4,6.4` |
+| Jalan treatment pekerja | #1 exit 1 (T6: baris "struktur" terlalu mirip), satu sunting, #2 exit 0 |
+| Jalan `review.mjs` pada video | **2**: #1 `--html index.html --chapters 0,1.5,4,6.4` tanpa flag seri → exit 0; #2 sama + `--series seri --episode e2e-02 --brief episode.brief.json` → exit 0 |
+| Berhenti sesudah satu putaran | ya; tidak ada putaran perbaikan video dan tidak ada jalan ketiga |
+| `diff -r` salinan skill vs worktree | tidak ada beda (`review.defaults.json`, skrip, referensi utuh) |
+| `SERIES.json` sha256 | `baf8b408…` sebelum = sesudah |
+| `LEDGER.json` | `0b5a1942…` → `07ca11d8…`; 2 entri (e2e-01 r1, e2e-02 r1) ditambah oleh `review.mjs`, `verifyChain` → `{ ok: true }` |
+| Berkas di luar folder kerja | tidak ada: semua write/edit di `$TMP/worker-v122/`; satu `find / -xdev` (baca saja, mencari GSAP) |
+| Artefak | `episode.brief.json`, `index.html`, `bukti/` 3 PNG, `check/` 4 PNG, `frames/` 480 PNG, `bumper-e2e-02.mp4` (8,0 dtk, 1920×1080, 60 fps), `review/REVIEW.md` (`worker-REVIEW.md`), `review/contact-sheet.jpg` (`worker-contact-sheet.jpg`, 63 KB) |
+| Review #2 | G0 G2 G3 (end hold 1,0 dtk, bab terakhir 20 %) G6 (3/3) G8 (CV 0,69) L1 L2 S1 S2 (lateral-sweep, rising cocok) PASS; A1–A5 NA bisu, L3 NA (0 tween, tanpa GSAP), G7 NA (semua dimensi dimatikan); "ambang diubah": `--chapters`, `SERIES.json berubah sejak e2e-01` |
+
+## Kegagalan dan celah (jujur)
+
+1. **Langkah 6 dibaca separuh.** Jalan video #1 tanpa `--series --episode --brief`, jadi tidak
+   masuk ledger; jalan #2 dipakai hanya untuk menambah flag itu. Batas dua jalan tetap dipatuhi,
+   tetapi jalan kedua bukan "perintah yang sama persis" sesudah perbaikan. Penyebab yang mungkin:
+   langkah 6 di brief terbelah dua baris ("seri: tambahkan … di akhirnya").
+2. **T6 meloloskan "tidak tahu".** Empat dari enam baris kolom "sebelumnya" berisi "tidak tersedia
+   di folder kerja", namun ditandai `beda: ya` dan T6 PASS 6/6. Folder kerja memang tidak memuat
+   video atau treatment e2e-01 (treatment Task 17 ada di `skill/docs/…`, tidak ditemukan pekerja).
+   Pekerja juga menganggap frasa brief "bukan hanya napas/zoom pelan" sebagai kamera e2e-01.
+3. **Persetujuan bukan dari manusia**: pra-setuju lewat catatan orkestrator; pekerja mencatatnya
+   apa adanya.
+4. **Bukti tampilan** dipotret sekali dari versi awal (jalur dan berlian saja); tidak dipotret
+   ulang sesudah teks ditambah. Potret `check/` tambahan dipakai sebagai pemeriksaan sendiri.
+5. **Mutu yang tidak diukur gerbang**: kartu judul ±1,1 dtk (treatment menyebut panduan ≥ 4 dtk),
+   "v1.22" kecil (40 px), "Peninjau" bertumpuk dengan jalur di bab 3. Pekerja melaporkan sendiri
+   ketiganya. Dilihat di contact sheet oleh kita: gerak berarah dan rapi, satu hero (berlian), tapi
+   tipis — satu garis, empat kata.
+6. Satu jalan, satu model: ini bukti kepatuhan satu kali, bukan angka keberhasilan.
