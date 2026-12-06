@@ -770,6 +770,17 @@ test('earshot: README, suara.md, CHANGELOG, spec sepakat (dijalankan satu kali d
   assert.match(suara(), /bukan ambang/);
 });
 
+test('CHANGELOG 1.21.0 tidak mengklaim earshot sebagai rujukan awal A1–A5', () => {
+  const cl = section(readDoc('CHANGELOG.md'), '## 1.21.0') ?? '';
+  assert.ok(cl.length > 0, 'bagian CHANGELOG 1.21.0 tidak ada');
+  // Kredit opsional earshot tetap ada; yang dihapus hanya klaim bahwa profil film
+  // launch-nya menjadi rujukan awal rentang A1–A5 (klaim itu bukan riwayat).
+  assert.match(cl, /earshot/i, 'kredit earshot di 1.21.0 ikut terhapus');
+  assert.doesNotMatch(cl, /rujukan awal/i, '1.21.0 masih menyebut "rujukan awal"');
+  assert.doesNotMatch(cl, /earshot[\s\S]{0,200}A1[–-]A5/i,
+    '1.21.0 masih menyatakan earshot sebagai dasar rentang A1–A5');
+});
+
 test('CHANGELOG 1.23.0 jujur: A6 menghitung jeda bicara, A7 hanya kehadiran, A6/A7/S2 warn', () => {
   const cl = section(readDoc('CHANGELOG.md'), '## 1.23.0') ?? '';
   for (const re of [/T8/, /T9/, /--treatment/, /A6/, /A7/, /8,1/, /S2/, /silence-then-drop/, /suara\.md/, /jeda/i, /musik latar/, /warn/, /selaras suara↔gambar/, /motion-anything/, /motionmaxxing/, /lemo-opuscar/]) {

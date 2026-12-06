@@ -176,8 +176,7 @@
 - motion-anything (Apache-2.0): memperlakukan ragam durasi/easing sebagai hal yang bisa diperiksa.
 - lemo-opuscar (lisensi khusus): **metode saja**, ditulis ulang dengan kata-kata kami, tanpa kode atau
   teks yang disalin — satu putaran perbaikan sebelum diserahkan.
-- earshot (MIT, opsional, tidak dibundel): profil film launch terukur menjadi rujukan awal rentang A1–A5
-  (sampel kecil); panduan suara menyusul.
+- earshot (MIT, opsional, tidak dibundel): gagasan pemeriksaan telinga; panduan suara menyusul.
 
 ## 1.20.0 — 2026-11-28
 
