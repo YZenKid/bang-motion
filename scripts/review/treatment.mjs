@@ -67,17 +67,33 @@ const wordCount = (s) => (filled(s)
     .filter((w) => !PLACEHOLDER_WORDS.has(w.toLowerCase())).length
   : 0);
 /**
- * Sel tanpa pengetahuan nyata ("tidak tahu", "tidak tersedia …", "n/a", "?") dihitung kosong di T6.
- * Frasa dicocokkan di awal sel ("tidak tersedia di folder kerja" ikut); "tidak ada …" sengaja tidak
- * masuk karena "tidak ada musik" adalah deskripsi nyata.
+ * Sel tanpa pengetahuan nyata dihitung kosong di T6. Deteksinya umum, bukan daftar kalimat:
+ * (1) frasa langsung di awal sel ("tidak tersedia …", "tidak tahu", "belum …", "unknown", "n/a");
+ * (2) kalimat pendek (≤ 6 kata) yang memuat kata pengetahuan (tahu/tau/informasi/data/idea/…)
+ *     bersama kata sangkalan (tidak/gak/belum/no/…), apa pun urutannya — mis. "aku gak tau",
+ *     "informasinya tidak ada", "no idea" — atau kata gabungan seperti "gatau".
+ * "tidak ada musik" sengaja tidak masuk: "musik" bukan kata pengetahuan, jadi itu deskripsi nyata.
+ * Batas: kalimat panjang yang menyebut ketidaktahuan di tengahnya tetap dianggap terisi dan
+ * dinilai mata; rinciannya di references/treatment.md §(2).
  */
 const UNKNOWN_PHRASES = ['tidak tersedia', 'tidak tahu', 'tidak diketahui', 'belum ada', 'belum tahu', 'unknown', 'n a', 'na'];
+const KNOWLEDGE_WORDS = new Set(['tahu', 'tau', 'ketahui', 'diketahui', 'informasi', 'info', 'data', 'keterangan', 'detail', 'idea', 'known', 'clue']);
+const DENIAL_WORDS = new Set(['tidak', 'tak', 'gak', 'ga', 'nggak', 'belum', 'tanpa', 'no', 'not']);
+const CONCAT_UNKNOWN = /^(?:tidak|belum|gak|nggak|ga|no|not)(?:tahu|tau|diketahui|ketahui|informasi|info|data|idea|known)/;
+const stem = (w) => (w.endsWith('nya') && w.length - 3 >= 3 ? w.slice(0, -3) : w);
 function isUnknown(s) {
   if (!filled(s)) return true;
   const n = norm(String(s).replace(/<[^>]*>/g, ' '));
   if (n === '') return true;
-  if (n.split(' ').every((w) => PLACEHOLDER_WORDS.has(w))) return true;
-  return UNKNOWN_PHRASES.some((p) => matches(n, p));
+  const words = n.split(' ');
+  if (words.every((w) => PLACEHOLDER_WORDS.has(w))) return true;
+  if (UNKNOWN_PHRASES.some((p) => matches(n, p))) return true;
+  if (words.length <= 6) {
+    const st = words.map(stem);
+    if (st.some((w) => CONCAT_UNKNOWN.test(w))) return true;
+    if (st.some((w) => KNOWLEDGE_WORDS.has(w)) && st.some((w) => DENIAL_WORDS.has(w))) return true;
+  }
+  return false;
 }
 const BAB_HINT = 'pakai titik desimal di Bab: (4.5, bukan 4,5)';
 

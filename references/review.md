@@ -790,9 +790,11 @@ gabungan 7–11 (25% vs ambang 11,3%).
   sel "sebelumnya" berisi "tidak tersedia" sebagai terisi. Kini sel tanpa pengetahuan nyata
   ("tidak tersedia …", "tidak tahu", "tidak diketahui", "belum ada", "belum tahu", "unknown",
   "n/a", "na", "-", "?", kata placeholder) dihitung kosong untuk hitungan "beda", dan saran T6
-  menunjuk contoh skill sebagai pembanding bila belum ada episode sebelumnya. Sisa batas: frasa
-  dicocokkan di awal sel, "tidak ada …" sengaja tidak termasuk, jadi ketidaktahuan yang ditulis
-  dengan kata lain masih lolos.
+  menunjuk contoh skill sebagai pembanding bila belum ada episode sebelumnya. Deteksi kini juga
+  menangkap kalimat pendek (≤ 6 kata) yang menggabungkan kata pengetahuan (tahu/tau/informasi/
+  data/idea) dengan kata sangkalan (tidak/gak/belum/no), mis. "aku gak tau", "informasinya tidak
+  ada", "no idea", "gatau"; batasnya dicatat di `references/treatment.md` §(2). "Tidak ada musik"
+  tetap deskripsi nyata; kalimat panjang yang menyebut ketidaktahuan di tengahnya belum terdeteksi.
 - **Starter: frame 0 melompat (diperbaiki).** `assets/starter-opener.html` menulis keadaan awal
   lewat `tl.set` di 0 yang tidak berlaku pada `seek(0)` pertama timeline yang dijeda (kamera 16 →
   13,2 dan bintang 0 → 0,85 di frame 1). Pola sama ada di keempat explainer kolase (kamera `C`

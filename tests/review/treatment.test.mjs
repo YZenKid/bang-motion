@@ -391,6 +391,26 @@ test('T6: campuran sel tidak tahu dan nilai nyata dihitung hanya yang nyata', ()
   assert.equal(noMusic.status, 'PASS', noMusic.advice);
 });
 
+test('T6: "tidak tahu" ditulis dengan kata lain tetap dihitung kosong', () => {
+  for (const unknown of ['aku gak tau', 'belum diketahui', 'informasinya tidak ada', 'no idea', 'gatau', 'tidak ada keterangan']) {
+    const g = byId(run(allYa(() => unknown)), 'T6');
+    assert.equal(g.status, 'FAIL', unknown);
+    assert.match(g.value, /^0\/6/, unknown);
+    assert.match(g.advice, /tanpa pengetahuan nyata/, unknown);
+  }
+  const mixed = byId(run(allYa((i) => ['aku gak tau', 'belum diketahui', 'informasinya tidak ada',
+    'no idea', 'gatau', 'tidak ada keterangan'][i])), 'T6');
+  assert.match(mixed.value, /^0\/6/, 'enam variasi berbeda');
+});
+
+test('T6: deskripsi nyata yang memakai kata sangkalan tidak dihitung kosong', () => {
+  const real = ['daftar fitur berurutan', 'logo besar berputar', 'close-up produk berputar',
+    'napas terus-menerus sepanjang video', 'musik penuh dari awal', 'logo di tengah layar'];
+  const g = byId(run(allYa((i) => (i === 4 ? 'tidak ada musik sama sekali' : i === 5 ? 'tanpa teks di layar' : real[i]))), 'T6');
+  assert.equal(g.status, 'PASS', g.advice);
+  assert.match(g.value, /^6\/6/);
+});
+
 test('T6: treatment bukti v1.22 tetap lulus setelah perbaikan', () => {
   const text = fs.readFileSync(new URL('../../docs/superpowers/proof/v1.22/TREATMENT.md', import.meta.url), 'utf8');
   const g = byId(run(text), 'T6');

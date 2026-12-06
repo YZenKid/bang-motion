@@ -51,6 +51,15 @@ potong (cut). Kemiripan T1/T6 dihitung dari kata isi bersama (koefisien overlap)
 menambah kalimat ke salinan tidak menolong. Semua ambang ada di `scripts/review.defaults.json`
 (`treatment`), bukan di treatment atau argumen.
 
+**Batas deteksi T6 (satu tempat).** Sel `sebelumnya`/`sekarang` yang isinya hanya pernyataan tidak
+tahu dihitung kosong: frasa langsung ("tidak tersedia …", "tidak tahu", "belum …", "unknown",
+"n/a") **atau** kalimat pendek (≤ 6 kata) yang menggabungkan kata pengetahuan
+(tahu/tau/informasi/data/idea/known) dengan kata sangkalan (tidak/gak/belum/tanpa/no), misalnya
+"aku gak tau", "informasinya tidak ada", "no idea", "gatau". "Tidak ada musik" dan deskripsi
+nyata lain tidak terkena: "musik" bukan kata pengetahuan. Kalimat panjang yang menyebut
+ketidaktahuan di tengahnya masih dianggap terisi dan dinilai mata — itu batas deteksi, bukan izin
+untuk mengakalinya.
+
 **Menjalankan:**
 
 ```
