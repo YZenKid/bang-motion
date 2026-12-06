@@ -950,3 +950,10 @@ belum diperiksa.
   Keduanya tidak mengukur selaras suara↔gambar, dan laporan tetap mencantumkannya di TIDAK DIUKUR.
 - **Kalibrasi ulang.** Bila ada video dengan hening desain sungguhan (mis. `bgmdip` atau musik
   berhenti), ulangi pengukuran ini dengan hening itu sebagai positif sebelum mengubah severity.
+
+Ringkasan batas untuk A6 dan A7: nilai `a6.minDipLu` 8,1 dipilih dari celah 7,1–9,1 LU pada tiga
+episode dari **satu kanal** dengan satu resep audio yang sama, dan `a7.maxSilentShare` 0,8 hanya
+diuji pada 79 cue efek dari berkas yang sama — sampel kecil, bukan populasi video. Kedua vonis juga
+**belum didengar** oleh telinga manusia: agen hanya mengukur loudness dan pangsa senyap, jadi
+kecocokan "hening terencana" dan "efek hadir" dengan persepsi pendengar belum diverifikasi. Nilai
+kedua ambang tidak diubah oleh catatan ini.
