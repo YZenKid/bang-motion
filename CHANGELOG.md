@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.24.0 — 2026-12-06
+
+**Tindak lanjut v1.23.0** — gerbang pacing baru, perbaikan deteksi, dan Starter yang lebih bersih. Ambang lama tidak diubah; `0,25` dan `0,6–1,4` dipakai apa adanya dari `scripts/review.defaults.json`.
+
+- **T10 (pacing sebelum build, `warn`).** Pangsa bab terakhir dihitung dari `Bab:` dan ujung rentang pada baris rundown; tahan akhir dibaca dari `diam … (HOLD x)`. Keduanya memakai `g3.lastChapterShareMax` 0,25 dan `g3.holdMin`/`holdMax` 0,6–1,4 dtk. T10 `PASS` tanpa vonis bila tidak ada baris `diam`/`HOLD` yang terbaca — itu berarti tidak terukur, bukan bukti pacing sudah benar. Treatment bukti v1.22 tetap exit 0 (T10 `PASS`, bab akhir 0,23, tahan akhir 1,0 dtk).
+- **T6 lebih ketat.** Sel "tidak tahu" yang ditulis sebagai kalimat pendek (≤ 6 kata) dengan kata pengetahuan dan kata sangkalan ("aku gak tau", "informasinya tidak ada", "no idea", "gatau") kini dihitung kosong. "Tidak ada musik" tetap deskripsi nyata; kalimat panjang yang menyebut ketidaktahuan di tengahnya belum terdeteksi. Batasnya ditulis di satu tempat di `references/treatment.md`.
+- **Uji race ledger benar-benar terpicu.** Uji stres 20 putaran × 10 penambah dari kunci basi menghasilkan 80 galat balapan yang dilaporkan dan 120 entri; tiap "berhasil" ada di ledger, rantai valid, tidak ada kunci orang lain yang dihapus. Kode `ledger.mjs` tidak perlu diubah: jalur `LedgerError` sudah melaporkan, bukan kehilangan diam-diam.
+- **S1 tidak bisa disusutkan diam-diam.** Aspek `variable` yang pernah dideklarasikan episode sebelumnya tidak boleh hilang dari `SERIES.json` (FAIL). Deklarasi parsial episode sebelumnya dihitung berbeda supaya `need` tidak turun. Kunci `chapters` di `episode.brief.json` diterima tetapi tidak lagi divalidasi atau dipakai. Dua batas jujur tetap dicatat di `references/seri.md`: penurunan `min-different-from-last` tidak bisa dibandingkan karena ledger menyimpan `seriesSha256`, dan nilai teks bebas yang beda nama saja belum terdeteksi.
+- **Riwayat diperbaiki.** Klaim di CHANGELOG 1.21.0 bahwa profil film earshot menjadi rujukan awal A1–A5 dihapus dan dikunci tes docs. earshot tetap kredit opsional, tidak dibundel, tidak ada kode di `scripts/`.
+- **Starter.** Komentar header ketujuh starter memakai v1.24.0. Pola `?demo=1` opener menyalakan adegan dan kalimat pada pintu pertama, bukan di frame 0. Dua cacat L2 di jurnalisme (teks terpotong) dan katalog (label 18 px) diperbaiki di sumber dan diverifikasi dengan potret Chromium lokal; ambang L2 tidak diubah. **Frame 0 pada GSAP 3.12.5 belum diverifikasi** — hanya 3.14.2/3.15.0 yang tersedia lokal, dan tidak ada unduhan. Potret memakai shim 3.14.2 dengan font cadangan.
+- **Batas A6/A7 dicatat ulang.** `a6.minDipLu` 8,1 berasal dari tiga episode satu kanal dengan satu resep audio; `a7.maxSilentShare` 0,8 hanya diuji pada 79 cue dari berkas yang sama. Sampel kecil dan belum didengar telinga; kedua nilai tidak diubah.
+- **Kecil.** `REVIEW.md`/`review.json` ditulis atomik lewat berkas sementara lalu rename; `browser.mjs` memuat puppeteer dari jalur eksplisit, bukan cwd; cabang `motion.mjs` yang tidak pernah tercapai dihapus. Fixture A2 dikalibrasi ulang: puncak AAC bergantung versi ffmpeg, jadi tes kini menjaga puncak tetap dekat 0 dBFS sebelum menilai vonis (ambang A2 tidak diubah).
+- **Uji.** `node --test tests/review/`: 511 tes, 497 lulus, 0 gagal, 14 dilewati tanpa `REVIEW_PUPPETEER`; 511/511 lulus dengan `REVIEW_PUPPETEER`. Uji DOM browser 28/28 lulus. `node scripts/review.mjs --treatment docs/superpowers/proof/v1.22/TREATMENT.md` exit 0.
+
 ## 1.23.0 — 2026-12-05
 
 **Panduan suara, cue map penuh, dan A6/A7** (pada `scripts/review.mjs`)

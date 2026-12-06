@@ -721,14 +721,23 @@ test('brief-pekerja memuat perintah review video dengan --treatment (satu baris,
   assert.ok(o.video && o.treatment);
 });
 
-test('versi 1.23.0 di README, SKILL, plugin.json, marketplace.json, CHANGELOG', () => {
-  assert.match(readDoc('README.md'), /badge\/version-1\.23\.0-/);
-  assert.match(skill(), /version: "1\.23\.0"/);
-  assert.match(skill(), /\*\*v1\.23\.0 ·/);
-  assert.equal(readJson('.claude-plugin/plugin.json').version, '1.23.0');
+test('versi 1.24.0 di README, SKILL, plugin.json, marketplace.json, CHANGELOG', () => {
+  assert.match(readDoc('README.md'), /badge\/version-1\.24\.0-/);
+  assert.match(skill(), /version: "1\.24\.0"/);
+  assert.match(skill(), /\*\*v1\.24\.0 ·/);
+  assert.equal(readJson('.claude-plugin/plugin.json').version, '1.24.0');
   const mk = readJson('.claude-plugin/marketplace.json');
-  assert.equal(mk.version ?? mk.plugins?.[0]?.version, '1.23.0');
-  assert.match(readDoc('CHANGELOG.md'), /^## 1\.23\.0 — 2026-12-05$/m);
+  assert.equal(mk.version ?? mk.plugins?.[0]?.version, '1.24.0');
+  assert.match(readDoc('CHANGELOG.md'), /^## 1\.24\.0 — 2026-12-06$/m);
+});
+
+test('CHANGELOG 1.24.0 mencatat gerbang T10 dan perbaikan tanpa klaim yang tidak diukur', () => {
+  const cl = section(readDoc('CHANGELOG.md'), '## 1.24.0') ?? '';
+  assert.ok(cl.length > 0, 'bagian CHANGELOG 1.24.0 tidak ada');
+  for (const re of [/T10/, /0,25/, /0,6–1,4/, /ledger/i, /S1/, /starter/i, /GSAP 3\.12\.5/, /tidak dibundel|belum diverifikasi|belum didengar/i]) {
+    assert.match(cl, re, `CHANGELOG 1.24.0 tanpa ${re}`);
+  }
+  assert.doesNotMatch(cl, /rujukan awal rentang A1–A5/i, 'klaim earshot lama tidak boleh masuk lagi');
 });
 
 test('label usang T0–T8 / "jalan terpisah" / A1–A5 hilang dari dokumen dan komentar aktif', () => {

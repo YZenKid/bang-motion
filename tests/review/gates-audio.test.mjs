@@ -73,7 +73,11 @@ test('A1: severity warn → WARN', async () => {
 });
 
 test('A2: puncak ~ -0,5 dBFS → WARN atau FAIL', async () => {
-  const { by } = await gatesFor('au-g15.8', { gainDb: 15.8 });
+  const { by } = await gatesFor('au-g17_5', { gainDb: 17.5 });
+  // Jaga agar fixture benar-benar berada di sekitar 0 dBFS. Puncak AAC bergantung versi ffmpeg;
+  // bila bergeser, uji ini gagal di sini (minta gain fixture dikalibrasi ulang), bukan di vonis A2.
+  const peak = Number((/-?\d+[,.]\d+/.exec(by.A2.value)?.[0] ?? '').replace(',', '.'));
+  assert.ok(peak >= -1 && peak <= 1, `puncak fixture ${by.A2.value} tidak lagi dekat 0 dBFS`);
   assert.ok(['WARN', 'FAIL'].includes(by.A2.status), by.A2.value);
 });
 

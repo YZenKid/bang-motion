@@ -5,14 +5,14 @@ license: MIT
 metadata:
   author: Bang Tutorial
   author_url: https://youtube.com/bangtutorial
-  version: "1.23.0"
-  updated: "2026-12-05"
+  version: "1.24.0"
+  updated: "2026-12-06"
   homepage: https://github.com/YZenKid/bang-motion
 ---
 
 # Bang Motion — motion graphic web yang bukan PPT
 
-**v1.23.0 · by [Bang Tutorial](https://youtube.com/bangtutorial) · MIT.** Riwayat perubahan di `CHANGELOG.md`;
+**v1.24.0 · by [Bang Tutorial](https://youtube.com/bangtutorial) · MIT.** Riwayat perubahan di `CHANGELOG.md`;
 cara pasang di `README.md`.
 
 Skill ini untuk AI coding agent apa pun (format Agent Skills terbuka).

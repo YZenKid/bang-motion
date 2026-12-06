@@ -295,7 +295,7 @@ TREATMENT → bukti tampilan → bangun → `review.mjs` → **satu** putaran pe
 - Checklist: butir yang kini terukur diganti rujukan satu baris; butir yang dinilai
   mata tetap dan ditandai.
 - Bagian pendek tentang mode seri dan suara dengan rujukan ke referensi.
-- Versi: 1.21.0, 1.22.0, 1.23.0.
+- Versi: 1.21.0, 1.22.0, 1.23.0, 1.24.0.
 
 ## 7. Anti-curang
 
