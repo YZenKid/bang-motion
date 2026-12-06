@@ -1,5 +1,5 @@
 // Pemuat browser opsional untuk L2: puppeteer atau puppeteer-core yang sudah terpasang. Tidak pernah mengunduh.
-// Pola resolusi mengikuti loadPuppeteer di scripts/snap.mjs (folder kerja, lalu folder skrip), tanpa mengimpornya.
+// Sumber bersifat eksplisit: env REVIEW_PUPPETEER lalu folder skrip, bukan folder kerja (cwd) yang kebetulan.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -46,22 +46,20 @@ function packageDirFrom(base, name) {
   return null;
 }
 
-/** Daftar folder paket kandidat dari asal default: env REVIEW_PUPPETEER, folder kerja, folder skrip. */
+/** Daftar folder paket kandidat dari asal default: env REVIEW_PUPPETEER lalu resolusi dari folder skrip. */
 function defaultCandidates() {
   const out = [];
   if (process.env.REVIEW_PUPPETEER) out.push(process.env.REVIEW_PUPPETEER);
-  for (const base of [process.cwd(), SCRIPT_DIR]) {
-    for (const name of ['puppeteer', 'puppeteer-core']) {
-      const d = packageDirFrom(base, name);
-      if (d) out.push(d);
-    }
+  for (const name of ['puppeteer', 'puppeteer-core']) {
+    const d = packageDirFrom(SCRIPT_DIR, name);
+    if (d) out.push(d);
   }
   return out;
 }
 
 /**
  * @param {{candidates?: string[], executables?: string[]}} [o]  candidates: folder paket puppeteer(-core)
- *   yang dicoba berurutan (default: env REVIEW_PUPPETEER, lalu resolusi dari folder kerja dan folder skrip).
+ *   yang dicoba berurutan (default: env REVIEW_PUPPETEER, lalu resolusi dari folder skrip; cwd tidak dipakai).
  * @returns {Promise<{launch: (opts: object) => Promise<object>, name: string, dir: string}|null>}
  */
 export async function loadBrowser(o = {}) {

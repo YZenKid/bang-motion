@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeClip } from './fixtures.mjs';
 import { parseArgs } from '../../scripts/review/args.mjs';
+import { loadBrowser } from '../../scripts/review/browser.mjs';
 import { GOOD as TREATMENT_GOOD, nearCopyCandidates, cueSection, CUE_ROWS } from './treatment-fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../../scripts/review.mjs', import.meta.url));
@@ -209,6 +210,29 @@ test('contact sheet gagal → REVIEW.md/review.json tetap ditulis dengan exit da
     assert.equal(j.sheet, null);
     assert.equal(j.exit, 0);
   });
+});
+
+test('browser: puppeteer di cwd tanpa jalur eksplisit tidak dipakai; REVIEW_PUPPETEER tetap dipakai', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-browser-cwd-'));
+  const oldCwd = process.cwd();
+  const oldEnv = process.env.REVIEW_PUPPETEER;
+  try {
+    const pkg = path.join(root, 'node_modules', 'puppeteer');
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'puppeteer', main: 'index.js' }));
+    fs.writeFileSync(path.join(pkg, 'index.js'), 'module.exports={launch(){}};\n');
+    process.chdir(root);
+    delete process.env.REVIEW_PUPPETEER;
+    const fromCwd = await loadBrowser();
+    assert.notEqual(fromCwd?.dir, pkg, 'puppeteer di cwd tidak boleh dipakai tanpa jalur eksplisit');
+    process.env.REVIEW_PUPPETEER = pkg;
+    const explicit = await loadBrowser();
+    assert.equal(explicit?.dir, pkg, 'jalur eksplisit REVIEW_PUPPETEER tetap dibaca');
+  } finally {
+    process.chdir(oldCwd);
+    if (oldEnv === undefined) delete process.env.REVIEW_PUPPETEER; else process.env.REVIEW_PUPPETEER = oldEnv;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 // --- mode --treatment (v1.22): tanpa video, tanpa berkas keluaran ---
