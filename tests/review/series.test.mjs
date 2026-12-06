@@ -363,6 +363,43 @@ test('S1: masalah SERIES.json (kunci tak dikenal) dicantumkan → FAIL', () => {
   assert.match(g.S1.value, /max-distance/);
 });
 
+// --- Fix wave post-v1.23: penyusutan syarat S1 ----------------------------------------------
+
+test('S1: SERIES.json menghapus aspek variable yang dideklarasikan episode sebelumnya → FAIL', () => {
+  const { 'sound-shape': _dropped, ...variable } = SPEC_SERIES.variable;
+  const series = { ...SPEC_SERIES, variable };
+  // Semua aspek yang tersisa sengaja dibuat berbeda supaya celah lama lolos (5 ≥ need 3).
+  const declared = {
+    'opening-device': 'question-on-screen', 'camera-signature': 'push-in',
+    'hero-moment': 'baru', 'pacing-curve': 'rising', 'transition-set': 'baru',
+  };
+  const g = run({ entries: [entry('ep02', fp(), { declared: DECL_A })], series, brief: brief(declared) });
+  assert.equal(g.S1.status, 'FAIL', g.S1.value);
+  assert.match(g.S1.value, /sound-shape/);
+  assert.match(g.S1.value, /dideklarasikan ep02/);
+});
+
+test('S1: deklarasi parsial episode sebelumnya tidak menyusutkan need (kunci hilang dihitung berbeda)', () => {
+  const prevPartial = { 'opening-device': 'object-in-motion' };
+  // Hanya satu aspek yang benar-benar diubah; celah lama menghitung need = min(3, 1) = 1.
+  const declared = { ...DECL_A, 'opening-device': 'question-on-screen' };
+  const g = run({ entries: [entry('ep02', fp(), { declared: prevPartial })], series: SPEC_SERIES, brief: brief(declared) });
+  assert.equal(g.S1.status, 'PASS', g.S1.value);
+  assert.match(g.S1.value, /6\/6 aspek/);
+  assert.match(g.S1.value, /5 tanpa deklarasi di ep02 dihitung berbeda/);
+  assert.doesNotMatch(g.S1.value, /1\/1 aspek bersama/);
+});
+
+test('S1: penurunan min-different tidak terukur dari ledger (hanya sha256) → jujur, bukan klaim terdeteksi', () => {
+  const entries = [entry('ep02', fp(), { declared: DECL_A, seriesSha256: 'c'.repeat(64) })];
+  const series = { ...SPEC_SERIES, 'min-different-from-last': 2 };
+  const declared = { ...DECL_A, 'opening-device': 'question-on-screen', 'camera-signature': 'push-in' };
+  const g = run({ entries, series, seriesSha256: 'd'.repeat(64), brief: brief(declared) });
+  assert.equal(g.S1.status, 'PASS', g.S1.value);
+  assert.match(g.S1.value, /SERIES\.json berubah sejak ep02/);
+  assert.doesNotMatch(g.S1.value, /min-different.*(turun|diturunkan)/);
+});
+
 // --- S2 ------------------------------------------------------------------------------------
 
 test('S2: lateral-sweep [0.6,0,0.2,0.2] → PASS; [0,0,0.3,0.7] → WARN; orbit → PASS "tidak terukur"', () => {
@@ -637,11 +674,10 @@ test('S1: episode sebelumnya tanpa deklarasi → teks "tidak dibandingkan", buka
   assert.doesNotMatch(g.S1.value, /berbeda dari/);
 });
 
-test('S1: tanpa aspek bersama dengan episode sebelumnya → "tidak ada aspek bersama"', () => {
+test('S1: episode sebelumnya mendeklarasikan kunci asing → FAIL "tidak lagi memuat aspek variable"', () => {
   const g = run({ entries: [entry('ep02', fp(), { declared: { lama: 'x' } })], series: SPEC_SERIES, brief: brief(DECL_B) });
-  assert.equal(g.S1.status, 'PASS', g.S1.value);
-  assert.match(g.S1.value, /tidak ada aspek bersama dengan ep02/);
-  assert.doesNotMatch(g.S1.value, /berbeda dari/);
+  assert.equal(g.S1.status, 'FAIL', g.S1.value);
+  assert.match(g.S1.value, /tidak lagi memuat aspek variable "lama"/);
 });
 
 test('S1: episode pertama → "belum ada episode sebelumnya"; dibandingkan → menyebut episode dan hitungan', () => {

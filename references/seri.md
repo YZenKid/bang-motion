@@ -68,6 +68,11 @@ tidak pernah menyuntingnya. Contoh yang mencerminkan RustJunior:
   sejak …"); isi `null` atau bukan objek juga S1 FAIL, dan `{}` S1 FAIL karena deklarasi episode
   tidak lagi cocok dengan `variable` yang kosong. Berkas nol byte atau JSON rusak bukan S1: review
   berhenti dengan exit 2 ("SERIES.json rusak").
+- Aspek `variable` yang pernah dideklarasikan episode sebelumnya tidak boleh hilang dari
+  `SERIES.json`: S1 FAIL ("tidak lagi memuat aspek variable … yang dideklarasikan <ep>"). Deklarasi
+  lama di `LEDGER.json` adalah saksi aspek yang wajib berbeda. Angka `min-different-from-last`
+  lama tidak direkam di ledger (yang disimpan hanya `seriesSha256` dan `declared`), jadi penurunan
+  angka itu tidak dibedakan dari nilai yang memang baru; lihat "Batas yang jujur".
 
 ## `episode.brief.json`
 
@@ -94,8 +99,13 @@ Contoh (episode ke-11 seri di atas):
   (huruf besar/kecil dan spasi tidak dibedakan).
 - **Semua aspek `variable` wajib diisi.** Bila `SERIES.json` sah, aspek yang tidak dideklarasikan
   membuat S1 FAIL ("declared belum mengisi aspek variable: …", sarannya menyebut aspek yang
-  hilang). Aturan ini menutup jalan pintas menurunkan syarat dengan mendeklarasikan lebih sedikit:
-  perbandingan dengan episode sebelumnya dihitung pada aspek yang ada di kedua deklarasi.
+  hilang). Aturan ini menutup jalan pintas menurunkan syarat dengan mendeklarasikan lebih sedikit.
+- Deklarasi episode sebelumnya juga dipakai sebagai saksi. Aspek yang tidak dideklarasikan di entri
+  sebelumnya dihitung berbeda dan disebut di value ("<N> tanpa deklarasi di <ep> dihitung berbeda"),
+  sehingga `need` tetap min(`min-different-from-last`, semua aspek `variable`) dan deklarasi parsial
+  tidak menurunkan batas episode berikutnya. Tanpa deklarasi sama sekali (`declared: null`) S1
+  menulis "tidak dibandingkan: <ep> tanpa deklarasi" — NA dengan alasan, bukan PASS yang menyembunyikan
+  pengurangan.
 - Kunci `chapters` (opsional, detik mulai 0, naik) hanya diperiksa bentuknya; batas bab untuk
   review tetap dari `--chapters`.
 
@@ -135,7 +145,7 @@ node <skill>/scripts/review.mjs --treatment TREATMENT.md
 | Gerbang | Severity | Yang diukur | Bukan |
 |---|---|---|---|
 | G7 Variasi antar-episode | **warn** | jarak sidik jari video ini ke episode terbaru lain (≤ 3, `g7.lastN`) per dimensi; terpicu bila dimensi yang berbeda < min(`min-different-from-last`, dimensi terukur); tanpa `SERIES.json` dipakai `g7.minDifferent` (3) | bukan detektor monoton gaya |
-| S1 Deklarasi episode | **fail** | `SERIES.json` sah, `episode.brief.json` ada dan sah dengan **semua** aspek `variable` terisi, dan ≥ min(`min-different-from-last`, aspek bersama) aspek yang dideklarasikan berbeda dari episode sebelumnya | tidak melihat video sama sekali |
+| S1 Deklarasi episode | **fail** | `SERIES.json` sah, `episode.brief.json` ada dan sah dengan **semua** aspek `variable` terisi, dan ≥ min(`min-different-from-last`, aspek `variable`) aspek berbeda dari episode sebelumnya; aspek yang dulu dideklarasikan tidak boleh hilang, kunci yang tidak dideklarasikan di episode sebelumnya dihitung berbeda | tidak melihat video sama sekali; makna teks bebas |
 | S2 Deklarasi ↔ terukur | **warn** | `camera-signature` (`push-in`, `lateral-sweep`, `cut-rhythm-only`) dan `pacing-curve` (`flat`, `rising`, `two-peaks`) dicocokkan dengan sidik jari; `sound-shape: silence-then-drop` dicek pada kurva loudness | nilai lain (mis. `orbit`), `music-led`, `foley-led`, dan aspek lain "tidak terukur (dinilai telinga)" |
 
 **G7 jujur.** Severity G7 = `warn`: ia dilaporkan, tetapi tidak pernah membuat exit 1. Dari enam dimensi sidik jari, hanya `palette` dan `layout` yang menyala di
@@ -212,14 +222,17 @@ read-only selama foldernya bisa ditulis.
 
 S1 juga punya sisa celah yang diketahui (hanya membandingkan deklarasi, bukan video):
 
-1. **Menyusutkan `SERIES.json`.** Mengurangi daftar `variable` atau mengosongkan daftar nilainya
-   bersamaan dengan brief menurunkan syarat, karena yang dituntut adalah min(`min-different-from-last`,
-   aspek bersama). Terlihat sebagai "SERIES.json berubah sejak …" di "ambang diubah", tidak
-   diblokir; `git diff` folder seri yang menangkapnya.
-2. **Entri sebelumnya yang deklarasinya tidak lengkap** (mis. dari sebelum semua aspek `variable`
-   diwajibkan, atau `declared: null`) menurunkan syarat episode berikutnya: aspek yang tidak ada di
-   entri itu tidak dihitung bersama. Tanpa deklarasi sama sekali S1 menulis "tidak dibandingkan:
-   <ep> tanpa deklarasi"; tanpa aspek bersama "tidak dibandingkan: tidak ada aspek bersama".
-3. **Nilai teks bebas yang beda nama saja** (mis. `hero-moment` "jam pasir terbalik" lalu "jam
-   pasir dibalik") dihitung berbeda; S1 membandingkan teks yang dinormalkan, bukan makna. Mata
-   dan T6 yang menangkapnya.
+1. **Menyusutkan daftar nilai `variable` atau menurunkan `min-different-from-last`.** Aspek yang
+   pernah dideklarasikan episode sebelumnya kini tidak boleh hilang: S1 FAIL ("tidak lagi memuat
+   aspek variable … yang dideklarasikan <ep>"). Angka `min-different-from-last` lama tidak bisa
+   dibandingkan karena `LEDGER.json` menyimpan `seriesSha256` dan `declared`, bukan angkanya;
+   penurunannya hanya tercatat sebagai "SERIES.json berubah sejak …" dan tertangkap `git diff`
+   folder seri, bukan FAIL otomatis. Mengosongkan daftar nilai aspek tetap FAIL di `validateBrief`
+   bila brief memakai nilai di luar daftar.
+2. **Entri sebelumnya dengan deklarasi parsial.** Kunci `variable` yang tidak dideklarasikan di
+   episode itu dihitung berbeda dan disebut di value ("<N> tanpa deklarasi di <ep> dihitung berbeda"),
+   supaya `need` tidak turun mengikuti jumlah aspek bersama. Tanpa deklarasi sama sekali
+   (`declared: null`) S1 menulis "tidak dibandingkan: <ep> tanpa deklarasi": NA dengan alasan jelas.
+3. **Nilai teks bebas yang beda nama saja** (mis. `hero-moment` "jam pasir terbalik" lalu "jam pasir
+   dibalik") belum terdeteksi dan belum ditutup oleh S1, karena S1 membandingkan teks yang dinormalkan,
+   bukan makna; yang menangkapnya tetap mata dan T6.

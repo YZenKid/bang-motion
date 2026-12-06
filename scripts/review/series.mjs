@@ -351,17 +351,33 @@ function gateS1({ entries, episode, series, seriesSha256, brief, cfg }) {
     if (!prev) compared = 'tidak dibandingkan: belum ada episode sebelumnya';
     else if (!isPlainObject(prev.declared)) compared = `tidak dibandingkan: ${prev.episode} tanpa deklarasi`;
     if (prev && isPlainObject(prev.declared) && isPlainObject(brief.declared)) {
-      const shared = Object.keys(brief.declared)
-        .filter((k) => Object.hasOwn(prev.declared, k) && Object.hasOwn(variable, k));
+      // Anti-penyusutan: deklarasi episode sebelumnya adalah saksi aspek variable yang berlaku saat
+      // itu. Aspek yang dulu dideklarasikan tidak boleh hilang dari SERIES.json, karena mengurangi
+      // jumlah aspek yang wajib berbeda. Ledger tidak menyimpan angka min-different lama (hanya
+      // sha256), jadi penurunan angka itu tidak dibedakan dari nilai yang memang baru — lihat seri.md.
+      const removed = Object.keys(prev.declared).filter((k) => !Object.hasOwn(variable, k));
+      for (const k of removed) {
+        problems.push(`SERIES.json tidak lagi memuat aspek variable "${k}" yang dideklarasikan ${prev.episode}: syarat diturunkan`);
+      }
+      // Deklarasi parsial episode sebelumnya tidak boleh menyusutkan need. Kunci variable yang tidak
+      // dideklarasikan di episode itu dihitung berbeda dan disebut di value, supaya tidak ada
+      // kehilangan yang diam-diam menurunkan batas.
+      const variableKeys = Object.keys(variable);
+      const missingPrev = variableKeys.filter((k) => !Object.hasOwn(prev.declared, k));
+      const shared = variableKeys.filter((k) => Object.hasOwn(prev.declared, k) && Object.hasOwn(brief.declared, k));
       const differ = shared.filter((k) => !isPlaceholder(brief.declared[k])
         && norm(brief.declared[k]) !== norm(prev.declared[k]));
-      const need = Math.min(minDifferent(series, cfg).minDiff, shared.length);
-      compared = shared.length
-        ? `berbeda dari ${prev.episode} (${differ.length}/${shared.length} aspek bersama)`
-        : `tidak dibandingkan: tidak ada aspek bersama dengan ${prev.episode}`;
-      if (differ.length < need) {
+      const different = differ.length + missingPrev.length;
+      const need = Math.min(minDifferent(series, cfg).minDiff, variableKeys.length);
+      const detail = missingPrev.length
+        ? `${different}/${variableKeys.length} aspek (${missingPrev.length} tanpa deklarasi di ${prev.episode} dihitung berbeda: ${missingPrev.join(', ')})`
+        : `${differ.length}/${shared.length} aspek bersama`;
+      compared = shared.length || missingPrev.length
+        ? `berbeda dari ${prev.episode} (${detail})`
+        : `tidak dibandingkan: tidak ada aspek variable dibandingkan dengan ${prev.episode}`;
+      if (different < need) {
         const same = shared.filter((k) => !differ.includes(k));
-        problems.push(`deklarasi hanya ${differ.length} kunci berbeda dari ${prev.episode} (perlu ≥ ${need}; sama: ${same.join(', ')})`);
+        problems.push(`deklarasi hanya ${different} kunci berbeda dari ${prev.episode} (perlu ≥ ${need}; sama: ${same.join(', ')})`);
       }
     }
   }
