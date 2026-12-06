@@ -744,6 +744,14 @@ dan di `details.ignored`, jadi penandaan itu terlihat oleh peninjau.
 
 Video e2e Task 18 (bagian (f)): L2 PASS, 28 kotak teks, 0 temuan — tidak ada baris baru untuk tabel ini.
 
+### Lanjutan v1.23 (item 7: starter)
+
+- **Frame 0 pada GSAP 3.12.5 belum diverifikasi.** Versi CDN yang dipakai starter itu tidak tersedia lokal; yang ada hanya 3.14.2 dan 3.15.0, dan tidak ada unduhan. Perbaikan frame 0 yang diuji memakai 3.14/3.15, jadi klaim bahwa frame 0 benar pada 3.12.5 tidak dibuat. Potret L2 di bawah memakai shim GSAP 3.14.2 lokal dengan font cadangan, bukan CDN 3.12.5 dan bukan font asli.
+- **`?demo=1` opener.** Pola lama `tl.set([scA,la],{autoAlpha:1},0)` diganti `tl.set([scA,la],{autoAlpha:1},t)` dengan `t = 0,3`, mengikuti pola rundown `tl.set(elN,{autoAlpha:1},T)`. Kedua target tetap disetel karena `.scene` punya `opacity:0;visibility:hidden` di CSS; menghapus `scA` membuat demo gelap total (dicoba dan dibatalkan). Potret shim 3.14.2: `#line-a` `visibility:hidden` dan `opacity:0` di `t = 0/0,15`, lalu `visible` dan `opacity:1` di `t = 0,5/1,0`.
+- **Header.** Komentar `v1.19.0` di ketujuh starter diganti `v1.23.0`, mengikuti `.claude-plugin/plugin.json`.
+- **Linter anti-slop.** `tells.mjs` pada tiga starter yang disentuh masih melaporkan `BLOCK no-viewport` dan `NOTE no-main/h1-count` yang sudah ada sebelumnya: ketujuh starter adalah kanvas render tetap 1920×1080 untuk ekspor video, bukan halaman responsif, jadi viewport dan landmark HTML tidak relevan di sini. `TELL default-font` (katalog) dan `ambient-blobs` (opener) juga berasal dari placeholder lama. Tidak ada temuan baru pada baris yang diubah.
+- **Dua cacat L2 benar dan sudah diperbaiki di sumber.** Potret sebelum (shim 3.14.2, 1920×1080, `?clean=1`, seek + dua rAF): jurnalisme `t = 6/8/10` «sorotan kuning» dan «.» melewati tepi bawah 10,6/14,5/22,3 px; `t = 17` «.» di «Peringatan pakai merah.» melewati tepi kanan 10,8 px; katalog `t = 9/10` «SUMBER · TANGGAL · TEMPAT» terukur 26,5/22,1 px (tabel kalibrasi mencatat 25 px), di bawah lantai 30 px. Sumber diubah: klaster keterangan jurnalisme (`#line1`, `#nameA`, `#handA`) naik 30 px dan `#line2` geser kiri 40 px; `.doc h6` katalog naik dari 18 px menjadi 30 px, menyamai label `.name` di starter yang sama, plus `text-wrap:balance` supaya baris kedua tidak diawali tanda titik. Potret sesudah: jurnalisme `t = 6/8/10` sisa bawah −19,5/−15,9/−8,6 px, `t = 17` titik akhir utuh (sisa kanan −30,2 px); katalog `t = 9/10` 32/31,6 px, dua baris seimbang. Ambang L2 tidak diubah (2 px dan 30 px). Potret sebelum ada di `/tmp/l5-jurnalisme.html-before-{6,10,17}.png` dan `/tmp/l5-katalog.html-before-10.png`, potret sesudah di `/tmp/l5-*-after-*.png`.
+
 ## (f) Bukti e2e v1.22 (Task 18)
 
 Satu bumper nyata (12 dtk, 16:9, bisu) dibangun dari treatment `docs/superpowers/proof/v1.22/TREATMENT.md`

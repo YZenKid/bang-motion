@@ -72,3 +72,53 @@ for (const f of ['starter-explainer-kartun.html', 'starter-explainer-jurnalisme.
 test('starter-explainer-panggung: adegan pertama tampil langsung (bukan hanya tl.set di 0)', () => {
   assert.match(read('starter-explainer-panggung.html'), /gsap\.set\(P1\.g,\{display:'block'\}\)/);
 });
+
+// Lanjutan v1.23, item 7. Semua uji statis: hanya membaca teks berkas, tidak menulis apa pun.
+test('starter-opener: ?demo=1 menyalakan kalimat pada pintu pertama, bukan di frame 0', () => {
+  const html = read('starter-opener.html');
+  const from = html.indexOf("if(Q.has('demo')){");
+  const to = html.indexOf('tl.to({},{duration:.01},DURATION)', from);
+  assert.ok(from >= 0 && to > from, 'blok demo tidak ditemukan');
+  const demo = html.slice(from, to);
+  assert.doesNotMatch(demo, /tl\.set\(\s*\[\s*scA\s*,\s*la\s*\]\s*,\s*\{[^}]*autoAlpha\s*:\s*1[^}]*\}\s*,\s*0\s*\)/);
+  assert.match(demo, /tl\.set\(\s*\[\s*scA\s*,\s*la\s*\]\s*,\s*\{\s*autoAlpha\s*:\s*1\s*\}\s*,\s*t\s*\)/);
+});
+
+test('ketujuh starter: komentar header memakai versi plugin saat ini', () => {
+  const plugin = JSON.parse(fs.readFileSync(fileURLToPath(new URL('../../.claude-plugin/plugin.json', import.meta.url)), 'utf8'));
+  const version = plugin.version.replaceAll('.', '\\.');
+  for (const f of STARTERS) {
+    const header = read(f).split('\n')[2];
+    assert.match(header, new RegExp(`v${version}\\b`), `${f}: ${header}`);
+    assert.doesNotMatch(header, /v1\.19\.0/, f);
+  }
+});
+
+const inlinePx = (html, id, prop) => {
+  const m = new RegExp(`id="${id}"[^>]*style="[^"]*\\b${prop}:(-?\\d+)px`).exec(html);
+  assert.ok(m, `${id}.${prop}`);
+  return Number(m[1]);
+};
+
+test('starter-explainer-jurnalisme: klaster tak naik melewati tepi bawah saat breath', () => {
+  const html = read('starter-explainer-jurnalisme.html');
+  assert.ok(inlinePx(html, 'line1', 'top') <= 830, 'line1.top');
+  assert.ok(inlinePx(html, 'nameA', 'top') <= 790, 'nameA.top');
+  assert.ok(inlinePx(html, 'handA', 'top') <= 790, 'handA.top');
+  assert.ok(inlinePx(html, 'line2', 'left') <= 2400, 'line2.left');
+});
+
+test('starter-explainer-katalog: label dokumen tidak lebih kecil dari label .name (30 px)', () => {
+  const html = read('starter-explainer-katalog.html');
+  const rule = /\.doc h6\{[^}]*\}/.exec(html);
+  const h6 = /font:\s*600\s+(\d+)px/.exec(rule?.[0] ?? '');
+  const name = /\.name\{[^}]*font-size:\s*(\d+)px/.exec(html);
+  assert.ok(rule && h6 && name, 'ukuran .doc h6 / .name');
+  assert.ok(Number(h6[1]) >= Number(name[1]), `h6 ${h6[1]} px < .name ${name[1]} px`);
+  assert.match(rule[0], /text-wrap:\s*balance/, 'label dua baris seimbang, bukan baris kedua berawalan tanda titik');
+});
+
+test('review.md: frame 0 GSAP 3.12.5 tetap tercatat batas terbuka', () => {
+  const doc = fs.readFileSync(fileURLToPath(new URL('../../references/review.md', import.meta.url)), 'utf8');
+  assert.match(doc, /Frame 0 pada GSAP 3\.12\.5[^\n]*belum diverifikasi/);
+});

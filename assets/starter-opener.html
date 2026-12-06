@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id">
-<!-- Made with the Bang Motion skill v1.19.0 by Bang Tutorial (https://youtube.com/bangtutorial) - MIT - https://github.com/YZenKid/bang-motion -->
+<!-- Made with the Bang Motion skill v1.23.0 by Bang Tutorial (https://youtube.com/bangtutorial) - MIT - https://github.com/YZenKid/bang-motion -->
 <head>
 <meta charset="utf-8">
 <title>Bang Motion — Starter Opener</title>
@@ -386,8 +386,8 @@ tl.to(S,{camZ:11.0,duration:END,ease:'power2.inOut'},0);
 /* ---- PERAGA ?demo=1 — katalog pintu teks satu per satu. Ini daftar PERKAKAS, bukan urutan adegan. ---- */
 if(Q.has('demo')){
   const scA=$('#sc-a'), la=$('#line-a'), ch=splitChars($('.txt',la));
-  tl.set([scA,la],{autoAlpha:1},0);
   let t=.3;
+  tl.set([scA,la],{autoAlpha:1},t);   /* pola rundown: adegan dan kalimat menyala saat pintu pertama, bukan di frame 0 */
   for(const [pin,pout] of [[inUp,outUp],[inDown,outDown],[inLeft,outLeft],[inRight,outRight],[inDepth,outDepth]]){
     pin(ch,la,t); pout(ch,la,t+1.15); t+=1.7; }
   inMask(ch,la,t); outDepth(ch,la,t+1.2); t+=1.8;
