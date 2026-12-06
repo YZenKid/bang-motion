@@ -16,9 +16,9 @@ node scripts/review.mjs <video.mp4> --treatment TREATMENT.md [--html index.html]
 node scripts/review.mjs --treatment TREATMENT.md [--json]                          # treatment saja, tanpa video
 ```
 
-- `--treatment` sendiri (tanpa video) hanya memeriksa bentuk `TREATMENT.md` (T0–T9). Bersama video
+- `--treatment` sendiri (tanpa video) hanya memeriksa bentuk `TREATMENT.md` (T0–T10). Bersama video
   (sejak v1.23) bab diambil dari baris `Bab:` dan hening dari cue map (keduanya dicatat di "ambang
-  diubah"; `--chapters` eksplisit menang), T0–T9 ikut di laporan, dan A6/A7 menilai cue map terhadap
+  diubah"; `--chapters` eksplisit menang), T0–T10 ikut di laporan, dan A6/A7 menilai cue map terhadap
   suara video. Cue di luar durasi video diabaikan dan disebut di laporan.
 
 - `--html` menambah gerbang halaman L1/L3 (kode sumber starter/proyek) dan L2 (teks DOM

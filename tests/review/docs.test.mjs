@@ -518,9 +518,9 @@ test('perintah review.mjs di SKILL.md terbaca parseArgs (treatment sendiri atau 
   assert.ok(kinds.video >= 1 && kinds.treatment >= 1 && kinds.series >= 1, `jenis perintah kurang: ${JSON.stringify(kinds)}`);
 });
 
-test('checklist: treatment T0–T9, G7 jujur, butir [mata] sama dengan tabel detektor Slop', () => {
+test('checklist: treatment T0–T10, G7 jujur, butir [mata] sama dengan tabel detektor Slop', () => {
   const items = checklist();
-  assert.ok(items.some((it) => it.includes('Treatment lulus `--treatment` (T0–T9)')), 'butir treatment tidak ada');
+  assert.ok(items.some((it) => it.includes('Treatment lulus `--treatment` (T0–T10)')), 'butir treatment tidak ada');
   assert.ok(!items.some((it) => /tiga kandidat konsep ditulis/.test(it)), 'butir lama tiga kandidat masih ada');
   const beda = items.filter((it) => it.includes('Berbeda dari opener'));
   assert.equal(beda.length, 1);
@@ -576,11 +576,11 @@ test('Isi paket: treatment, seri, brief-pekerja; baris review menyebut gerbang y
   // Baris alat review menyebut semua keluarga gerbang; baris review.md hanya yang ia jelaskan.
   const rv = t.rows.find((r) => r[0].startsWith('`scripts/review.mjs`'));
   assert.ok(rv, 'baris scripts/review.mjs tidak ada');
-  for (const id of ['G7', 'S1', 'S2', 'L2', 'T0–T9', '--treatment']) assert.ok(rv[1].includes(id), `baris review tidak menyebut ${id}`);
-  /** Id gerbang di satu sel (rentang A1–A5 / T0–T8 diurai). */
+  for (const id of ['G7', 'S1', 'S2', 'L2', 'T0–T10', '--treatment']) assert.ok(rv[1].includes(id), `baris review tidak menyebut ${id}`);
+  /** Id gerbang di satu sel (rentang A1–A5 / T0–T10 diurai). */
   const gateIds = (cell) => {
     const ids = [];
-    for (const m of cell.matchAll(/\b([AGLST])(\d)(?:–\1?(\d))?\b/g)) {
+    for (const m of cell.matchAll(/\b([AGLST])(\d+)(?:–\1?(\d+))?\b/g)) {
       for (let k = Number(m[2]); k <= Number(m[3] ?? m[2]); k++) ids.push(`${m[1]}${k}`);
     }
     return ids;

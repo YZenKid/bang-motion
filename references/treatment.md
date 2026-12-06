@@ -165,7 +165,7 @@ Bab: 0, <detik mulai bab 2>, <…>
 ## (4) Contoh terisi
 
 Produk fiktif: **Ketel Arus**, ketel leher angsa untuk seduh manual yang alirannya dijaga tetap
-4 ml per detik. Opener 28 detik, lima bab. Contoh ini lulus T0–T9 dengan ambang bawaan; perhatikan
+4 ml per detik. Opener 28 detik, lima bab. Contoh ini lulus T0–T10 dengan ambang bawaan; perhatikan
 bahwa satu aspek di tabel bagian 6 jujur ditulis `tidak`.
 
 <!-- contoh:mulai -->

@@ -389,7 +389,7 @@ bagian 1 dan 1b. Ringkasnya:
    `review.json`, `contact-sheet.jpg` ke `./review/`. Bila `TREATMENT.md` ada, jalankan
    `node <skill>/scripts/review.mjs hasil.mp4 --html index.html --treatment TREATMENT.md`:
    bab diambil dari baris `Bab:` dan hening dari cue map (keduanya dicatat di "ambang
-   diubah"; `--chapters` eksplisit menang), T0–T9 ikut di laporan, dan A6/A7 menilai
+   diubah"; `--chapters` eksplisit menang), T0–T10 ikut di laporan, dan A6/A7 menilai
    cue map terhadap suara video (A6 hening terencana, A7 suara yang dijanjikan terdengar;
    keduanya cek **kehadiran**, bukan selaras suara↔gambar, severity warn). Tanpa
    `--treatment` bab diambil dari scdet yang kasar pada video panjang, dan porsi bab
@@ -457,7 +457,7 @@ berlaku "berbeda dari sebelumnya" lewat tabel T6 di treatment.
       identitas; palet atau grid sebagai identitas → G7 NA, bahkan untuk video kembar. G7 hanya
       menangkap video nyaris kembar (palet + tata letak awal bab), bukan monoton gaya —
       perbedaan gaya dijaga treatment T6 dan S1/S2
-- [ ] Treatment lulus `--treatment` (T0–T9) dan disetujui sebelum kode
+- [ ] Treatment lulus `--treatment` (T0–T10) dan disetujui sebelum kode
 - [ ] Opener/promo: paling banyak dua
       komponen kanonik (teks zoom → keluar kiri, tiga tile, input diketik,
       push-through, light leak, logo + CTA di tengah), masing-masing dituntut
@@ -629,7 +629,7 @@ bukan build native di tujuan (tidak ada sinkron balik ke `index.html`).
 | `scripts/ae/bridge/aset-svg.py`, `svg2png.cjs`, `rig-tokoh.py` | BRIDGE: aset ilustrasi dari kode → SVG + manifest → PNG 2× (puppeteer); generator ±90 op `ae_batch` untuk satu karakter bersendi |
 | `references/anti-ppt.md` | sebelum mendesain adegan |
 | `references/opener-konsep.md` | OPENER/PROMO sebelum rundown: tiga kandidat konsep, menu 19 konsep (termasuk estafet benda, pamer sistem brand, klaim → cara → hasil, ekosistem UI hidup, pop flat berfoto, menembus bentuk bergradien, dan tur produk berselang klaim, semuanya diturunkan dari layanan/aset/produk brand), panduan layout-warna-ritme, panduan animasi UI untuk app/SaaS, panduan foto dalam opener (input user / generate via MCP), menu fitur, pembuka, penutup, transisi tanpa cut yang dibawa objek, sidik jari struktur — mencegah kerangka template |
-| `references/treatment.md` | SEBELUM KODE: templat `TREATMENT.md` (delapan bagian, gerbang T0–T9), contoh terisi, aturan pacing, bukti tampilan, batas dua putaran |
+| `references/treatment.md` | SEBELUM KODE: templat `TREATMENT.md` (delapan bagian, gerbang T0–T10), contoh terisi, aturan pacing, bukti tampilan, batas dua putaran |
 | `references/seri.md` | SERI (hanya bila user meminta seri): `SERIES.json` identitas vs variabel, `episode.brief.json`, perintah `--series --episode`, arti G7/S1/S2, `LEDGER.json` dan batasnya |
 | `references/brief-pekerja.md` | ORKESTRATOR: brief satu halaman salin-tempel untuk pekerja model kecil (urutan wajib, larangan, bentuk laporan) |
 | `references/explainer.md` | bila yang diminta explainer/video penjelasan (kartun+VO, jurnalisme visual foto, katalog putih, sketsa vintage, atau aksi kontinu; default 16:9, 9:16 hanya bila diminta) |
@@ -646,6 +646,6 @@ bukan build native di tujuan (tidak ada sinkron balik ke `index.html`).
 | `scripts/snap.mjs` | VERIFIKASI: potret detik kunci → lembar kontak (opsional, butuh Node + puppeteer) |
 | `scripts/vo-pauses.html` | deteksi jeda VO di browser (pengganti ffmpeg silencedetect, tanpa instal) |
 | `references/suara.md` | SUARA (bila video bersuara atau suara akan dibuat user): resep (musik memimpin, 2–5 efek, hening sebelum belokan), cue map di `TREATMENT.md`, penyerahan naskah VO + cue map, apa yang diukur A1–A7/S2 vs tidak, earshot opsional (tidak dibundel, butuh izin, bukan gerbang) |
-| `references/review.md` | REVIEW: cara pakai `scripts/review.mjs`, arti gerbang G0/G2/G3/G6/G7/G8/A1–A7/S2/L1/L2/L3 dan T0–T9, ambang akhir, hasil kalibrasi pada korpus nyata |
-| `scripts/review.mjs` (+ `scripts/review/`, `review.defaults.json`, `tests/review/`) | REVIEW: peninjau video (ffmpeg + Node, tanpa unduhan) → `REVIEW.md`, `review.json`, `contact-sheet.jpg`; gerbang G0/G2/G3/G6/G8/A1–A7/L1/L2/L3, `--series` menambah G7 (nyaris kembar, warn; NA bila palet atau grid identitas seri) dan S1/S2 (NA tanpa `SERIES.json`, kecuali S1 gagal bila `SERIES.json` yang pernah ada hilang) — `references/seri.md`; `--treatment` memeriksa `TREATMENT.md` (T0–T9, `references/treatment.md`) sendiri atau bersama video (bab dan hening dari cue map, A6/A7 = hadir, bukan selaras); uji `node --test tests/review/` |
+| `references/review.md` | REVIEW: cara pakai `scripts/review.mjs`, arti gerbang G0/G2/G3/G6/G7/G8/A1–A7/S2/L1/L2/L3 dan T0–T10, ambang akhir, hasil kalibrasi pada korpus nyata |
+| `scripts/review.mjs` (+ `scripts/review/`, `review.defaults.json`, `tests/review/`) | REVIEW: peninjau video (ffmpeg + Node, tanpa unduhan) → `REVIEW.md`, `review.json`, `contact-sheet.jpg`; gerbang G0/G2/G3/G6/G8/A1–A7/L1/L2/L3, `--series` menambah G7 (nyaris kembar, warn; NA bila palet atau grid identitas seri) dan S1/S2 (NA tanpa `SERIES.json`, kecuali S1 gagal bila `SERIES.json` yang pernah ada hilang) — `references/seri.md`; `--treatment` memeriksa `TREATMENT.md` (T0–T10, `references/treatment.md`) sendiri atau bersama video (bab dan hening dari cue map, A6/A7 = hadir, bukan selaras); uji `node --test tests/review/` |
 | `scripts/export-frames.mjs` | EXPORT: render semua frame → MP4, hanya bila diminta (opsional, butuh Node + puppeteer + ffmpeg) |

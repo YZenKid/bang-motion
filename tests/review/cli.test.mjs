@@ -248,7 +248,7 @@ function withTreatment(text, fn) {
   }
 }
 
-test('--treatment GOOD → exit 0, baris T0–T9 dan saran --chapters, tanpa berkas baru', () => {
+test('--treatment GOOD → exit 0, baris T0–T10 dan saran --chapters, tanpa berkas baru', () => {
   withTreatment(TREATMENT_GOOD, (f, dir) => {
     const r = cli(['--treatment', f], { cwd: dir });
     assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -316,7 +316,7 @@ test('parseArgs: --treatment tanpa video; video + --treatment sah sejak v1.23', 
   assert.deepEqual(both.allowSilence, [[1, 2]]);
 });
 
-// --- video + --treatment (v1.23): bab dan hening dari cue map, T0–T9 dan A6/A7 di laporan ---
+// --- video + --treatment (v1.23): bab dan hening dari cue map, T0–T10 dan A6/A7 di laporan ---
 
 const TREAT_CLIP = { seconds: 12, video: 'sweep', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14 } };
 const SHORT_CLIP = { seconds: 6, video: 'sweep', tailHold: 1.0, audio: { gainDb: 0, loudnorm: -14 } };
