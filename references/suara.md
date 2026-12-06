@@ -130,8 +130,9 @@ Bila user **sudah** memasangnya sendiri:
   dibandingkan dengan cue map untuk menilai selaras.
 - `earshot critique <video>` membandingkan profil suara video dengan profil film launch.
 
-Memasangnya butuh **izin eksplisit user**, karena perlu Python ditambah sekitar 350 MB paket, dan
-model dengar sekitar 2,2 GB diunduh saat pertama dipakai. Agen tidak memasang atau
+Memasangnya butuh **izin eksplisit user**, karena terukur memakan venv 1,7 GB (torch CPU +
+earshot) dan cache 2,0 GB (model 1,1 GB, audio terdekode dari video yang didengar 0,9 GB), model
+tersimpan di `~/.cache/earshot/hf`. Agen tidak memasang atau
 mengunduhnya atas inisiatif sendiri. Paling jauh, agen boleh menyebut bahwa alat ini ada dan
 bertanya. Tanpa earshot, selaras tetap dinilai telinga.
 

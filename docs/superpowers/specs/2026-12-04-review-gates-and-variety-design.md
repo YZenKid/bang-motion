@@ -266,8 +266,11 @@ Bila user tidak meminta seri, mode seri tidak berlaku; yang berlaku hanya aturan
   eksplisit user** dan tidak pernah menjadi syarat gerbang.
 
 **Catatan hasil (v1.23.0):**
-- **Status uji earshot:** uji earshot tidak dijalankan (menunggu izin pengguna). Tidak ada hasil earshot
-  yang dicatat di sini atau di mana pun; profil angkanya juga **tidak** dipakai sebagai ambang
+- **Status uji earshot:** uji earshot dijalankan satu kali di satu mesin pada 2026-12-06 dengan izin
+  eksplisit user. `critique`: ep04 launch-grade 21/23, ep10 launch-grade 21/23, oltify needs work
+  15/23. `timeline` ep02: 67% cue dalam ±40 ms (peluang acak 48%), 89% dalam ±100 ms (peluang acak
+  86%). earshot adalah telinga kedua opsional, **bukan gerbang**, bukan sumber ambang; satu jalan di
+  satu mesin (`docs/superpowers/proof/v1.23/earshot-trial.md`). Profil angkanya juga **tidak** dipakai sebagai ambang
   (koreksi atas kalimat lama di bagian gerbang suara yang menyebut A1–A5 berasal dari profil earshot: angka A1–A5
   adalah kalibrasi korpus sendiri, `references/review.md`).
 - **A6 (hening terencana) dan A7 (suara yang dijanjikan hadir)** hanya memeriksa **kehadiran**,
@@ -328,8 +331,8 @@ TREATMENT → bukti tampilan → bangun → `review.mjs` → **satu** putaran pe
    uji pekerja kecil.
 3. **v1.23.0 — selesai (v1.23.0) — panduan suara:** `suara.md`, cue map di treatment (T8/T9),
    video + `--treatment` (bab dan hening dari treatment), A6/A7 (warn, kehadiran saja), S2
-   `silence-then-drop`, catatan earshot opsional (uji earshot tidak dijalankan, menunggu izin
-   pengguna).
+   `silence-then-drop`, catatan earshot opsional (uji earshot dijalankan satu kali di satu mesin,
+   bukan gerbang).
 
 Tiap rilis lewat siklus rencana → implementasi sendiri.
 

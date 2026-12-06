@@ -746,15 +746,26 @@ test('label usang T0–T8 / "jalan terpisah" / A1–A5 hilang dari dokumen dan k
   assert.doesNotMatch(readDoc('references/review.md').split('## (c)')[0], /A1–A5/, 'review.md bagian (a)/(b) menyebut A1–A5');
 });
 
-test('earshot: README, suara.md, CHANGELOG, spec sepakat (tidak dijalankan, bukan sumber ambang, bukan gerbang)', () => {
+test('earshot: README, suara.md, CHANGELOG, spec sepakat (dijalankan satu kali di satu mesin, bukan sumber ambang, bukan gerbang)', () => {
   const readme = readDoc('README.md');
   assert.doesNotMatch(readme, /informed the starting ranges/);
   assert.match(readme, /not used as thresholds/);
   assert.doesNotMatch(readme, /comes in v1\.23\.0/);
   const cl = section(readDoc('CHANGELOG.md'), '## 1.23.0') ?? '';
-  assert.match(cl, /uji earshot tidak dijalankan \(menunggu izin pengguna\)/);
+  assert.doesNotMatch(cl, /tidak dijalankan \(menunggu izin pengguna\)/);
+  assert.match(cl, /earshot dijalankan satu kali di satu mesin/);
+  assert.match(cl, /bukan gerbang/);
+  assert.match(cl, /67%/);
   const spec = readDoc('docs/superpowers/specs/2026-12-04-review-gates-and-variety-design.md');
-  assert.match(section(spec, '### 6.5') ?? '', /uji earshot tidak dijalankan \(menunggu izin pengguna\)/);
+  const s65 = section(spec, '### 6.5') ?? '';
+  assert.doesNotMatch(s65, /tidak dijalankan \(menunggu izin pengguna\)/);
+  assert.match(s65, /earshot dijalankan satu kali di satu mesin/);
+  assert.match(s65, /bukan gerbang/);
+  assert.match(s65, /67%/);
+  assert.match(suara(), /1,7 GB/);
+  assert.match(suara(), /~\/\.cache\/earshot\/hf/);
+  assert.doesNotMatch(suara(), /350 MB|2,2 GB/);
+  assert.doesNotMatch(readme, /trial was \*\*not run\*\*|trial was not run/);
   assert.match(spec, /v1\.23\.0 — selesai \(v1\.23\.0\)/);
   assert.match(suara(), /bukan ambang/);
 });

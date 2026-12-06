@@ -32,11 +32,14 @@
 - **`references/suara.md`.** Resep (musik memimpin, 2–5 efek, tiap suara punya penyebab di layar,
   palet bahan tunggal, hening sebelum belokan), cara menulis cue map, penyerahan naskah VO + cue map
   (`explainer.md` "Penyerahan"), tabel apa yang diukur vs tidak, dan bagian earshot opsional.
-- **earshot: uji earshot tidak dijalankan (menunggu izin pengguna).** Tidak ada hasil earshot yang
-  dicatat. earshot opsional, tidak dibundel, tidak pernah menjadi gerbang, dan tidak ada kode di
-  `scripts/` yang menyebut atau memanggilnya (dijaga uji). Koreksi: profil angkanya **tidak** dipakai
-  sebagai ambang A1–A5; ambang berasal dari kalibrasi korpus sendiri. README, `suara.md`, spec, dan
-  changelog kini sepakat.
+- **earshot: uji earshot dijalankan satu kali di satu mesin (2026-12-06), dengan izin eksplisit user.**
+  `critique` menilai ep04 launch-grade 21/23, ep10 launch-grade 21/23, oltify needs work 15/23;
+  `timeline` pada ep02: 67% cue punya onset dalam ±40 ms (peluang acak 48%), 89% dalam ±100 ms
+  (peluang acak 86%). earshot adalah telinga kedua yang opsional, **bukan gerbang** dan bukan sumber
+  ambang: tidak dibundel, dan tidak ada kode di `scripts/` yang menyebut atau memanggilnya (dijaga
+  uji). Batas jujur: satu jalan, satu mesin, bukti anekdot; rentang referensinya dari 7 film launch,
+  bukan explainer bernarasi; definisi fade akhirnya beda dari A5. Ambang A1–A5 tetap dari kalibrasi
+  korpus sendiri. Rincian: `docs/superpowers/proof/v1.23/earshot-trial.md`.
 - **Label dan dokumen.** T0–T8 → T0–T9 dan A1–A5 → A1–A7 di SKILL.md, `treatment.md`, `review.md`,
   README; klaim "jalan terpisah" untuk treatment dan video dihapus; langkah 5b memakai
   `--treatment TREATMENT.md` menggantikan `--chapters` manual; `brief-pekerja.md` memakai perintah
