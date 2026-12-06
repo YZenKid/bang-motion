@@ -173,6 +173,22 @@ test('G6: hold dikeluarkan dari bab terakhir (sisa < minLen digabung ke bab sebe
   assert.equal(r.gate.status, 'PASS', r.gate.value);
 });
 
+test('G6: bab pertama terpotong pendek tetap dinilai, tidak digabung ke bab yang belum ada', () => {
+  const pairs = synthPairs([{ from: 0, to: 3.5, moving: true }]);
+  const r = cameraGate(pairs, [{ start: 0, end: 3.5 }], cfg, { cameraOff: false, holdSeconds: 1, duration: 3.5 });
+  assert.deepEqual(r.perChapter.map((c) => [c.start, c.end, Boolean(c.merged)]), [[0, 2.5, false]]);
+});
+
+test('G6: bab terakhir terpotong pendek digabung ke bab sebelumnya; bab tetap urut tanpa tumpang tindih', () => {
+  const pairs = synthPairs([{ from: 0, to: 10, moving: true }, { from: 10, to: 13, moving: false }]);
+  const chapters = [{ start: 0, end: 10 }, { start: 10, end: 13 }];
+  const r = cameraGate(pairs, chapters, cfg, { cameraOff: false, holdSeconds: 1, duration: 13 });
+  assert.deepEqual(r.perChapter.map((c) => [c.start, c.end, Boolean(c.merged)]), [[0, 12, true]]);
+  for (let i = 1; i < r.perChapter.length; i++) {
+    assert.ok(r.perChapter[i].start >= r.perChapter[i - 1].end, 'bab tidak saling menimpa');
+  }
+});
+
 test('G6: bab yang mulai di dalam hold dibuang; bab sisa ≥ minLen tidak digabung', () => {
   const pairs = synthPairs([{ from: 0, to: 10, moving: true }, { from: 10, to: 20, moving: true },
     { from: 20, to: 22, moving: false }]);

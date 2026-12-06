@@ -263,10 +263,10 @@ function chaptersWithoutHold(chapters, holdSeconds, duration, minLen) {
     const ch = kept[i];
     const short = ch.trimmed && ch.end - ch.start < minLen;
     delete ch.trimmed;
+    // Bab yang terpotong di cut selalu bab terakhir yang disimpan: bab setelahnya mulai ≥ cut dan
+    // sudah dibuang, jadi tidak ada bab berikutnya yang bisa menerima gabungan ke depan.
     if (short && out.length) {
       out[out.length - 1] = { ...out[out.length - 1], end: ch.end, merged: true };
-    } else if (short && i + 1 < kept.length) {
-      kept[i + 1] = { ...kept[i + 1], start: ch.start, merged: true };
     } else {
       out.push(ch);
     }
