@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   exitCodeFor, renderReport, writeContactSheet, consoleSummary, sheetChapters, emptyHistoryWarning,
 } from '../../scripts/review/report.mjs';
+import * as reportModule from '../../scripts/review/report.mjs';
 import { ffprobeInfo } from '../../scripts/review/ffmpeg.mjs';
 import { makeClip } from './fixtures.mjs';
 
@@ -78,6 +79,73 @@ test('renderReport: json memuat gerbang, bab, sheet, exit', () => {
   assert.equal(json.sheet, 'contact-sheet.jpg');
   assert.equal(json.exit, 1);
   JSON.stringify(json);
+});
+
+// --- penulisan laporan atomik (item 9a) ---
+
+test('atomicWriteFile: isi ditulis ke tmp di os.tmpdir lalu rename; tanpa sisa berkas sementara', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-atomic-'));
+  const dest = path.join(dir, 'review.json');
+  let prefix;
+  try {
+    fs.writeFileSync(dest, 'lama\n');
+    reportModule.atomicWriteFile(dest, 'baru\n', {
+      mkdtempSync: (p) => { prefix = p; return fs.mkdtempSync(p); },
+    });
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'baru\n');
+    assert.equal(prefix, path.join(os.tmpdir(), 'bm-report-'));
+    assert.deepEqual(fs.readdirSync(dir), ['review.json'], 'tidak ada berkas .tmp yang tertinggal');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('atomicWriteFile: gagal menulis isi ke tmp tidak menyentuh berkas tujuan', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-atomic-'));
+  const dest = path.join(dir, 'REVIEW.md');
+  try {
+    fs.writeFileSync(dest, 'lama\n');
+    assert.throws(() => reportModule.atomicWriteFile(dest, 'setengah ditulis', {
+      writeFileSync: () => { throw new Error('gagal buatan uji'); },
+    }), /gagal buatan uji/);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'lama\n', 'tujuan tidak pernah berisi tulisan setengah');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('atomicWriteFile: gagal rename tidak menyentuh berkas tujuan', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-atomic-'));
+  const dest = path.join(dir, 'REVIEW.md');
+  try {
+    fs.writeFileSync(dest, 'lama\n');
+    assert.throws(() => reportModule.atomicWriteFile(dest, 'baru\n', {
+      renameSync: () => { const e = new Error('gagal rename buatan uji'); e.code = 'EACCES'; throw e; },
+    }), /gagal rename buatan uji/);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'lama\n', 'tujuan tetap utuh bila rename gagal');
+    assert.deepEqual(fs.readdirSync(dir), ['REVIEW.md']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('atomicWriteFile: EXDEV lintas perangkat tetap mengganti tujuan utuh tanpa sisa tmp', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bm-atomic-'));
+  const dest = path.join(dir, 'REVIEW.md');
+  let calls = 0;
+  try {
+    fs.writeFileSync(dest, 'lama\n');
+    reportModule.atomicWriteFile(dest, 'baru\n', {
+      renameSync: (from, to) => {
+        if (calls++ === 0) { const e = new Error('lintas perangkat'); e.code = 'EXDEV'; throw e; }
+        return fs.renameSync(from, to);
+      },
+    });
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'baru\n');
+    assert.deepEqual(fs.readdirSync(dir), ['REVIEW.md']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('consoleSummary: satu baris per gerbang + baris akhir arti exit', () => {

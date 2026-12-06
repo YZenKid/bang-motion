@@ -32,6 +32,41 @@ export function exitCodeFor(gates) {
   return (gates || []).some((g) => g.status === 'FAIL') ? 1 : 0;
 }
 
+/**
+ * Tulis `content` ke `dest` secara atomik. Isi ditulis lebih dulu ke berkas sementara di
+ * os.tmpdir(), lalu dipindah dengan rename: pembaca tidak pernah melihat tulisan setengah jadi.
+ * Bila tmp dan tujuan beda perangkat (EXDEV), rename tidak bisa atomik — isi ditulis ulang ke
+ * berkas sementara di folder tujuan supaya penggantian tetap satu operasi. Setiap kegagalan
+ * dibersihkan di `finally` dan tidak mengubah `dest`.
+ * @param {{mkdtempSync?:Function, writeFileSync?:Function, renameSync?:Function, rmSync?:Function}} [io]
+ *   injeksi hanya untuk uji; produksi memakai fs.
+ */
+export function atomicWriteFile(dest, content, io = {}) {
+  const mkdtemp = io.mkdtempSync ?? fs.mkdtempSync;
+  const writeFile = io.writeFileSync ?? fs.writeFileSync;
+  const rename = io.renameSync ?? fs.renameSync;
+  const rm = io.rmSync ?? fs.rmSync;
+  const tmpDir = mkdtemp(path.join(os.tmpdir(), 'bm-report-'));
+  const tmp = path.join(tmpDir, path.basename(dest));
+  try {
+    writeFile(tmp, content);
+    try {
+      rename(tmp, dest);
+    } catch (err) {
+      if (err?.code !== 'EXDEV') throw err;
+      const local = path.join(path.dirname(dest), `.${path.basename(dest)}.${process.pid}.tmp`);
+      try {
+        writeFile(local, content);
+        rename(local, dest);
+      } finally {
+        rm(local, { force: true });
+      }
+    }
+  } finally {
+    rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
 const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 // Saran yang sudah diawali nilainya tidak diulang ("x — x: ...").
 const detail = (g) => {

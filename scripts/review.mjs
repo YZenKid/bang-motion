@@ -20,6 +20,7 @@ import { readLedger, appendEntry } from './review/ledger.mjs';
 import { readSeries, readBrief, validateBrief, seriesGates, seriesNotes } from './review/series.mjs';
 import {
   exitCodeFor, renderReport, writeContactSheet, consoleSummary, treatmentSummary, seriesLines, emptyHistoryWarning,
+  atomicWriteFile,
 } from './review/report.mjs';
 
 const OUTPUTS = ['REVIEW.md', 'review.json', 'contact-sheet.jpg'];
@@ -268,8 +269,8 @@ async function main(argv) {
       fingerprint, fingerprintError, series: seriesInfo, exit: final.exit, exitReason: final.reason,
       warnings: plan ? plan.warnings : [], cueSkipped: plan ? plan.skipped : [], soundPromised: plan ? plan.soundPromised : false,
     });
-    fs.writeFileSync(path.join(o.out, 'REVIEW.md'), markdown);
-    fs.writeFileSync(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);
+    atomicWriteFile(path.join(o.out, 'REVIEW.md'), markdown);
+    atomicWriteFile(path.join(o.out, 'review.json'), `${JSON.stringify(json, null, 2)}\n`);
     return json;
   };
   let json;
