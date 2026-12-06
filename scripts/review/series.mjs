@@ -56,6 +56,8 @@ const DIM_ADVICE = {
 const MAX_ADVICE = 3;
 
 const SERIES_KEYS = ['identity', 'variable', 'min-different-from-last'];
+// "chapters" diterima untuk kompatibilitas, tetapi tidak dibaca gerbang mana pun: batas bab review
+// tetap dari --chapters / TREATMENT.md. Kunci ini sengaja tidak divalidasi bentuknya.
 const BRIEF_KEYS = ['episode', 'declared', 'chapters'];
 const PLACEHOLDERS = new Set(['', 'tbd', '-', '—', '…', '...', 'isi', '?', 'todo', 'n/a']);
 
@@ -183,12 +185,6 @@ export function validateBrief(brief, series, episode) {
         problems.push(`declared "${k}" = "${v}" tidak ada di daftar SERIES.json (${variable[k].join(', ')})`);
       }
     }
-  }
-  if ('chapters' in brief) {
-    const c = brief.chapters;
-    const ok = Array.isArray(c) && c.length > 0 && c.every((x) => Number.isFinite(x)) && c[0] === 0
-      && c.every((x, i) => i === 0 || x > c[i - 1]);
-    if (!ok) problems.push('episode.brief.json: "chapters" harus array angka detik, mulai 0, naik');
   }
   return problems;
 }

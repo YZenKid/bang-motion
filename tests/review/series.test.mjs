@@ -521,10 +521,11 @@ test('validateSeries: contoh spec §6.4 → []; variable bukan objek → masalah
   assert.ok(validateSeries(null).length > 0);
 });
 
-test('validateBrief: contoh §11 valid; chapters opsional harus naik mulai 0', () => {
+test('validateBrief: chapters diterima tetapi tidak divalidasi dan tidak memengaruhi gerbang', () => {
   const b = { episode: 'ep03', declared: DECL_A, chapters: [0, 31, 70] };
   assert.deepEqual(validateBrief(b, SPEC_SERIES, 'ep03'), []);
-  assert.ok(validateBrief({ ...b, chapters: [5, 3] }, SPEC_SERIES, 'ep03').some((p) => /chapters/.test(p)));
+  assert.deepEqual(validateBrief({ ...b, chapters: [5, 3] }, SPEC_SERIES, 'ep03'), [], 'nilai apa pun diabaikan');
+  assert.deepEqual(validateBrief({ ...b, chapters: 'bukan array' }, SPEC_SERIES, 'ep03'), [], 'bentuk apa pun diabaikan');
   assert.ok(validateBrief({ ...b, declared: 'x' }, SPEC_SERIES, 'ep03').some((p) => /declared/.test(p)));
   assert.ok(validateBrief('x', SPEC_SERIES, 'ep03').length > 0);
 });
