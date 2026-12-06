@@ -72,12 +72,15 @@ pelanggaran jadi `FAIL` atau `WARN`.
 | L3 | keseragaman timing: porsi tween dengan pasangan (durasi, ease) terbanyak | ≤ 60% | warn |
 | L2 | teks DOM pada sampel tiap 1 dtk (≤ 60): terpotong tepi panggung/wadah `overflow` > 2 px, atau ukuran terlihat < 30 px @1080 (opsional, hanya dengan `--html`) | `l2.edgePx` 2, `l2.minTextFrac` 0,0278 | **warn** (v1.22, bagian (e)) |
 | G7 | variasi antar-episode (hanya dengan `--series`): jarak sidik jari ke ≤ 3 episode terakhir per dimensi; gagal bila dimensi berbeda < min(`minDifferent`, D) | hanya `palette` ≤ **0,014** dan `layout` ≤ **0,044** dinyalakan; `shots`, `energy`, `camera`, `loudness` **mati** (v1.22, bagian (d)) | **warn** (v1.22, bagian (d)) |
+| T10 | pacing dalam TREATMENT.md sebelum build: pangsa bab terakhir dan tahan akhir dari baris rundown `diam … (HOLD x)`; tanpa baris itu `PASS` tanpa vonis (tak terukur) | `g3.lastChapterShareMax` **0,25**, `g3.holdMin`/`holdMax` **0,6–1,4** dtk (nilai sama dengan G3, tidak diubah); rincian di `references/treatment.md` §(2) | **warn** (v1.23) |
 
 Yang berubah dari nilai awal: `g6.minWindowShare`, `severity.G8` dan `severity.L1` (kalibrasi
 Task 7), lalu pada putaran konvergensi `severity.G2` → warn, `g0.pixTh` 0,05, porsi bab G3 hanya
 untuk bab eksplisit, dan trek senyap → NA. Alasannya di bagian (c), "Putaran konvergensi".
 v1.22 menambah `g6.minStillChapters` dan pemangkasan end hold di G6 (catatan di bawah).
 v1.22 juga mengembalikan `severity.L1` ke `fail` setelah ketujuh starter dibersihkan ("Starter v1.22").
+v1.23 menambah T10 dengan `severity` **warn** dan memakai ambang `g3` yang sudah ada (0,25 dan
+0,6–1,4 dtk), tanpa mengubah angkanya.
 
 **G6 v1.22 — ekor end hold dan aturan dua bab.** Tinjauan akhir v1.21 menemukan cacat: end hold
 1 dtk yang sengaja diminta G3 membuat 2 dtk terakhir adegan penutup terbaca sebagai bab sendiri

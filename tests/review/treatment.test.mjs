@@ -14,14 +14,14 @@ import {
 } from './treatment-fixtures.mjs';
 
 const cfg = loadDefaults();
-const IDS = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9'];
+const IDS = ['T0', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10'];
 const run = (text) => treatmentGates(parseTreatment(text), cfg);
 const byId = (gates, id) => gates.find((g) => g.id === id);
 const statuses = (gates) => gates.map((g) => `${g.id}:${g.status}`);
 // Kata judul treatment diabaikan seperti di treatmentGates.
 const TITLE = new Set(['treatment', 'teduh', 'lampu', 'tidur', 'pintar']);
 
-test('GOOD → semua T0–T9 PASS', () => {
+test('GOOD → semua T0–T10 PASS', () => {
   const t = parseTreatment(GOOD);
   assert.deepEqual(t.chapters, [0, 4.5, 9]);
   const gates = treatmentGates(t, cfg);
@@ -186,13 +186,14 @@ test('T7/T8: sidik jari kurang bidang dan cue map tanpa baris gagal', () => {
   assert.equal(g8.status, 'FAIL');
 });
 
-test('templat kosong tidak crash: 10 gerbang, T0 PASS, T1–T8 FAIL, T9 WARN', () => {
+test('templat kosong tidak crash: 11 gerbang, T0 PASS, T1–T8 FAIL, T9 WARN, T10 PASS (tak terukur)', () => {
   const gates = run(EMPTY_TEMPLATE);
   assert.deepEqual(gates.map((g) => g.id), IDS);
   assert.equal(gates[0].status, 'PASS', gates[0].advice);
   for (const g of gates.slice(1)) {
-    assert.equal(g.status, g.id === 'T9' ? 'WARN' : 'FAIL', g.id);
-    assert.ok(g.advice.length > 0, `${g.id} advice`);
+    const expected = g.id === 'T9' ? 'WARN' : g.id === 'T10' ? 'PASS' : 'FAIL';
+    assert.equal(g.status, expected, g.id);
+    if (expected !== 'PASS') assert.ok(g.advice.length > 0, `${g.id} advice`);
   }
 });
 
@@ -313,9 +314,12 @@ test('templat di references/treatment.md gagal tanpa crash', () => {
   let gates;
   assert.doesNotThrow(() => { gates = treatmentGates(parseTreatment(text), cfg); });
   assert.deepEqual(gates.map((g) => g.id), IDS);
-  // Templat yang belum diisi gagal di SEMUA gerbang: placeholder tidak boleh lolos di mana pun
-  // (T9 berseverity warn, jadi WARN).
-  for (const g of gates) assert.equal(g.status, g.id === 'T9' ? 'WARN' : 'FAIL', `${g.id} ${g.value}`);
+  // Templat yang belum diisi gagal di semua gerbang yang bisa diukur: placeholder tidak boleh
+  // lolos di mana pun (T9 warn; T10 tidak punya baris diam/HOLD, jadi tak terukur → PASS).
+  for (const g of gates) {
+    const expected = g.id === 'T9' ? 'WARN' : g.id === 'T10' ? 'PASS' : 'FAIL';
+    assert.equal(g.status, expected, `${g.id} ${g.value}`);
+  }
   // Struktur templat lengkap: delapan bagian dikenali.
   assert.equal(Object.keys(parseTreatment(text).sections).length, Object.keys(SECTIONS).length);
 });
@@ -591,4 +595,57 @@ test('hening di bawah cueMinHeningSec tidak dihitung', () => {
 test('toleransi bab dibaca dari cfg.treatment', () => {
   assert.equal(cfg.treatment.cueBabToleranceSec, 0.05);
   assert.equal(cfg.treatment.cueMinHeningSec, 1);
+});
+
+// --- Gerbang pacing sebelum build (T10): ambang dari cfg.g3, bukan dari kode ---
+
+const PROOF = fs.readFileSync(new URL('../../docs/superpowers/proof/v1.22/TREATMENT.md', import.meta.url), 'utf8');
+const proofGates = (text = PROOF) => treatmentGates(parseTreatment(text), cfg);
+const PROOF_BAB = 'Bab: 0, 2, 5.5, 7, 9.2';
+const PROOF_HOLD = 'frame akhir diam 11–12 (HOLD 1,0)';
+
+test('T10: treatment bukti v1.22 lulus (bab akhir 0,23 ≤ 0,25; HOLD 1,0)', () => {
+  assert.ok(PROOF.includes(PROOF_BAB) && PROOF.includes(PROOF_HOLD));
+  const g = byId(proofGates(), 'T10');
+  assert.equal(g.status, 'PASS', g.advice);
+  assert.match(g.value, /0,23/);
+  assert.match(g.value, /1,0/);
+});
+
+test('T10: bab terakhir > 0,25 → WARN (bukan FAIL)', () => {
+  const g = byId(proofGates(PROOF.replace(PROOF_BAB, 'Bab: 0, 2, 5.5, 7, 8')), 'T10');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.value, /0,33/);
+  assert.match(g.advice, /bab terakhir/);
+});
+
+test('T10: tahan akhir < 0,6 dtk → WARN', () => {
+  const g = byId(proofGates(PROOF.replace(PROOF_HOLD, 'frame akhir diam 11.6–12 (HOLD 0,4)')), 'T10');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.value, /0,4/);
+  assert.match(g.advice, /0,6/);
+});
+
+test('T10: tahan akhir > 1,4 dtk → WARN', () => {
+  const g = byId(proofGates(PROOF.replace(PROOF_HOLD, 'frame akhir diam 10.2–12 (HOLD 1,8)')), 'T10');
+  assert.equal(g.status, 'WARN');
+  assert.match(g.value, /1,8/);
+  assert.match(g.advice, /1,4/);
+});
+
+test('T10: status berasal dari cfg.severity, bukan nilai tertanam', () => {
+  assert.equal(cfg.severity.T10, 'warn');
+  assert.equal(cfg.g3.lastChapterShareMax, 0.25);
+  assert.equal(cfg.g3.holdMin, 0.6);
+  assert.equal(cfg.g3.holdMax, 1.4);
+  const text = PROOF.replace(PROOF_BAB, 'Bab: 0, 2, 5.5, 7, 8');
+  const failCfg = { ...cfg, severity: { ...cfg.severity, T10: 'fail' } };
+  assert.equal(byId(treatmentGates(parseTreatment(text), failCfg), 'T10').status, 'FAIL');
+});
+
+test('T10: tanpa Bab/baris diam-yang-terbaca tidak terukur → PASS tanpa vonis', () => {
+  const g = byId(run(GOOD), 'T10');
+  assert.equal(g.status, 'PASS', g.advice);
+  assert.match(g.value, /tidak terukur/);
+  assert.equal(g.advice, '');
 });

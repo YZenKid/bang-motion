@@ -5,7 +5,7 @@
 diperiksa mesin dengan `node scripts/review.mjs --treatment TREATMENT.md`; mutu idenya tetap
 dinilai mata (user, orkestrator, atau Anda sendiri saat membaca ulang).
 
-Isi dokumen ini: (1) mengapa treatment dulu, (2) arti tiap bagian dan gerbang T0–T9,
+Isi dokumen ini: (1) mengapa treatment dulu, (2) arti tiap bagian dan gerbang T0–T10,
 (3) templat salin-tempel, (4) contoh terisi yang lulus, (5) aturan pacing, (6) bukti tampilan,
 (7) batas putaran.
 
@@ -44,6 +44,7 @@ treatment (nama produk, dsb.) diabaikan saat mengukur kemiripan.
 | T7 | Sidik jari | satu baris dengan ≥ 5 bidang dipisah `·` | struktur · pembuka · shot khas · kamera · suara · penutup |
 | T8 | Cue map | tabel `bab \| detik \| gambar \| suara \| jenis` (+ kolom opsional `penyebab`); tiap bab dari `Bab:` punya ≥ 1 baris; `detik` (`5` atau `5-7.5`) jatuh di dalam bab yang disebut barisnya; baris urut naik; jenis dikenal | jenis: ambience, foley, musik, hening, vo (alias: music, sfx, silence, senyap, narasi, voice-over). Dengan `Suara: bisu` baris hening tetap dinilai bentuknya |
 | T9 | Cue map + Logline | **peringatan**, bukan gagal; `NA` bila `Suara: bisu`. Ada baris `hening` yang berakhir ≤ 3 dtk sebelum detik belokan (`Belok: … @ 7.5`) atau baris `Alasan tanpa hening: …` (≥ 3 kata); bila ada baris `Bentuk suara: musik memimpin`, foley 2–5 baris; tiap foley punya `penyebab` di layar | tulis `@ detik` di baris Belok, isi kolom `penyebab`, beri hening sebelum belokan |
+| T10 | Rundown | **peringatan**, bukan gagal; pangsa bab terakhir ≤ 25% dan tahan akhir `diam … (HOLD x)` 0,6–1,4 dtk, keduanya dari baris rundown; `PASS` tanpa vonis bila tak ada baris `diam`/`HOLD` yang terbaca | sebutkan akhir dengan `frame akhir diam 11–12 (HOLD 1,0)`; ambang di `scripts/review.defaults.json` (`g3`) |
 
 Jenis gerak kamera yang dikenali T5: diam, napas, sapuan (pan/geser), tilt, push-in (dolly-in,
 mendekat), pull-out (mundur), zoom, orbit, whip, rack fokus, ikut (follow), crane (naik-turun),
@@ -60,6 +61,14 @@ nyata lain tidak terkena: "musik" bukan kata pengetahuan. Kalimat panjang yang m
 ketidaktahuan di tengahnya masih dianggap terisi dan dinilai mata — itu batas deteksi, bukan izin
 untuk mengakalinya.
 
+**Cara ukur T10.** Ambangnya tetap `g3.lastChapterShareMax` 0,25 dan `g3.holdMin`/`holdMax`
+0,6–1,4 dtk di `scripts/review.defaults.json`; kode tidak menyalin angkanya. Baris rundown
+terakhir yang memuat `HOLD` (atau `diam <a>–<b>`) memberi tahan akhir dan ujung rentangnya sebagai
+durasi video; pangsa bab terakhir dihitung dari ujung itu dikurangi entri terakhir `Bab:`. Tanpa
+baris itu (atau hanya satu bab) T10 `PASS` tanpa vonis karena tidak terukur — bukan berarti pacing
+sudah dibuktikan. Dua ukuran lain di §(5) (waktu baca teks, kartu judul, variasi tempo) tetap
+dinilai mata.
+
 **Menjalankan:**
 
 ```
@@ -70,13 +79,14 @@ Satu baris per gerbang ke stdout; tidak ada berkas yang ditulis. Bila T0 lulus, 
 memberi `Untuk review video: --chapters 0,5,11,…` (untuk ditengok saja). Kode keluar:
 `0` semua lulus, `1` ada FAIL, `2` berkas tidak terbaca atau argumen salah. Sejak v1.23 treatment
 juga boleh digabung dengan video: `node scripts/review.mjs <video>.mp4 --treatment TREATMENT.md`
-mengambil bab dari `Bab:` dan hening dari cue map (dicatat di "ambang diubah"), memuat T0–T9 di
+mengambil bab dari `Bab:` dan hening dari cue map (dicatat di "ambang diubah"), memuat T0–T10 di
 laporan, dan A6/A7 menilai cue map terhadap suara video (hadir, bukan selaras).
 
 ## (3) Templat
 
 Salin isi blok ini ke `TREATMENT.md`, lalu ganti semua `<…>`. Templat apa adanya sengaja gagal
-di semua gerbang T0–T9 — itu tanda belum diisi, bukan kerusakan. Placeholder `<…>` (juga sesudah
+di semua gerbang T0–T10 yang bisa diukur — itu tanda belum diisi, bukan kerusakan (T10 tidak
+terukur tanpa baris `diam`/`HOLD`, jadi `PASS` tanpa vonis). Placeholder `<…>` (juga sesudah
 label seperti `struktur: <…>`), `…`, `TBD`, dan `isi` dihitung kosong.
 
 <!-- templat:mulai -->
@@ -279,6 +289,10 @@ Ditulis ulang dari spec v1.22 §6.2; periksa rundown terhadap ketiganya sebelum 
 - **Tempo bervariasi: satu percepatan dan satu napas.** Satu momen cepat (whip, potongan
   beruntun) dan satu momen yang ditahan (diam, hening, gerak sangat pelan). Bukan tempo rata
   sepanjang video, bukan juga percepatan di setiap bab. Tandai keduanya di daftar shot.
+
+Dari ketiga aturan itu, T10 hanya mengukur dua yang tertulis di rundown: pangsa bab terakhir
+(≤ 25%) dan tahan akhir (0,6–1,4 dtk). Waktu baca teks, lama kartu judul, dan variasi tempo
+tidak diukur mesin — tetap dinilai mata sebelum build.
 
 ## (6) Bukti tampilan
 

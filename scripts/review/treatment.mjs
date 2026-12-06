@@ -45,6 +45,7 @@ const CAMERA_KINDS = [
 ].map(([kind, src]) => [kind, new RegExp(`(?<![\\p{L}\\p{N}])(?:${src})(?![\\p{L}\\p{N}])`, 'gu')]);
 
 const fixed2 = (n) => n.toFixed(2).replace('.', ',');
+const sec1 = (n) => (Math.round(n * 10) / 10).toFixed(1).replace('.', ',');
 
 /** Huruf kecil, buang nomor depan `1.`/`1)`, tanda baca jadi spasi, spasi ganda dirapatkan. */
 function norm(s) {
@@ -573,7 +574,53 @@ function gateT9(t, cfg) {
   return gate('T9', base.title, problems.length > 0, cfg, value, problems.join('; '));
 }
 
-/** Gerbang T0–T9 berurutan; tidak pernah melempar untuk treatment aneh/kosong. */
+/**
+ * Tahan akhir dari baris rundown terakhir yang menyebut `HOLD` atau `diam <a>–<b>`.
+ * `end` (ujung rentang terakhir) dipakai sebagai durasi video untuk pangsa bab terakhir;
+ * bila hanya `HOLD` tanpa rentang, durasi tidak bisa dihitung → null (tidak terukur).
+ */
+function parseEndHold(t) {
+  const lines = body(t, 'rundown').split('\n');
+  const lastOf = (pred) => {
+    for (let i = lines.length - 1; i >= 0; i--) if (pred(lines[i])) return lines[i];
+    return null;
+  };
+  const rangeSrc = `(${NUM})\\s*[–—-]\\s*(${NUM})`;
+  const line = lastOf((l) => /HOLD/i.test(l))
+    ?? lastOf((l) => /diam/i.test(l) && new RegExp(rangeSrc).test(l));
+  if (!line) return null;
+  const hm = /HOLD\s*(\d+(?:[.,]\d+)?)/i.exec(line);
+  const ranges = [...line.matchAll(new RegExp(rangeSrc, 'g'))];
+  const last = ranges[ranges.length - 1];
+  const toSec = (s) => Number(String(s).replace(',', '.'));
+  const end = last ? toSec(last[2]) : NaN;
+  const hold = hm ? toSec(hm[1]) : (last ? toSec(last[2]) - toSec(last[1]) : NaN);
+  return Number.isFinite(end) && end > 0 && Number.isFinite(hold) && hold > 0 ? { hold, end } : null;
+}
+
+/** Gerbang pacing sebelum build (T10, peringatan): pangsa bab terakhir dan tahan akhir dari rundown. */
+function gateT10(t, cfg) {
+  const base = { id: 'T10', title: 'Pacing' };
+  const held = parseEndHold(t);
+  const chapters = t.chapters ?? [];
+  if (!held || chapters.length < 2) {
+    return { ...base, status: 'PASS', value: 'tidak terukur (tanpa Bab/baris diam atau HOLD yang terbaca)', advice: '' };
+  }
+  const { hold, end } = held;
+  const share = end > chapters[chapters.length - 1] ? (end - chapters[chapters.length - 1]) / end : NaN;
+  const { lastChapterShareMax: maxShare, holdMin: minHold, holdMax: maxHold } = cfg.g3 ?? {};
+  const problems = [];
+  if (Number.isFinite(maxShare) && Number.isFinite(share) && share > maxShare + 1e-9) {
+    problems.push(`bab terakhir ${fixed2(share)} > ${fixed2(maxShare)} dari durasi ${fixed2(end)} dtk: pendekkan bab terakhir atau tambah bab sebelum akhir`);
+  }
+  if (Number.isFinite(minHold) && Number.isFinite(maxHold) && (hold < minHold - 1e-9 || hold > maxHold + 1e-9)) {
+    problems.push(`tahan akhir ${sec1(hold)} dtk di luar ${fixed2(minHold)}–${fixed2(maxHold)} dtk: tahan frame terakhir dalam rentang itu`);
+  }
+  const value = `bab akhir ${Number.isFinite(share) ? fixed2(share) : '?'} · tahan akhir ${sec1(hold)} dtk`;
+  return gate('T10', base.title, problems.length > 0, cfg, value, problems.join('; '));
+}
+
+/** Gerbang T0–T10 berurutan; tidak pernah melempar untuk treatment aneh/kosong. */
 export function treatmentGates(t, cfg) {
   const tr = t && typeof t === 'object' ? t : parseTreatment('');
   const safe = { ...tr, sections: tr.sections ?? {}, duplicates: tr.duplicates ?? [], text: tr.text ?? '' };
@@ -589,5 +636,6 @@ export function treatmentGates(t, cfg) {
     gateT7(safe, cfg),
     gateT8(safe, cfg),
     gateT9(safe, cfg),
+    gateT10(safe, cfg),
   ];
 }
