@@ -615,42 +615,58 @@ test('entri hilang setelah rename (ditimpa penulis lain) → LedgerError, bukan 
 
 const KNOWN_RACE = /kunci LEDGER\.json\.lock hilang atau diambil proses lain|LEDGER\.json berubah saat sedang ditulis|entri baru hilang akibat balapan/;
 
-test('balapan dari kunci basi (pid mati): 10 penambah serentak x 6 putaran, tidak ada entri yang dikabarkan lalu hilang', async (t) => {
+test('balapan terkendali dari kunci basi (pid mati): 10 penambah serentak x 20 putaran, cabang race terpicu, tidak ada entri yang dikabarkan lalu hilang', async (t) => {
   let raceCount = 0;
   const dead = spawnSync(process.execPath, ['-e', '0']);
+  // Injeksi terkendali: sebagian penambah melepas kunci tepat sebelum rename untuk memicu cabang
+  // "kunci hilang atau diambil proses lain" (sisa balapan yang didokumentasikan di ledger.mjs).
+  // Ini memperkuat uji: cabang race benar-benar dilalui, bukan sekadar dihitung dari 0.
   const script = (dir) => `
     import { appendEntry } from ${JSON.stringify(LEDGER_URL)};
+    import fs from 'node:fs';
+    import path from 'node:path';
     import crypto from 'node:crypto';
+    const dir = ${JSON.stringify(dir)};
     const who = process.argv[1];
+    const race = process.argv[2] === 'race';
     const sha = crypto.createHash('sha256').update('r' + who).digest('hex');
+    const o = { lockTimeoutMs: 30000 };
+    if (race) o.beforeRename = () => { try { fs.unlinkSync(path.join(dir, 'LEDGER.json.lock')); } catch {} };
     try {
-      const r = appendEntry(${JSON.stringify(dir)}, {
+      const r = appendEntry(dir, {
         episode: 'ep-' + who, tool: {name:'t', version:'1'},
         video: {name:'v.mp4', sha256: sha, duration: 1, width: 2, height: 2},
         seriesSha256: null, declared: null, fingerprint: null, verdict: {},
-      }, { lockTimeoutMs: 30000 });
-      console.log(JSON.stringify({ ok: true, appended: r.appended, hash: r.entry.hash }));
-    } catch (e) { console.log(JSON.stringify({ ok: false, err: e.message })); }`;
-  for (let round = 0; round < 6; round++) {
+      }, o);
+      console.log(JSON.stringify({ ok: true, appended: r.appended, hash: r.entry.hash, episode: 'ep-' + who }));
+    } catch (e) { console.log(JSON.stringify({ ok: false, err: e.message, episode: 'ep-' + who })); }`;
+  const ROUNDS = 20;
+  const ADDERS = 10;
+  let totalEntries = 0;
+  for (let round = 0; round < ROUNDS; round++) {
     const dir = tmpDir();
     try {
       fs.writeFileSync(path.join(dir, 'LEDGER.json.lock'), JSON.stringify({ pid: dead.pid, token: 'mati' }));
-      const run = (who) => new Promise((resolve) => {
-        const p = spawn(process.execPath, ['--input-type=module', '-e', script(dir), who], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const run = (who, race) => new Promise((resolve) => {
+        const args = ['--input-type=module', '-e', script(dir), who];
+        if (race) args.push('race');
+        const p = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
         let out = '';
         let err = '';
         p.stdout.on('data', (d) => { out += d; });
         p.stderr.on('data', (d) => { err += d; });
         p.on('close', (code) => resolve({ code, out, err }));
       });
-      const res = await Promise.all(Array.from({ length: 10 }, (_, i) => run(`w${i}`)));
+      // Empat dari sepuluh penambah disuntik agar cabang race terpicu tiap putaran; sisanya menulis normal.
+      const res = await Promise.all(Array.from({ length: ADDERS }, (_, i) => run(`w${i}`, i % 3 === 0)));
       const { entries } = readLedger(dir);
       assert.deepEqual(verifyChain(entries), { ok: true });
       const hashes = new Set(entries.map((e) => e.hash));
+      const episodes = new Set(entries.map((e) => e.episode));
       // Sisa balapan yang didokumentasikan di ledger.mjs: yang kalah mendapat LedgerError yang
-      // DILAPORKAN (bukan kehilangan diam-diam). Itu dihitung sebagai tercatat; yang tetap ketat:
-      // tiap "berhasil" ada di ledger, tiap proses melapor berhasil atau galat balapan yang dikenal,
-      // dan jumlah entri = berhasil (+ paling banyak galat sesudah rename yang entrinya tetap tertulis).
+      // DILAPORKAN (bukan kehilangan diam-diam). Yang tetap ketat: tiap "berhasil" ada di ledger,
+      // tiap galat balapan dilaporkan, entri penambah yang gagal sebelum rename TIDAK tertulis,
+      // verifyChain ok, dan kunci orang lain tidak dihapus (tidak ada sisa .lock/.tmp/.stale).
       let ok = 0;
       let raced = 0;
       let racedAfterRename = 0;
@@ -661,23 +677,28 @@ test('balapan dari kunci basi (pid mati): 10 penambah serentak x 6 putaran, tida
           assert.equal(j.appended, true, `putaran ${round}: video unik harus ditambah`);
           ok++;
           assert.ok(hashes.has(j.hash), `putaran ${round}: entri yang dikabarkan hilang dari ledger`);
+          assert.ok(episodes.has(j.episode), `putaran ${round}: episode yang dikabarkan hilang dari ledger`);
         } else {
           assert.match(j.err, KNOWN_RACE, `putaran ${round}: galat di luar balapan yang dikenal: ${j.err}`);
           raced++;
           if (/entri baru hilang/.test(j.err)) racedAfterRename++;
+          else assert.ok(!episodes.has(j.episode), `putaran ${round}: entri penambah yang gagal sebelum rename tidak boleh tertulis: ${j.episode}`);
         }
       }
-      assert.equal(ok + raced, 10, `putaran ${round}: tiap penambah melapor (berhasil + galat dilaporkan)`);
+      assert.equal(ok + raced, ADDERS, `putaran ${round}: tiap penambah melapor (berhasil + galat dilaporkan)`);
       assert.ok(ok >= 1, `putaran ${round}: setidaknya satu berhasil`);
+      assert.ok(raced >= 1, `putaran ${round}: cabang race harus terpicu`);
       assert.ok(entries.length >= ok && entries.length <= ok + racedAfterRename,
         `putaran ${round}: entri ${entries.length}, berhasil ${ok}, galat sesudah rename ${racedAfterRename}`);
       raceCount += raced;
+      totalEntries += entries.length;
       assert.deepEqual(listing(dir), ['LEDGER.json']);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }
-  if (raceCount) t.diagnostic(`galat balapan yang dilaporkan (sisa yang diketahui): ${raceCount}`);
+  assert.ok(raceCount > 0, 'cabang race harus benar-benar terpicu dalam uji stres terkendali');
+  t.diagnostic(`putaran=${ROUNDS} penambah=${ROUNDS * ADDERS} race=${raceCount} entri=${totalEntries}`);
 });
 
 test('idempoten hanya bila video, declared dan seriesSha256 sama; selain itu revisi baru', () => withDir((dir) => {
