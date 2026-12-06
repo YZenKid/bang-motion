@@ -143,7 +143,7 @@ function treatmentPlan(t, duration, o, cfg, cuts, hasAudio = false) {
   };
 }
 
-/** Mode --treatment: baca, periksa T0–T9, cetak. Tidak menulis berkas apa pun. */
+/** Mode --treatment: baca, periksa T0–T10, cetak. Tidak menulis berkas apa pun. */
 function reviewTreatment(file, cfg, asJson) {
   const t = readTreatment(file);
   const gates = treatmentGates(t, cfg);

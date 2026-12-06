@@ -106,8 +106,8 @@ Contoh (episode ke-11 seri di atas):
   tidak menurunkan batas episode berikutnya. Tanpa deklarasi sama sekali (`declared: null`) S1
   menulis "tidak dibandingkan: <ep> tanpa deklarasi" — NA dengan alasan, bukan PASS yang menyembunyikan
   pengurangan.
-- Kunci `chapters` (opsional, detik mulai 0, naik) hanya diperiksa bentuknya; batas bab untuk
-  review tetap dari `--chapters`.
+- Kunci `chapters` diterima untuk kompatibilitas tetapi tidak divalidasi dan tidak dipakai gerbang
+  apa pun; batas bab untuk review tetap dari `--chapters` atau `Bab:` di TREATMENT.md.
 
 ## Perintah
 

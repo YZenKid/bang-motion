@@ -1,4 +1,4 @@
-// Pemeriksa TREATMENT.md (v1.22): parser Markdown toleran, kemiripan teks, gerbang T0–T9.
+// Pemeriksa TREATMENT.md (v1.22): parser Markdown toleran, kemiripan teks, gerbang T0–T10.
 // Memeriksa bentuk treatment, bukan mutu ide. Ambang hanya dari cfg.treatment.
 import { gate } from './gate.mjs';
 import { loadDefaults } from './ffmpeg.mjs';

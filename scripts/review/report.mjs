@@ -111,7 +111,7 @@ export function consoleSummary(gates, final = {}) {
 }
 
 /**
- * Ringkasan konsol mode --treatment: satu baris per gerbang T0–T9, arti kode keluar, dan bila T0
+ * Ringkasan konsol mode --treatment: satu baris per gerbang T0–T10, arti kode keluar, dan bila T0
  * lulus serta Bab terbaca, baris penutup berisi --chapters untuk review video nanti.
  * @param {object[]} gates  @param {number[]|null} chapters
  */
