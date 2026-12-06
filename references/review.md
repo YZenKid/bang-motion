@@ -779,7 +779,10 @@ gabungan 7–11 (25% vs ambang 11,3%).
   penutup sungguhan; agen tidak bisa mendengar, jadi ketiganya **belum** diperiksa telinga. Jalur
   pengecekan: uji earshot opsional di rencana v1.23 (hanya dengan izin eksplisit user; earshot
   perlu Python dan unduhan model besar), atau telinga user sendiri. Sampai itu terjadi, ambang 2,5
-  dtk tetap tebakan terinformasi, bukan fakta.
+  dtk tetap tebakan terinformasi, bukan fakta. Uji earshot opsional v1.23 (satu jalan, dengan
+  izin user, `docs/superpowers/proof/v1.23/earshot-trial.md`) menilai fade/ring-out akhir ketiganya
+  0,86–0,96 dtk, di dalam rentang film referensi (≤ 3,04 dtk); definisinya beda dari A5, jadi ini
+  mendukung dugaan fade wajar tetapi bukan ambang dan bukan telinga manusia.
 - **G7 mengukur kembar/hampir kembar, bukan monoton gaya.** Hanya dimensi palette dan layout yang
   aktif, keduanya dari frame awal bab, dan severity `warn` (bagian (d)). Pertahanan terhadap
   monoton gaya ada di gerbang treatment T6 dan di S1/S2, bukan di G7.

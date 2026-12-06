@@ -134,3 +134,8 @@ Memasangnya butuh **izin eksplisit user**, karena perlu Python ditambah sekitar 
 model dengar sekitar 2,2 GB diunduh saat pertama dipakai. Agen tidak memasang atau
 mengunduhnya atas inisiatif sendiri. Paling jauh, agen boleh menyebut bahwa alat ini ada dan
 bertanya. Tanpa earshot, selaras tetap dinilai telinga.
+
+Satu uji nyata dengan izin user (satu mesin, `docs/superpowers/proof/v1.23/earshot-trial.md`)
+memakan venv 1,7 GB dan cache 2,0 GB; `critique` menilai akhir ep04/ep10/oltify wajar terhadap
+film referensi, dan `timeline` ep02 berguna untuk menemukan cue tanpa bunyi, bukan untuk persen
+selaras (onset padat membuat kena acak ±0,1 dtk 86%), jadi hasilnya bukan ambang.
